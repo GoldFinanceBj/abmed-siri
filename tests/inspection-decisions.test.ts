@@ -33,6 +33,7 @@ import {
   validiteCertificat,
 } from "@/modules/inspection/decisions-regles";
 import { PARAMETRE_EXEMPLE } from "@/modules/inspection/exemple";
+import { ficheInspection, notesRisque } from "@/modules/inspection/etablissement";
 import { candidats, programmerMission, validerMission } from "@/modules/inspection/missions";
 import { parapheur } from "@/modules/inspection/parapheur";
 import { aProgrammer } from "@/modules/inspection/programmation";
@@ -410,6 +411,86 @@ describe.skipIf(!ESSAI_PG_URL)("décisions et suites (base réelle)", () => {
       ["saisine_ordre", 4, null],
     ]);
     expect((await candidats(sql, "2027-03-02")).find((e) => e.id === etab.C)?.controle).toBeNull();
+  });
+
+  it("fiche d'inspection : note calculée depuis le dernier rapport approuvé, conformité, certificat, historique, suites", async () => {
+    const jour = "2027-03-02";
+    // Les écarts du dernier rapport approuvé accompagnent chaque candidat ; leurs poids sont nuls dans l'exemple.
+    const cand = await candidats(sql, jour);
+    expect([etab.A, etab.B, etab.C].map((x) => cand.find((e) => e.id === x)?.ecarts)).toEqual([
+      { critiques: 0, majeurs: 0 },
+      { critiques: 0, majeurs: 1 },
+      { critiques: 1, majeurs: 0 },
+    ]);
+    const pese = structuredClone(P);
+    pese.risque.poids_critique = 1.5;
+    pese.risque.poids_majeur = 0.5;
+    const notes = aProgrammer(pese, cand, "2029-06-01").map((e) => [e.id, e.note]);
+    expect(notes).toEqual(expect.arrayContaining([[etab.C, 4.3]]));
+
+    // Réservée à l'inspection.
+    const sansDroit: Compte = { ...c.koffi!, droits: new Set() as Compte["droits"] };
+    await expect(ficheInspection(sql, sansDroit, etab.C, jour)).rejects.toBeInstanceOf(Introuvable);
+    await expect(ficheInspection(sql, c.herve!, "pas-un-identifiant", jour)).rejects.toBeInstanceOf(Introuvable);
+    await expect(ficheInspection(sql, c.herve!, "00000000-0000-0000-0000-000000000000", jour)).rejects.toBeInstanceOf(Introuvable);
+
+    const fc = await ficheInspection(sql, c.herve!, etab.C, jour);
+    expect(fc.etablissement).toMatchObject({ nom: "Pharmacie Fictive Sanctionnée", commune: "Cotonou", responsable: "Dr Fictif, Pharmacien titulaire" });
+    expect(fc.risque).toMatchObject({
+      niveau: "moyen",
+      note: 2.8,
+      facteurs: [{ libelle: "Niveau de risque moyen", points: 2.8 }],
+      ecartsSansPoids: true,
+      source: { reference: REF, slug: "2027-T1-01" },
+      periodiciteMois: 24,
+      due: "2029-01-12",
+    });
+    expect(fc.derniere).toBe("2027-01-12");
+    expect(fc.conformite).toEqual({ libelle: "Non conforme", niveau: "crit", reference: REF, slug: "2027-T1-01" });
+    expect(fc.certificat).toBeNull();
+    expect(fc.inspections).toEqual([
+      {
+        reference: REF,
+        slug: "2027-T1-01",
+        type: "ROUTINE",
+        debut: "2027-01-11",
+        fin: "2027-01-12",
+        statut: "validee",
+        // Diffusé : la lettre de transmission est partie.
+        rapport: { statut: "diffuse", conclusion: { libelle: "Non conforme", niveau: "crit" }, niveauRisque: "moyen", critiques: 1, majeurs: 0, mineurs: 0 },
+      },
+    ]);
+    expect(fc.ouverts).toMatchObject({ decisions: [], plans: [], mesures: [], suivi: null });
+    // Suites encore à contrôler : la pénale ne se compte qu'avec l'habilitation.
+    expect(fc.ouverts.controles.map((x) => [x.libelle, x.echeance])).toEqual([["Saisine de l'Ordre des pharmaciens", "2027-05-16"]]);
+    expect((await ficheInspection(sql, c.ines!, etab.C, jour)).ouverts.controles.map((x) => x.libelle)).toEqual([
+      "Transmission au procureur de la République",
+      "Saisine de l'Ordre des pharmaciens",
+    ]);
+    expect([fc.signalements, fc.importations]).toEqual([[], []]);
+
+    // Conforme : certificat notifié et valable.
+    const fa = await ficheInspection(sql, c.herve!, etab.A, jour);
+    expect(fa.conformite).toMatchObject({ libelle: "Conforme", niveau: "fait" });
+    expect(fa.certificat).toMatchObject({ reference: REF });
+    expect(fa.certificat!.valideAu > jour).toBe(true);
+    // Suivi décidé puis programmé : la mission à venir, plus de suivi en attente.
+    const fb = await ficheInspection(sql, c.herve!, etab.B, jour);
+    expect(fb.aVenir).toMatchObject({ debut: "2027-07-12", fin: "2027-07-12" });
+    expect(fb.ouverts.suivi).toBeNull();
+    expect(fb.inspections.map((x) => [x.type, x.rapport?.statut ?? null])).toEqual([
+      ["SUIVI", null],
+      ["ROUTINE", "diffuse"],
+    ]);
+
+    // La colonne « Risque » du répertoire.
+    const n = await notesRisque(sql, [etab.A, etab.B, etab.C]);
+    expect([...n.values()].map((x) => [x.niveau, x.libelle, x.note])).toEqual([
+      ["moyen", "Moyen", 2.8],
+      ["moyen", "Moyen", 2.8],
+      ["moyen", "Moyen", 2.8],
+    ]);
+    expect((await notesRisque(sql, [])).size).toBe(0);
   });
 
   it("immuable en base ; journal intact", async () => {

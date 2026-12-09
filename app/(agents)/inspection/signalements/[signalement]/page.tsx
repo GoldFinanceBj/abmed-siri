@@ -139,7 +139,7 @@ export default async function Signalement({ params, searchParams }: { params: Pr
           <dl className="defs">
             <dt>Visé</dt>
             <dd>
-              {f.etablissementId ? <Link href={`/referentiels/etablissements?id=${f.etablissementId}`}>{f.vise}</Link> : f.vise}
+              {f.etablissementId ? <Link href={`/inspection/etablissements/${f.etablissementId}`}>{f.vise}</Link> : f.vise}
               {f.etablissementId ? <div className="v-help">{[f.lieu, f.commune].filter(Boolean).join(", ")}</div> : null}
             </dd>
             {f.produit ? (
@@ -332,10 +332,10 @@ export default async function Signalement({ params, searchParams }: { params: Pr
               </Link>
             ) : null}
             {f.etablissementId ? (
-              <Link className="fl" style={i(1)} href={`/referentiels/etablissements?id=${f.etablissementId}`}>
+              <Link className="fl" style={i(1)} href={`/inspection/etablissements/${f.etablissementId}`}>
                 <span className="fl-t">
                   <b>{f.vise}</b>
-                  <small>Fiche de l&apos;établissement</small>
+                  <small>Fiche d&apos;inspection de l&apos;établissement</small>
                 </span>
                 <i />
                 <Icone n="chevron" s={16} />

@@ -366,11 +366,36 @@ export function delaiEnClair(d: Delai): string {
   return d.unite === "jours_ouvres" ? `${d.valeur} jour${s} ouvré${s}` : `${d.valeur} jour${s}`;
 }
 
-/** Note de risque d'un établissement : note du niveau, plus les poids des écarts de sa dernière inspection. */
-export function noteRisque(p: Pick<Parametre, "risque">, niveau: NiveauRisque, dernier?: Pick<Comptes, "critiques" | "majeurs">): number {
+export type FacteurRisque = { libelle: string; points: number };
+
+const arrondi = (x: number) => Math.round(x * 10) / 10;
+
+/**
+ * Note de risque relatif d'un établissement (IP-POS-0001), calculée et jamais
+ * saisie : la note du niveau établi par la dernière inspection, plus les poids
+ * de ses écarts critiques et majeurs. Rend aussi le détail du calcul, facteur
+ * par facteur ; un poids nul dans les réglages ne donne pas de facteur.
+ */
+export function facteursRisque(
+  p: Pick<Parametre, "risque">,
+  niveau: NiveauRisque,
+  dernier?: Pick<Comptes, "critiques" | "majeurs"> | null,
+): { note: number; facteurs: FacteurRisque[] } {
   const n = p.risque.niveaux.find((x) => x.code === niveau)!;
-  const note = n.note + (dernier ? dernier.critiques * p.risque.poids_critique + dernier.majeurs * p.risque.poids_majeur : 0);
-  return Math.round(note * 10) / 10;
+  const facteurs: FacteurRisque[] = [{ libelle: `Niveau de risque ${n.libelle.toLowerCase()}`, points: n.note }];
+  const ecarts = (k: number, un: string, plusieurs: string, poids: number) => {
+    if (k > 0 && poids > 0) facteurs.push({ libelle: `${k} ${k > 1 ? plusieurs : un} × ${String(poids).replace(".", ",")}`, points: arrondi(k * poids) });
+  };
+  if (dernier) {
+    ecarts(dernier.critiques, "écart critique", "écarts critiques", p.risque.poids_critique);
+    ecarts(dernier.majeurs, "écart majeur", "écarts majeurs", p.risque.poids_majeur);
+  }
+  return { note: arrondi(facteurs.reduce((s, f) => s + f.points, 0)), facteurs };
+}
+
+/** Note de risque d'un établissement : note du niveau, plus les poids des écarts de sa dernière inspection. */
+export function noteRisque(p: Pick<Parametre, "risque">, niveau: NiveauRisque, dernier?: Pick<Comptes, "critiques" | "majeurs"> | null): number {
+  return facteursRisque(p, niveau, dernier).note;
 }
 
 /** Date (AAAA-MM-JJ) de la réinspection due : dernière inspection plus la périodicité du niveau. */

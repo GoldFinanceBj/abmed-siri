@@ -150,7 +150,7 @@ export default async function Rapport({ params, searchParams }: { params: Promis
           </div>
           <h1 className="titre">Rapport d&apos;inspection</h1>
           <p className="v-help">
-            {e.nom} · {libelle(n, "categorie_etablissement", e.categorie)}
+            <Link href={`/inspection/etablissements/${e.id}`}>{e.nom}</Link> · {libelle(n, "categorie_etablissement", e.categorie)}
             {e.commune ? ` · ${e.commune}` : ""} · {periode(m.debut, m.fin)} · réglages d&apos;inspection, version {m.parametre.numero}
           </p>
         </div>

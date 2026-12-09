@@ -109,6 +109,8 @@ export type EtablissementCandidat = {
   suivi?: string | null;
   /** Contrôle sur place d'une décision, dû à cette date (AAAA-MM-JJ). */
   controle?: string | null;
+  /** Écarts critiques et majeurs du dernier rapport approuvé ; nul : aucun rapport approuvé. */
+  ecarts?: { critiques: number; majeurs: number } | null;
 };
 
 export type AProgrammer = EtablissementCandidat & { note: number | null; due: string | null; raison: string };
@@ -138,7 +140,7 @@ export function aProgrammer(p: Pick<Parametre, "grilles" | "risque">, l: Etablis
           : e.derniere <= seuil
             ? `Pas d'inspection depuis plus de ${p.risque.sans_inspection_mois} mois`
             : "";
-      return { ...e, note: e.niveau ? noteRisque(p, e.niveau) : null, due, raison };
+      return { ...e, note: e.niveau ? noteRisque(p, e.niveau, e.ecarts) : null, due, raison };
     })
     .filter((e) => e.raison)
     .sort((a, b) => suite(a).localeCompare(suite(b)) || (b.note ?? -1) - (a.note ?? -1) || (a.derniere ?? "").localeCompare(b.derniere ?? "") || a.nom.localeCompare(b.nom, "fr"));

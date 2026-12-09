@@ -281,7 +281,9 @@ export default async function Programme({ searchParams }: { searchParams: Promis
                     <ul className="prg-ml">
                       {aFaire.map((e) => (
                         <li key={e.id}>
-                          <b>{e.nom}</b>
+                          <Link href={`/inspection/etablissements/${e.id}`}>
+                            <b>{e.nom}</b>
+                          </Link>
                           <span className="v-help">
                             {libelle(n, "categorie_etablissement", e.categorie) ?? e.categorie}
                             {e.niveau ? ` · risque ${(niveaux.get(e.niveau) ?? e.niveau).toLowerCase()}` : " · risque non coté"}

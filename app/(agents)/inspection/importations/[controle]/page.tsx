@@ -152,7 +152,7 @@ export default async function ControleImport({ params, searchParams }: { params:
           <dl className="defs">
             <dt>Importateur</dt>
             <dd>
-              <Link href={`/referentiels/etablissements?id=${f.etablissementId}`}>{f.importateur}</Link>
+              <Link href={`/inspection/etablissements/${f.etablissementId}`}>{f.importateur}</Link>
             </dd>
             <dt>Autorisation</dt>
             <dd>

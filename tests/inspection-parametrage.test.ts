@@ -21,6 +21,7 @@ import {
   delaiEnClair,
   enClair,
   graviteProposee,
+  facteursRisque,
   noteRisque,
   reinspectionDue,
   rubriquesModifiees,
@@ -96,6 +97,18 @@ describe("règles de l'inspection", () => {
     p.risque.poids_critique = 1;
     p.risque.poids_majeur = 0.25;
     expect(noteRisque(p, "moyen", compter(["critique", "majeur", "majeur", "mineur"]))).toBe(4.3);
+    // Le détail du calcul : un facteur par terme, rien pour un poids nul ou sans écart.
+    expect(facteursRisque(p, "moyen", compter(["critique", "majeur", "majeur", "mineur"]))).toEqual({
+      note: 4.3,
+      facteurs: [
+        { libelle: "Niveau de risque moyen", points: 2.8 },
+        { libelle: "1 écart critique × 1", points: 1 },
+        { libelle: "2 écarts majeurs × 0,25", points: 0.5 },
+      ],
+    });
+    p.risque.poids_critique = 0;
+    expect(facteursRisque(p, "faible", { critiques: 3, majeurs: 0 })).toEqual({ note: 1.4, facteurs: [{ libelle: "Niveau de risque faible", points: 1.4 }] });
+    expect(facteursRisque(p, "eleve", null).note).toBe(4.1);
     expect(reinspectionDue(p, "eleve", "2026-11-18")).toBe("2027-11-18");
     expect(reinspectionDue(p, "moyen", "2026-12-31")).toBe("2028-12-31");
     expect(ajouterMois("2027-01-31", 1)).toBe("2027-02-28");

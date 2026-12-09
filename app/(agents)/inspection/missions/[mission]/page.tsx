@@ -137,7 +137,9 @@ export default async function Mission({ params, searchParams }: { params: Promis
               const su = suites?.get(e.id);
               return (
                 <li key={e.id}>
-                  <b>{e.nom}</b>
+                  <Link href={`/inspection/etablissements/${e.id}`}>
+                    <b>{e.nom}</b>
+                  </Link>
                   <span className="v-help">
                     {libelle(n, "categorie_etablissement", e.categorie)}
                     {e.commune ? ` · ${e.commune}` : ""}

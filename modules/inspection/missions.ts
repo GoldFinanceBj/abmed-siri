@@ -160,9 +160,25 @@ export async function occupations(sql: Executeur, depuis: string, sauf: string |
 }
 
 /**
+ * Écarts critiques et majeurs du dernier rapport approuvé de l'établissement
+ * `e` : la note de risque relatif est « issue de l'inspection précédente ».
+ */
+export function ecartsDuDernierRapport(sql: Executeur) {
+  return sql`
+    select r.id,
+      (select count(*)::int from ecart_inspection x where x.rapport_id = r.id and x.gravite = 'critique') as critiques,
+      (select count(*)::int from ecart_inspection x where x.rapport_id = r.id and x.gravite = 'majeur') as majeurs
+    from rapport_inspection r
+    where r.etablissement_id = e.id and r.approuve_le is not null
+    order by r.approuve_le desc
+    limit 1`;
+}
+
+/**
  * Établissements actifs, avec leur dernière mission validée passée, l'existence
  * d'une mission à venir, l'inspection de suivi décidée et le contrôle sur place
- * d'une décision qui attendent encore leur mission de suivi.
+ * d'une décision qui attendent encore leur mission de suivi, et les écarts de
+ * leur dernier rapport approuvé.
  */
 export async function candidats(sql: Executeur, jour: string): Promise<(EtablissementCandidat & { commune: string | null })[]> {
   return sql<(EtablissementCandidat & { commune: string | null })[]>`
@@ -179,8 +195,10 @@ export async function candidats(sql: Executeur, jour: string): Promise<(Etabliss
         join rapport_inspection r on r.id = d.rapport_id
         where r.etablissement_id = e.id and x.verification and x.controle_le is null and x.echeance_controle is not null
           and not exists (select 1 from mission m join mission_etablissement me on me.mission_id = m.id
-            where me.etablissement_id = e.id and m.type = 'SUIVI' and m.statut <> 'annulee' and m.cree_le >= d.cree_le)) as controle
+            where me.etablissement_id = e.id and m.type = 'SUIVI' and m.statut <> 'annulee' and m.cree_le >= d.cree_le)) as controle,
+      case when der.id is null then null else json_build_object('critiques', der.critiques, 'majeurs', der.majeurs) end as ecarts
     from etablissement e
+    left join lateral (${ecartsDuDernierRapport(sql)}) der on true
     where e.statut = 'actif'
     order by e.nom`;
 }

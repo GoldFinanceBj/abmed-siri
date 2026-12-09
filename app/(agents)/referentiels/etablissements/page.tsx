@@ -18,11 +18,12 @@ import {
   type Params,
 } from "@/composants/referentiels/commun";
 import { Tiroir } from "@/composants/tiroir";
-import { exigerCompte, peut } from "@/lib/autorisation";
+import { exigerCompte, peut, peutVoirInspection } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { aujourdhui } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { dossiersLies } from "@/modules/dossiers/liste";
+import { notesRisque, type NoteEtablissement } from "@/modules/inspection/etablissement";
 import {
   STATUTS_ETABLISSEMENT,
   choix,
@@ -40,6 +41,8 @@ export const metadata = { title: "Établissements · SIRI" };
 const CHEMIN = "/referentiels/etablissements";
 const LIMITE = 300;
 const TEINTE: Record<StatutEtablissement, string> = { actif: "t-fait", suspendu: "t-warn", ferme: "t-neutre" };
+const TEINTE_RISQUE = { faible: "t-neutre", moyen: "t-warn", eleve: "t-alerte" } as const;
+const virgule = (n: number) => String(n).replace(".", ",");
 
 function champsEtablissement(n: Nomenclatures, organisations: { id: string; nom: string }[]): Champ[] {
   return [
@@ -97,6 +100,9 @@ export default async function Etablissements({ searchParams }: { searchParams: P
   ]);
   if (id && !fiche) notFound();
   const liste = statut ? tous.filter((x) => x.statut === statut) : tous;
+  // La note de risque relatif ne se lit qu'avec un droit de l'inspection.
+  const inspection = peutVoirInspection(compte);
+  const notes = inspection ? await notesRisque(sql, [...new Set([...liste.map((x) => x.id), ...(fiche ? [fiche.id] : [])])]) : new Map<string, NoteEtablissement>();
   const ici = { q, statut, categorie };
   const fermer = lien(CHEMIN, ici);
 
@@ -198,6 +204,28 @@ export default async function Etablissements({ searchParams }: { searchParams: P
             <dt>Responsable</dt>
             <dd>{[fiche.responsable_nom, fiche.responsable_qualite].filter(Boolean).join(", ") || "—"}</dd>
           </dl>
+          {inspection ? (
+            <section className="sec">
+              <div className="sec-h">
+                <h2>
+                  <Icone n="cible" s={18} /> Inspection
+                </h2>
+                {notes.get(fiche.id) ? (
+                  <span className={`v-tag ${TEINTE_RISQUE[notes.get(fiche.id)!.niveau]}`}>
+                    Risque {notes.get(fiche.id)!.libelle.toLowerCase()} · note {virgule(notes.get(fiche.id)!.note)}
+                  </span>
+                ) : (
+                  <span className="v-tag t-neutre">Risque non coté</span>
+                )}
+              </div>
+              <p className="v-help">Note de risque relatif, historique des inspections, suites en cours, signalements et contrôles à l&apos;importation.</p>
+              <div className="ref-g">
+                <Link className="v-btn ghost sm" href={`/inspection/etablissements/${fiche.id}`}>
+                  Fiche d&apos;inspection
+                </Link>
+              </div>
+            </section>
+          ) : null}
           <Autorisations
             liste={fiche.autorisations}
             jour={jour}
@@ -255,6 +283,7 @@ export default async function Etablissements({ searchParams }: { searchParams: P
                 <th>Commune</th>
                 <th>Exploitant</th>
                 <th>Autorisation</th>
+                {inspection ? <th>Risque</th> : null}
                 <th>Statut</th>
               </tr>
             </thead>
@@ -278,6 +307,17 @@ export default async function Etablissements({ searchParams }: { searchParams: P
                       <EtatTag a={null} jour={jour} />
                     )}
                   </td>
+                  {inspection ? (
+                    <td className="nw" data-l="Risque">
+                      {notes.get(x.id) ? (
+                        <span className={`v-tag ${TEINTE_RISQUE[notes.get(x.id)!.niveau]}`}>
+                          {notes.get(x.id)!.libelle} · {virgule(notes.get(x.id)!.note)}
+                        </span>
+                      ) : (
+                        <span className="v-help">non coté</span>
+                      )}
+                    </td>
+                  ) : null}
                   <td className="nw" data-l="Statut">
                     <span className={`v-tag ${TEINTE[x.statut]}`}>{STATUTS_ETABLISSEMENT[x.statut]}</span>
                   </td>

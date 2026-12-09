@@ -982,3 +982,33 @@ qu'appeler les server actions).
   établissement n'est pas vérifié avant ACC-07 (comptes d'établissement).
   **À faire dans chaque instance** : donner `inspection.importations` aux
   rôles qui contrôlent (en dev : inspecteur).
+- **09/12/2026** : fiche d'inspection de l'établissement et note de
+  risque relatif calculée (lot 2, IP-POS-0001, objets « Établissement
+  pharmaceutique » et « Note de risque relatif », EX-RI-P01.2, E1.2,
+  PC1.2, R14). Pas de migration. **Note** : `facteursRisque` — note du
+  niveau établi par le dernier rapport approuvé (`etablissement.niveau_risque`,
+  écrit à l'approbation), plus `poids_critique` et `poids_majeur` des
+  réglages par écart critique ou majeur de ce même rapport
+  (`ecartsDuDernierRapport`) ; calculée, jamais saisie, avec son détail
+  facteur par facteur. Les poids valent 0 dans l'exemple (arbitrage
+  ouvert) : la fiche le dit quand des écarts existent. La programmation
+  (« À programmer ») classe désormais avec ces écarts. **Fiche**
+  `/inspection/etablissements/<id>`, réservée à `peutVoirInspection` (404
+  sinon) : note et détail, rapport dont elle est issue, dernière
+  inspection, réinspection due (périodicité du niveau), mission à venir
+  ou « Programmer une inspection » ; conformité (conclusion du dernier
+  rapport approuvé, lien vers le rapport), certificat notifié en cours ;
+  **en cours** : inspection de suivi décidée non programmée, mesures
+  conservatoires en vigueur, décisions à signer ou à notifier, plans
+  d'actions ouverts, suites dont la mise en œuvre reste à contrôler (les
+  pénales seulement avec `inspection.penal`) ; historique des inspections
+  (conclusion, écarts, lien vers le rapport) ; signalements et contrôles à
+  l'importation qui le visent. Liens depuis le programme, la mission, le
+  rapport, le signalement et la demande d'importation. **Répertoire** :
+  colonne « Risque » (niveau et note) et bloc « Inspection » dans la fiche
+  du répertoire, pour qui tient aussi un droit de l'inspection.
+  **Page 404 en français** (`app/not-found.tsx`) : « introuvable » sert
+  aussi au refus de droit, comme partout. **À faire dans chaque
+  instance** : donner `referentiels.lire` aux rôles de l'inspection qui
+  consultent le répertoire (en dev : inspecteur et directeur de
+  l'inspection) ; la fiche d'inspection, elle, ne l'exige pas.
