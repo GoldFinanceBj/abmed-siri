@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Coquille } from "@/composants/coquille";
 import { Icone } from "@/composants/icones";
 import { exigerCompte } from "@/lib/autorisation";
@@ -34,12 +35,12 @@ export default async function MonEspace() {
             </thead>
             <tbody>
               {dossiers.map((d) => (
-                <tr key={d.id}>
+                <tr key={d.id} className="clic">
                   <td>
-                    <div className="t-dos">
+                    <Link href={`/mon-espace/${d.numero}`} className="t-dos t-lien">
                       <b>{d.numero}</b>
                       <span>{d.objet}</span>
-                    </div>
+                    </Link>
                   </td>
                   <td>
                     <span className={`v-tag t-${d.statut !== "en_cours" ? "fait" : d.chezMoi ? "warn" : "cours"}`}>

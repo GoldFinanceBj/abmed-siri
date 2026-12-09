@@ -1,0 +1,56 @@
+import "server-only";
+import { notFound } from "next/navigation";
+import { Coquille } from "@/composants/coquille";
+import { FicheDossier, type Vue } from "@/composants/dossier/fiche";
+import { exigerCompte } from "@/lib/autorisation";
+import { base } from "@/lib/base";
+import { aujourdhui } from "@/lib/format";
+import { paysCourant } from "@/lib/requete-pays";
+import { feriesDuPays } from "@/modules/circuits/corbeille";
+import { ficheLisible, journalDuDossier, messagesDuDossier, porteursDuRole } from "@/modules/dossiers/fiche";
+
+// La page d'un dossier, pour un agent (/dossiers/…) ou pour son demandeur
+// (/mon-espace/…). Hors de ses droits, le dossier n'existe pas : 404.
+
+const NUMERO = /^[A-Z]{2,10}-\d{4}-\d{5,}$/;
+
+export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: string; onglet?: string }) {
+  const compte = await exigerCompte(vue === "agent" ? "agents" : "usagers");
+  const { pays, infos } = await paysCourant();
+  if (!NUMERO.test(numero)) notFound();
+  const sql = base(pays);
+  const fiche = await ficheLisible(sql, compte, numero);
+  if (!fiche) notFound();
+  const jour = aujourdhui(new Date(), infos.fuseau);
+  const o = fiche.ouverte;
+  const [feries, messages, journal, porteurs] = await Promise.all([
+    feriesDuPays(sql),
+    messagesDuDossier(sql, fiche.id),
+    vue === "agent" ? journalDuDossier(sql, fiche.id) : Promise.resolve([]),
+    vue === "agent" && o?.etape.role && compte.droits.has("dossiers.attribuer") ? porteursDuRole(sql, o.etape.role, jour) : Promise.resolve([]),
+  ]);
+  const adresse = vue === "agent" ? `/dossiers/${fiche.numero}` : `/mon-espace/${fiche.numero}`;
+  return (
+    <Coquille
+      compte={compte}
+      pays={infos}
+      actif={vue === "agent" ? "/dossiers" : "/mon-espace"}
+      groupe={vue === "agent" ? "Dossiers" : "Mes dossiers"}
+      titre={fiche.numero}
+    >
+      <FicheDossier
+        compte={compte}
+        pays={infos}
+        fiche={fiche}
+        jour={jour}
+        feries={feries}
+        vue={vue}
+        onglet={onglet === "journal" ? "journal" : "processus"}
+        adresse={adresse}
+        messages={messages}
+        journal={journal}
+        porteurs={porteurs}
+      />
+    </Coquille>
+  );
+}

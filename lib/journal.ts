@@ -13,6 +13,8 @@ export type Action =
   | "suppleance"
   | "droits_role"
   | "transition"
+  | "attribution"
+  | "message"
   | "relance"
   | "escalade"
   | "depassement"
@@ -33,6 +35,8 @@ export const LIBELLES_ACTION: Record<string, string> = {
   suppleance: "Suppléance",
   droits_role: "Droits d'un rôle",
   transition: "Étape franchie",
+  attribution: "Attribution d'une étape",
+  message: "Message",
   relance: "Relance",
   escalade: "Escalade",
   depassement: "Délai dépassé",

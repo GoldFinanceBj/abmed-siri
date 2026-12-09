@@ -33,7 +33,8 @@ export function situation(echeance: string | null, jour: string, feries: Readonl
   return { niveau: "cours", reste: `${n} j ouvrés restants` };
 }
 
-async function feries(sql: Sql): Promise<Set<string>> {
+/** Jours fériés du pays (calendrier paramétré). */
+export async function feriesDuPays(sql: Sql): Promise<Set<string>> {
   return new Set((await sql<{ jour: string }[]>`select jour::text as jour from calendrier_ferie`).map((x) => x.jour));
 }
 
@@ -54,7 +55,7 @@ export async function corbeille(sql: Sql, c: Compte, jour: string): Promise<Tach
       and e.role_code in ${sql(c.roles)}
       and (e.attribue_a is null or e.attribue_a in ${sql(qui)})
     order by e.echeance nulls last, e.date_entree`;
-  const f = await feries(sql);
+  const f = await feriesDuPays(sql);
   return lignes.map((l) => ({
     etapeId: l.etape_id,
     dossierId: l.dossier_id,

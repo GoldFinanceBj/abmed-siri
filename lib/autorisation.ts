@@ -77,6 +77,48 @@ export function peut(c: Compte, droit: Droit): boolean {
   return c.droits.has(droit);
 }
 
+/** Ce qu'il faut savoir d'un dossier pour décider qui le voit. */
+export type PorteeDossier = {
+  demandeur_id: string | null;
+  /** Rôles qui agissent dans son circuit (étapes et escalades). */
+  rolesCircuit: ReadonlySet<string>;
+  /** Comptes qui ont agi sur le dossier ou à qui une étape a été attribuée. */
+  intervenants: ReadonlySet<string>;
+};
+
+function intervient(c: Compte, d: PorteeDossier): boolean {
+  return c.roles.some((r) => d.rolesCircuit.has(r)) || [c.id, ...c.supplee].some((x) => d.intervenants.has(x));
+}
+
+/**
+ * Qui voit un dossier : son demandeur ; un agent qui tient un rôle du circuit,
+ * y est intervenu ou supplée quelqu'un qui y est intervenu ; un agent qui a le
+ * droit de lire tous les dossiers. Pour les autres, le dossier n'existe pas.
+ */
+export function peutLireDossier(c: Compte, d: PorteeDossier): boolean {
+  if (c.espace === "usagers") return d.demandeur_id !== null && d.demandeur_id === c.id;
+  return peut(c, "dossiers.lire_tous") || intervient(c, d);
+}
+
+/** Écrire au demandeur : un agent du circuit (pas un simple lecteur) ; le demandeur écrit à l'agence. */
+export function peutEcrireSurDossier(c: Compte, d: PorteeDossier): boolean {
+  if (d.demandeur_id === null) return false;
+  if (c.espace === "usagers") return d.demandeur_id === c.id;
+  return intervient(c, d);
+}
+
+/**
+ * Attribution de l'étape ouverte : avec le droit d'attribuer, à tout agent du
+ * rôle ; sinon, un agent du rôle prend une étape libre, ou rend la sienne.
+ */
+export function peutAttribuer(c: Compte, e: Etape, o: EtapeOuverte, a: string | null): boolean {
+  if (c.espace !== "agents" || e.acteur !== "agence" || !e.role) return false;
+  if (peut(c, "dossiers.attribuer")) return true;
+  if (!c.roles.includes(e.role)) return false;
+  const moi = [c.id, ...c.supplee];
+  return (a === c.id && o.attribue_a === null) || (a === null && o.attribue_a !== null && moi.includes(o.attribue_a));
+}
+
 /**
  * Peut-il agir sur l'étape ouverte d'un dossier ? Étape de l'agence : il en a
  * le rôle (ou le supplée), et elle lui est attribuée ou à personne. Étape du

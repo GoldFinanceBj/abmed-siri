@@ -226,6 +226,62 @@ export async function franchir(sql: Sql, p: Franchissement): Promise<{ etape: st
   });
 }
 
+export type Attribution = {
+  dossierId: string;
+  /** Compte à qui l'étape revient ; null : rendue au rôle (à personne). */
+  a: string | null;
+  compteId: string;
+  etapeLue?: string;
+  jour: string;
+  adresseIp?: string | null;
+  /** Contrôle des droits, sous le verrou du dossier (lib/autorisation.ts). */
+  autoriser: (c: { dossier: EtatDossier; etape: Etape; ouverte: EtapeOuverte }) => boolean | Promise<boolean>;
+};
+
+/**
+ * Attribue l'étape ouverte d'un dossier à un agent qui en tient le rôle (ou le
+ * supplée), ou la rend au rôle. La personne désignée est prévenue.
+ */
+export async function attribuer(sql: Sql, p: Attribution): Promise<void> {
+  await sql.begin(async (tx) => {
+    const [d] = await tx<(EtatDossier & { definition: unknown })[]>`
+      select d.id, d.numero, d.statut, d.etape_code, d.demandeur_id, d.date_depot, d.jours_arret,
+             d.delai_global_jours, cv.definition
+      from dossier d join circuit_version cv on cv.id = d.circuit_version_id
+      where d.id = ${p.dossierId}
+      for update of d`;
+    if (!d) throw new Introuvable();
+    const [ouverte] = await tx<EtapeOuverte[]>`
+      select id, etape_code, role_code, acteur, attribue_a, date_entree
+      from etape_dossier where dossier_id = ${d.id} and sortie_le is null`;
+    const def: Definition = schemaDefinition.parse(d.definition);
+    const etape = d.statut === "en_cours" && ouverte ? etapeDe(def, d.etape_code) : null;
+    if (!etape || !ouverte || !(await p.autoriser({ dossier: d, etape, ouverte }))) throw new Introuvable();
+    if (p.etapeLue && p.etapeLue !== d.etape_code) {
+      throw new ErreurMetier("Le dossier a changé d'étape entre-temps : rechargez la page avant d'agir.");
+    }
+    if (etape.acteur !== "agence" || !etape.role) throw new ErreurMetier("Cette étape ne s'attribue pas à un agent.");
+    if (p.a === ouverte.attribue_a) return;
+    if (p.a && !(await comptesDuRole(tx, etape.role, p.jour)).includes(p.a)) {
+      throw new ErreurMetier("Cette personne ne tient pas le rôle de l'étape : choisir un autre agent.");
+    }
+    await tx`update etape_dossier set attribue_a = ${p.a} where id = ${ouverte.id}`;
+    if (p.a && p.a !== p.compteId) {
+      await tx`
+        insert into notification (compte_id, dossier_id, type, titre)
+        values (${p.a}, ${d.id}, 'attribution', ${`Dossier attribué · ${d.numero}`})`;
+    }
+    await journaliser(tx, {
+      action: "attribution",
+      compteId: p.compteId,
+      entite: "dossier",
+      entiteId: d.id,
+      adresseIp: p.adresseIp,
+      details: { numero: d.numero, etape: d.etape_code, de: ouverte.attribue_a, a: p.a },
+    });
+  });
+}
+
 // ── Échéancier ──────────────────────────────────────────────────────────
 
 /** Comptes qui reçoivent une tâche de rôle : affectations actives au jour dit, et leurs suppléants. */

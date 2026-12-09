@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Coquille } from "@/composants/coquille";
 import { Icone, type NomIcone } from "@/composants/icones";
 import { exigerCompte } from "@/lib/autorisation";
@@ -86,6 +87,7 @@ export default async function Aujourdhui() {
               <div className="cartes">
                 {l.map((t) => (
                   <article key={t.etapeId} className={`tc ${t.niveau}`} aria-label={`${t.numero}, ${t.objet}`}>
+                    <Link href={`/dossiers/${t.numero}`} className="tc-lien" aria-label={`Ouvrir ${t.numero}`} />
                     <div className="tc-h">
                       <span className="tc-id">{t.numero}</span>
                       <span className={`v-tag t-${t.niveau === "crit" ? "alerte" : t.niveau}`}>{t.reste}</span>

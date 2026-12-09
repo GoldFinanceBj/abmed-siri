@@ -99,8 +99,10 @@ proxy.ts                       hôte → pays, session glissante (confort, pas c
 app/
   connexion/                   choix agent / usager → Keycloak du pays
   (agents)/aujourdhui/         « Mes tâches » : la corbeille, par étape
+  (agents)/dossiers/           dossiers lisibles ; fiche d'un dossier (/dossiers/RS-2027-00001)
   (agents)/administration/     journal d'audit (chaîne vérifiée), comptes…
-  (usagers)/mon-espace/        dossiers du demandeur
+  (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
+  actions/dossier.ts           gestes sur un dossier (franchir, attribuer, écrire), server actions
   api/auth/{connexion,retour,deconnexion}/   OpenID Connect
   styles/                      feuilles de la maquette (à l'identique) + produit.css
 lib/
@@ -114,6 +116,7 @@ lib/
   journal.ts                   journal chaîné
 modules/
   circuits/                    moteur : définition (zod), jours ouvrés, moteur, corbeille
+  dossiers/                    fiche 360° (lecture), liste, échanges avec le demandeur
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 migrations/                    NNNN_nom.sql, jamais modifiées une fois appliquées
 scripts/                       migrer.ts, amorcer.ts
@@ -135,6 +138,10 @@ pnpm lint && pnpm typecheck && pnpm test && pnpm build
 
 Comptes Keycloak de développement (fictifs) : `infra/keycloak/*.json`.
 
+Composants : `composants/coquille.tsx` (coque), `composants/dossier/` (fiche
+dossier : rendue sur le serveur ; `gestes.tsx`, seul composant client, ne fait
+qu'appeler les server actions).
+
 ## 6. Conventions
 
 - Une migration par changement de schéma, numérotée ; `migrer` refuse une
@@ -145,6 +152,13 @@ Comptes Keycloak de développement (fictifs) : `infra/keycloak/*.json`.
 - Un circuit se paramètre sans code (`modules/circuits/definition.ts`,
   contrôlé : étapes atteignables, issue vers une fin, rôles, délais). Un
   dossier reste attaché à la version sous laquelle il a été ouvert.
+- Qui voit un dossier : son demandeur ; un agent qui tient un rôle du circuit,
+  y est intervenu (ou supplée qui y est intervenu) ; `dossiers.lire_tous`.
+  `peutLireDossier` et la liste SQL (`modules/dossiers/liste.ts`) disent la
+  même chose : un test le vérifie. Le demandeur ne voit ni le nom des agents,
+  ni leurs motifs internes, ni le journal du dossier.
+- Un message ne se modifie ni ne s'efface ; la notification et le journal ne
+  reprennent jamais son texte.
 - La preuve d'un changement : des checks verts (CI) et la recette sur la
   préproduction.
 

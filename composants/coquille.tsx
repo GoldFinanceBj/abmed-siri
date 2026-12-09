@@ -15,7 +15,13 @@ export function menuDe(c: Compte, nombres: { taches?: number } = {}): [string, E
     return [["Mon espace", [{ href: "/mon-espace", libelle: "Mes dossiers", icone: "dossiers" }]]];
   }
   const groupes: [string, Entree[]][] = [
-    ["Mon travail", [{ href: "/aujourdhui", libelle: "Mes tâches", icone: "taches", nombre: nombres.taches }]],
+    [
+      "Mon travail",
+      [
+        { href: "/aujourdhui", libelle: "Mes tâches", icone: "taches", nombre: nombres.taches },
+        { href: "/dossiers", libelle: "Dossiers", icone: "dossiers" },
+      ],
+    ],
   ];
   const admin: Entree[] = [];
   if (peut(c, "journal.lire")) admin.push({ href: "/administration/journal", libelle: "Journal d'audit", icone: "verrou" });
