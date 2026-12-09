@@ -329,3 +329,15 @@ table.t tr[aria-current] td{background:var(--accent-l)}
   .frm-g>*{grid-column:span var(--sm,12)}
   .rech-s{flex:1 1 100%}
 }
+
+/* ── Administration : rôles et droits ─────────────────────────────────── */
+.rol-sec{margin-top:6px}
+.rol-sec+.rol-sec{margin-top:24px}
+.rol-p{display:grid;gap:18px;align-items:start}
+@container (min-width:980px){.rol-p{grid-template-columns:minmax(0,1.25fr) minmax(300px,1fr)}}
+.rol-c{display:grid;gap:18px;min-width:0}
+.rol-n{display:flex;gap:6px;align-items:flex-start;margin-top:12px}
+.rol-n svg{flex:none;margin-top:2px}
+.rol-p .frm-cs{display:grid;gap:6px}
+.rol-p .frm-cc{border-radius:12px;align-items:flex-start;line-height:1.35}
+.rol-p .frm-cc input{margin-top:1px}

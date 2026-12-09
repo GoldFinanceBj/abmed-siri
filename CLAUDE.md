@@ -108,7 +108,9 @@ app/
                                panneaux ?vue=etape|suite|reglages, ?etape=, ?suite=de/action)
                                modèles de documents (liste ; fiche /parametrage/modeles/[code] : éditeur,
                                aperçu rempli, versions, ?depuis=N, ?vue=reglages)
-  (agents)/administration/     journal d'audit (chaîne vérifiée), comptes…
+  (agents)/administration/     rôles et droits (liste ; fiche /administration/roles/[code] : droits par
+                               familles, titulaires, circuits, retrait, ?vue=reglages), journal d'audit
+                               (chaîne vérifiée), comptes…
   (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
   verifier/                    page publique « Vérifier un document » (code ou QR code), sans compte
   notifications/               toutes les notifications du compte (agents et usagers)
@@ -118,6 +120,7 @@ app/
   actions/parametrage.ts       listes et jours fériés (droit parametrage.referentiels, relu à chaque geste)
   actions/circuits.ts          brouillon d'un circuit, étapes, suites, publication (droit parametrage.circuits)
   actions/modeles.ts           modèles de documents : création, version, réglages, retrait, aperçu (parametrage.modeles)
+  actions/roles.ts             rôles : création, réglages, droits, retrait (administration.roles)
   api/auth/{connexion,retour,deconnexion,fermeture/[espace]}/   OpenID Connect (fermeture : appelée par Keycloak)
   api/envois/                  dépôt d'une pièce par morceaux (ouvrir, morceaux/[n], fin)
   api/pieces/versions/[id]     téléchargement : droits, antivirus, journal, URL signée 60 s
@@ -150,6 +153,8 @@ modules/
   parametrage/                 listes.ts : éléments des listes (retrait sans effacement), jours fériés ;
                                circuits.ts : brouillon, contrôle (rôles, modèles), publication, ordre du parcours
                                modeles.ts : versions de modèles, usages dans les circuits, retrait, aperçu
+  administration/              roles.ts : profils, droits par familles, usages dans les circuits, garde du
+                               dernier administrateur des rôles
   echeancier/                  tâches de fond d'un pays (cron et pnpm echeancier)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
@@ -398,3 +403,24 @@ qu'appeler les server actions).
   les titres des cartes de Circuits et Jours fériés à côté de leur liste.
   Pas encore : import d'un modèle Word, signataire et paraphe, mise en page
   commune paramétrable (en-tête, pied), libellés de l'interface.
+- **09/12/2026** : rôles et droits (lot 1), droit `administration.roles`
+  (sinon 404), entrée « Rôles et droits » du groupe Administration. Liste
+  des rôles (agents, puis usagers du portail) avec profil, nombre de droits,
+  titulaires du jour et étapes de circuits en vigueur ; fiche : droits à
+  cocher par familles (dossiers, documents, référentiels, pilotage,
+  paramétrage, administration, journal), titulaires, circuits où le rôle
+  agit ou reçoit l'escalade (brouillons signalés), retrait et reprise.
+  Un rôle naît **sans droit** ; son code, tiré du nom, ne change plus.
+  L'**espace suit le profil** : déclarant, usager professionnel et public
+  font un rôle du portail, qui ne reçoit aucun droit d'agent ; les réglages
+  ne font pas passer un rôle d'un espace à l'autre. Un rôle ne s'efface
+  pas : retiré, ses titulaires perdent ses droits (affectations gardées) ;
+  **refusé s'il intervient dans un circuit en vigueur** (la phrase dit
+  lequel et à quelle étape). **Garde du dernier administrateur** : retirer
+  `administration.roles` à un rôle, ou retirer ce rôle, est refusé s'il ne
+  reste pas un autre rôle actif portant ce droit, tenu aujourd'hui par un
+  compte agent actif par sa propre affectation (une suppléance ne compte
+  pas). Les droits changés valent dès la page suivante (`chargerCompte`
+  relit les rôles à chaque requête). Journal : action `parametrage`,
+  entité `role`, opérations creation, reglages (`changements`), droits
+  (`ajoutes`, `retires`), retrait, reprise.
