@@ -1096,6 +1096,43 @@ qu'appeler les server actions).
   l'homologation ; le transfert de paramétrage (export / import) porte les
   deux. Droit `parametrage.homologation` (accordé à l'administrateur en
   dev ; **à accorder dans chaque instance**, avec la migration 0024).
+- **09/12/2026** (lot 3, #53c) : **instruction d'une demande
+  d'homologation** (migration 0026, `modules/homologation/instruction.ts`,
+  règles pures dans `instruction-regles.ts`, écrans dans
+  `composants/homologation/instruction*.tsx`, sur la fiche du dossier).
+  - **Le geste suit le circuit** : à chaque étape, le geste est celui que
+    désignent les déclencheurs de ses suites (`gesteDeLEtape`) — examen de
+    complétude (pièce par pièce), réponse du demandeur, rendez-vous et
+    réception des échantillons, évaluation administrative (critères, voie,
+    décision de référence si la voie l'exige), affectation des experts,
+    rapports. Un circuit sans ces déclencheurs n'affiche aucun geste : le
+    circuit d'exemple les porte depuis sa version 2 ; `pnpm
+    homologation:exemple -- … --mettre-a-jour` publie la version suivante
+    si la version publiée diffère (les dossiers en cours restent sur la
+    leur). **À faire dans chaque instance.**
+  - **Passages** : passage = 1 + séries de questions conclues ; des
+    insuffisances au dernier passage permis (`passages_max`) rejettent la
+    demande. Les questions arrêtent l'horloge jusqu'à l'échéance de la
+    réponse (délai du type, ou `reponse_administrative`). Une réponse attend
+    une nouvelle version de chaque pièce à compléter. Un type sans
+    échantillons saute leurs étapes de lui-même.
+  - **Échéance d'une étape** : seule une étape ouverte voit son échéance
+    fixée (trigger `etape_dossier_immuable` redéfini en 0026), au plus tôt
+    le jour de son entrée ; l'échéancier est replanifié
+    (`fixerEcheanceTx`). L'échéance des experts vient de la voie retenue.
+  - **Experts sur désignation** (`accesParDesignation`) : un compte qui
+    n'entre dans un dossier que par sa désignation (expert, membre
+    d'instance) lit le dossier et les pièces partagées avec le demandeur,
+    mais ni les pièces internes, ni le journal, ni la messagerie, ni le
+    dépôt ; il ne « prend » pas l'étape (commune aux désignés,
+    `peutAttribuer`). Déclaration d'intérêts avant le rapport ; un lien le
+    récuse. Le suivi du dossier (rôle de l'étape d'affectation) retire un
+    expert, avec un motif.
+  - Le demandeur ne voit que les questions posées et ses réponses, jamais
+    le nom des agents ni les verdicts conformes.
+  - Réglages : onglet « Instruction » (critères administratifs, contrôles
+    des échantillons, sections du rapport, délai de réponse, nombre
+    d'experts).
 - **09/12/2026** (lot 3, #53b-3) : **côté agence du dépôt**.
   - **Représentants** : sur la fiche d'une organisation (Référentiels →
     Organisations), un agent qui a `homologation.representants` voit qui

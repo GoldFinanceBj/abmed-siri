@@ -5,7 +5,7 @@ import { AttributionEtape, FormulaireMessage, IssuesEtape } from "@/composants/d
 import { DocumentsDossier } from "@/composants/dossier/documents";
 import { PiecesDossier } from "@/composants/dossier/pieces";
 import { Icone } from "@/composants/icones";
-import { peut, peutAgirSurEtape, peutEcrireSurDossier, type Compte } from "@/lib/autorisation";
+import { peut, peutAgirSurEtape, peutEcrireSurDossier, rolesOuverts, type Compte } from "@/lib/autorisation";
 import { formatDate, formatHorodatage } from "@/lib/format";
 import { LIBELLES_ACTION } from "@/lib/journal";
 import type { Pays } from "@/lib/pays";
@@ -48,8 +48,10 @@ export type ProprietesFiche = {
   modeles: ModeleDisponible[];
   /** Libellés des modèles que les issues de l'étape ouverte produiront. */
   libellesModeles: ReadonlyMap<string, string>;
-  /** Encart propre à la fonction (homologation : demande, redevance, quittance). */
+  /** Encart propre à la fonction (homologation : demande, redevance, quittance, instruction). */
   encart?: React.ReactNode;
+  /** Accès par désignation (expert, membre d'instance) : pas de journal. */
+  sansJournal?: boolean;
 };
 
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -198,7 +200,7 @@ function Attribution({ p }: { p: ProprietesFiche }) {
   const c = p.compte;
   const attribuer = peut(c, "dossiers.attribuer");
   let libre: { a: string | null; libelle: string } | null = null;
-  if (c.roles.includes(o.etape.role)) {
+  if (rolesOuverts(c).includes(o.etape.role)) {
     if (o.ligne.attribueA === null) libre = { a: c.id, libelle: "Prendre ce dossier" };
     else if ([c.id, ...c.supplee].includes(o.ligne.attribueA)) libre = { a: null, libelle: "Rendre à l'équipe" };
   }
@@ -522,8 +524,9 @@ function Informations({ p }: { p: ProprietesFiche }) {
 }
 
 export function FicheDossier(p: ProprietesFiche) {
-  // Le demandeur n'a pas de journal : l'onglet le ramène au processus.
-  const onglet: Onglet = p.vue === "usager" && p.onglet === "journal" ? "processus" : p.onglet;
+  // Le demandeur, ni l'expert sur désignation, n'a de journal : l'onglet le ramène au processus.
+  const journal = p.vue === "agent" && !p.sansJournal;
+  const onglet: Onglet = !journal && p.onglet === "journal" ? "processus" : p.onglet;
   return (
     <>
       <Bandeau p={p} />
@@ -544,7 +547,7 @@ export function FicheDossier(p: ProprietesFiche) {
               <Icone n="tampon" s={16} />
               Documents<span className="o-n">{p.documents.length}</span>
             </Link>
-            {p.vue === "agent" ? (
+            {journal ? (
               <Link role="tab" href={`${p.adresse}?o=journal`} aria-selected={onglet === "journal"} scroll={false}>
                 <Icone n="historique" s={16} />
                 Journal<span className="o-n">{p.journal.length}</span>

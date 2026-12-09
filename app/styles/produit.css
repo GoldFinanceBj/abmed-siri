@@ -866,3 +866,38 @@ a.cherche{text-decoration:none}
 .enc-d-h>div{display:grid;gap:2px;min-width:0}
 .enc-d-h b{font:500 18px/1.25 var(--serif);letter-spacing:-.01em}
 .enc-d-h small,.enc-d dd small{color:var(--ink-3);font-size:13px}
+
+/* Instruction d'une demande d'homologation (composants/homologation/instruction*.tsx) */
+.hm{display:grid;gap:14px;padding:16px 18px}
+.hm-g{display:grid;gap:14px;padding-top:12px;border-top:1px solid var(--line-2)}
+.hm-ex,.hm-rep{display:grid;gap:12px;min-width:0}
+.hm-piece{display:grid;gap:10px;align-content:start;min-width:0}
+.hm-piece .ex-dec{margin-top:4px}
+.hm-crit{display:grid}
+.hm-cl>span:first-child{display:grid;gap:2px;flex:1 1 220px;min-width:0}
+.hm-cd{display:grid;gap:6px;justify-items:end;flex:0 1 340px;min-width:0}
+.hm-cd textarea{width:100%}
+.hm-qs{display:grid;gap:8px}
+.hm-ql{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr) auto;gap:8px;align-items:start}
+.hm-ql .hm-err{grid-column:1/-1}
+.hm-concl{display:grid;gap:12px}
+.hm-concl .conflit .v-help,.hm-vert .v-help{color:inherit;opacity:.85}
+.hm-vert{background:var(--ok-l);border-color:var(--ok);color:var(--ok);display:grid;gap:4px}
+.hm-ref,.hm-2c{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.hm-act{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.hm-err{color:var(--crit);font-size:13px}
+.hm-sec{display:grid;gap:8px;align-content:start}
+.hm-v{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.hm-v li{display:flex;gap:8px;align-items:baseline;font-size:14px}
+.hm-v .v-tag{flex:none}
+.hm-q{margin:6px 0 0;padding-left:20px;display:grid;gap:4px;font-size:14px}
+.hm-h{list-style:none;margin:0;padding:12px 0 0;border-top:1px solid var(--line-2);display:grid;gap:14px}
+.hm-h>li{display:grid;gap:8px;padding-left:14px;border-left:2px solid var(--line)}
+.hm-h-t{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}
+.hm-h-t .v-help{flex-basis:100%}
+.hm-rep-l{padding:10px 12px;border-radius:12px;background:var(--line-2)}
+.hm-rep-l p{margin:4px 0 0;white-space:pre-wrap;font-size:14px}
+@container (max-width:760px){.examen.hm-ex,.hm-ex .examen{grid-template-columns:1fr}.hm-ql{grid-template-columns:minmax(0,1fr) auto}.hm-ql select{grid-column:1/-1}.hm-cd{justify-items:start;flex-basis:100%}}
+.hm-hd{border-top:1px solid var(--line-2);padding-top:12px}
+.hm-hd>summary{cursor:pointer;font-size:14px;font-weight:500;color:var(--ink-2);display:flex;align-items:center;gap:8px}
+.hm-hd>.hm-h{border-top:0;margin-top:10px;padding-top:0}

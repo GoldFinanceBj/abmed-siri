@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { Coquille } from "@/composants/coquille";
 import { FicheDossier, type Vue } from "@/composants/dossier/fiche";
 import { EncartDemande } from "@/composants/homologation/encart";
-import { exigerCompte, peutDeposerSurDossier, peutEnregistrerQuittance } from "@/lib/autorisation";
+import { Instruction } from "@/composants/homologation/instruction";
+import { accesParDesignation, exigerCompte, peutDeposerSurDossier, peutEnregistrerQuittance } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { Introuvable } from "@/lib/erreurs";
 import { aujourdhui } from "@/lib/format";
@@ -14,6 +15,7 @@ import { documentsVisibles, modelesProductibles } from "@/modules/documents/gest
 import { ficheLisible, journalDuDossier, messagesDuDossier, porteursDuRole } from "@/modules/dossiers/fiche";
 import { piecesDuDossier } from "@/modules/ged/pieces";
 import { etatDemande } from "@/modules/homologation/depot";
+import { etatInstruction } from "@/modules/homologation/instruction";
 
 // La page d'un dossier, pour un agent (/dossiers/…) ou pour son demandeur
 // (/mon-espace/…). Hors de ses droits, le dossier n'existe pas : 404.
@@ -29,20 +31,24 @@ export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: s
   if (!fiche) notFound();
   const jour = aujourdhui(new Date(), infos.fuseau);
   const o = fiche.ouverte;
-  const [feries, messages, journal, porteurs, pieces, documents, modeles, libelles, demande] = await Promise.all([
+  // Un expert ou un membre d'instance n'entre que par sa désignation : ni journal, ni pièces internes.
+  const designation = accesParDesignation(compte, fiche.portee);
+  const sansDemande = (x: unknown) => {
+    if (x instanceof Introuvable) return null;
+    throw x;
+  };
+  const [feries, messages, journal, porteurs, pieces, documents, modeles, libelles, demande, instruction] = await Promise.all([
     feriesDuPays(sql),
     messagesDuDossier(sql, fiche.id),
-    vue === "agent" ? journalDuDossier(sql, fiche.id) : Promise.resolve([]),
+    vue === "agent" && !designation ? journalDuDossier(sql, fiche.id) : Promise.resolve([]),
     vue === "agent" && o?.etape.role && compte.droits.has("dossiers.attribuer") ? porteursDuRole(sql, o.etape.role, jour) : Promise.resolve([]),
     piecesDuDossier(sql, compte, fiche),
     documentsVisibles(sql, compte, fiche),
     modelesProductibles(sql, compte, fiche),
     vue === "agent" && o ? libellesModeles(sql, o.transitions.flatMap((t) => t.documents)) : Promise.resolve(new Map<string, string>()),
     // Un dossier d'homologation porte sa demande (sauf un dossier ouvert avant le lot 3, sans demande).
-    vue === "agent" && fiche.fonction === "rs" ? etatDemande(sql, compte, fiche.numero, jour).catch((x: unknown) => {
-          if (x instanceof Introuvable) return null;
-          throw x;
-        }) : Promise.resolve(null),
+    vue === "agent" && fiche.fonction === "rs" && !designation ? etatDemande(sql, compte, fiche.numero, jour).catch(sansDemande) : Promise.resolve(null),
+    fiche.fonction === "rs" ? etatInstruction(sql, compte, fiche.numero, jour).catch(sansDemande) : Promise.resolve(null),
   ]);
   const adresse = vue === "agent" ? `/dossiers/${fiche.numero}` : `/mon-espace/${fiche.numero}`;
   return (
@@ -70,7 +76,24 @@ export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: s
         documents={documents}
         modeles={modeles}
         libellesModeles={libelles}
-        encart={demande ? <EncartDemande e={demande} fuseau={infos.fuseau} quittance={peutEnregistrerQuittance(compte, fiche.portee)} /> : null}
+        sansJournal={designation}
+        encart={
+          <>
+            {demande ? <EncartDemande e={demande} fuseau={infos.fuseau} quittance={peutEnregistrerQuittance(compte, fiche.portee)} /> : null}
+            {instruction ? (
+              <Instruction
+                e={instruction}
+                compte={compte}
+                agent={vue === "agent"}
+                interne={vue === "agent" && !designation}
+                pieces={pieces}
+                adresse={adresse}
+                fuseau={infos.fuseau}
+                jour={jour}
+              />
+            ) : null}
+          </>
+        }
       />
     </Coquille>
   );

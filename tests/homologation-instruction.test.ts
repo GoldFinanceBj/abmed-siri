@@ -1,6 +1,18 @@
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { chargerCompte, peutAgirSurEtape, peutLireDossier, rolesOuverts, type Compte, type PorteeDossier } from "@/lib/autorisation";
+import {
+  accesParDesignation,
+  chargerCompte,
+  peutAgirSurEtape,
+  peutAttribuer,
+  peutDeposerSurDossier,
+  peutEcrireSurDossier,
+  peutLireDossier,
+  peutVoirPiece,
+  rolesOuverts,
+  type Compte,
+  type PorteeDossier,
+} from "@/lib/autorisation";
 import type { Sql } from "@/lib/base";
 import { verifierJournal } from "@/lib/journal";
 import { corbeille, feriesDuPays } from "@/modules/circuits/corbeille";
@@ -221,6 +233,34 @@ describe("règles de l'instruction", () => {
     expect(peutLireDossier(expert, { ...d, designes: new Set(["ex"]) })).toBe(true);
     const ligne = { role_code: "expert_evaluateur", attribue_a: null, statut: "ouverte" } as never;
     expect(peutAgirSurEtape(expert, d, { code: "evaluation_technique", role: "expert_evaluateur" } as never, ligne)).toBe(false);
+  });
+
+  it("désigné, l'expert lit le dossier sans les pièces internes, sans écrire ni déposer", () => {
+    const expert = { id: "ex", espace: "agents", roles: ["expert_evaluateur"], restreints: new Set(["expert_evaluateur"]), supplee: [], droits: new Set() } as unknown as Compte;
+    const agent = { id: "ag", espace: "agents", roles: ["collab"], restreints: new Set(), supplee: [], droits: new Set() } as unknown as Compte;
+    const d: PorteeDossier = {
+      demandeur_id: "dem",
+      statut: "en_cours",
+      rolesCircuit: new Set(["expert_evaluateur", "collab"]),
+      intervenants: new Set(["ex", "ag"]),
+      designes: new Set(["ex"]),
+      fonction: "rs",
+    };
+    const interne = { origine: "agents", visibilite: "interne", retiree: false } as const;
+    const partagee = { origine: "usagers", visibilite: "dossier", retiree: false } as const;
+    expect(accesParDesignation(expert, d)).toBe(true);
+    expect(peutVoirPiece(expert, d, partagee)).toBe(true);
+    expect(peutVoirPiece(expert, d, interne)).toBe(false);
+    expect(peutEcrireSurDossier(expert, d)).toBe(false);
+    expect(peutDeposerSurDossier(expert, d)).toBe(false);
+    // L'agent qui tient un rôle ouvert du circuit garde tout.
+    expect(accesParDesignation(agent, d)).toBe(false);
+    expect(peutVoirPiece(agent, d, interne)).toBe(true);
+    expect(peutEcrireSurDossier(agent, d)).toBe(true);
+    // L'étape d'évaluation est commune aux experts désignés : aucun ne la prend pour lui.
+    const ouverte = { id: "e", etape_code: "evaluation_technique", role_code: "expert_evaluateur", acteur: "agence", attribue_a: null, date_entree: "2027-01-11" };
+    const evaluation = { code: "evaluation_technique", libelle: "Évaluation technique", acteur: "agence", role: "expert_evaluateur" } as never;
+    expect(peutAttribuer(expert, evaluation, ouverte as never, "ex")).toBe(false);
   });
 });
 

@@ -392,6 +392,18 @@ function estDesigne(c: Compte, d: { designes?: ReadonlySet<string> }): boolean {
   return !!d.designes && [c.id, ...c.supplee].some((x) => d.designes!.has(x));
 }
 
+/**
+ * Le compte n'atteint ce dossier que par une désignation (expert, membre
+ * d'instance, partenaire) : il le lit et y fait son geste, sans le travail
+ * interne de l'agence (journal, pièces internes, examens) ni échange direct
+ * avec le demandeur.
+ */
+export function accesParDesignation(c: Compte, d: PorteeDossier): boolean {
+  if (c.espace !== "agents" || peut(c, "dossiers.lire_tous")) return false;
+  if (rolesOuverts(c).some((r) => d.rolesCircuit.has(r))) return false;
+  return [...(c.restreints ?? [])].some((r) => d.rolesCircuit.has(r)) && estDesigne(c, d);
+}
+
 function intervient(c: Compte, d: PorteeDossier): boolean {
   return rolesOuverts(c).some((r) => d.rolesCircuit.has(r)) || [c.id, ...c.supplee].some((x) => d.intervenants.has(x)) || estDesigne(c, d);
 }
@@ -413,7 +425,7 @@ export function peutLireDossier(c: Compte, d: PorteeDossier): boolean {
 export function peutEcrireSurDossier(c: Compte, d: PorteeDossier): boolean {
   if (d.representants ? d.representants.size === 0 : d.demandeur_id === null) return false;
   if (c.espace === "usagers") return agitCommeDemandeur(c, d);
-  return intervient(c, d);
+  return intervient(c, d) && !accesParDesignation(c, d);
 }
 
 /**
@@ -423,7 +435,8 @@ export function peutEcrireSurDossier(c: Compte, d: PorteeDossier): boolean {
 export function peutAttribuer(c: Compte, e: Etape, o: EtapeOuverte, a: string | null): boolean {
   if (c.espace !== "agents" || e.acteur !== "agence" || !e.role) return false;
   if (peut(c, "dossiers.attribuer")) return true;
-  if (!c.roles.includes(e.role)) return false;
+  // Un rôle tenu sur désignation (expert) ne fait pas prendre l'étape : elle est commune aux désignés.
+  if (!rolesOuverts(c).includes(e.role)) return false;
   const moi = [c.id, ...c.supplee];
   return (a === c.id && o.attribue_a === null) || (a === null && o.attribue_a !== null && moi.includes(o.attribue_a));
 }
@@ -458,13 +471,13 @@ export type PorteePiece = {
 export function peutDeposerSurDossier(c: Compte, d: PorteeDossier): boolean {
   if (d.statut !== "en_cours") return false;
   if (c.espace === "usagers") return agitCommeDemandeur(c, d);
-  return intervient(c, d);
+  return intervient(c, d) && !accesParDesignation(c, d);
 }
 
-/** Voir une pièce : lire le dossier ; une pièce interne n'existe pas pour le demandeur. */
+/** Voir une pièce : lire le dossier ; une pièce interne n'existe ni pour le demandeur, ni pour un expert désigné. */
 export function peutVoirPiece(c: Compte, d: PorteeDossier, p: PorteePiece): boolean {
   if (!peutLireDossier(c, d)) return false;
-  return c.espace === "agents" || p.visibilite === "dossier";
+  return (c.espace === "agents" && !accesParDesignation(c, d)) || p.visibilite === "dossier";
 }
 
 /** Nouvelle version d'une pièce : seul le côté qui l'a déposée la complète, tant qu'elle n'est pas retirée. */

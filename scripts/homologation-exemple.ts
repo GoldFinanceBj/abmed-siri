@@ -3,16 +3,20 @@
 // circuit-exemple.ts), publié sous le code « homologation-amm » s'il n'a pas
 // encore de version. Avec --reglages : une nouvelle version des réglages en
 // vigueur (ou du brouillon en cours), où les types sans circuit (AMM,
-// renouvellement) le suivent.
+// renouvellement) le suivent. Avec --mettre-a-jour : si la version publiée
+// diffère du circuit d'exemple (déclencheurs de l'instruction ajoutés, par
+// exemple), une nouvelle version est publiée ; les dossiers en cours restent
+// sur la leur.
 // Tout se reprend ensuite à l'écran (Paramétrage → Circuits, Rôles,
 // Homologation) ; chaque geste est journalisé au nom du compte --par.
 //
-//   pnpm homologation:exemple -- --pays bj --par admin@abmed.bj [--reglages]
+//   pnpm homologation:exemple -- --pays bj --par admin@abmed.bj [--reglages] [--mettre-a-jour]
 
 import type { Auteur } from "@/modules/referentiels/saisie";
 import { base } from "@/lib/base";
 import { CODES_PAYS, type CodePays } from "@/lib/pays";
 import { creerRole } from "@/modules/administration/roles";
+import { controlerDefinition } from "@/modules/circuits/definition";
 import { publierCircuit } from "@/modules/circuits/moteur";
 import { CIRCUIT_AMM_EXEMPLE, ROLES_HOMOLOGATION_EXEMPLE } from "@/modules/homologation/circuit-exemple";
 import { enregistrerBrouillon, etatParametrage, ouvrirBrouillon, publierBrouillon } from "@/modules/homologation/parametrage";
@@ -48,10 +52,13 @@ try {
     console.log(`Rôle ${r.code} : créé.`);
   }
 
-  const [publie] = await sql`
-    select 1 from circuit ci join circuit_version v on v.circuit_id = ci.id where ci.code = ${CODE} and v.statut = 'publiee'`;
-  if (publie) console.log(`Circuit ${CODE} : déjà publié, laissé tel quel.`);
-  else {
+  const [publie] = await sql<{ numero: number; definition: unknown }[]>`
+    select v.numero, v.definition from circuit ci join circuit_version v on v.circuit_id = ci.id where ci.code = ${CODE} and v.statut = 'publiee'`;
+  const attendu = controlerDefinition(CIRCUIT_AMM_EXEMPLE);
+  const aJour = publie && attendu.ok && JSON.stringify(publie.definition) === JSON.stringify(attendu.definition);
+  if (publie && (aJour || !args.includes("--mettre-a-jour"))) {
+    console.log(`Circuit ${CODE} : version ${publie.numero} publiée${aJour ? ", à jour" : " ; elle diffère de l'exemple (--mettre-a-jour pour publier la suivante)"}.`);
+  } else {
     const v = await publierCircuit(sql, { code: CODE, fonction: "rs", libelle: "Homologation : demande d'AMM (exemple)", definition: CIRCUIT_AMM_EXEMPLE, compteId: c.id });
     console.log(`Circuit ${CODE} : version ${v.numero} publiée.`);
   }

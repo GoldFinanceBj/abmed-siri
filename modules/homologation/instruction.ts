@@ -1,6 +1,7 @@
 import "server-only";
 import type postgres from "postgres";
 import {
+  accesParDesignation,
   peutAgirPourDemandeur,
   peutAgirSurEtape,
   peutEvaluerDossier,
@@ -351,7 +352,7 @@ export async function etatInstruction(sql: Sql, c: Compte, numero: string, jour:
   const recevable = [...conclus].reverse().find((x) => x.nature === "administrative" && x.conclusion === "conforme" && x.voie);
   const voieRetenue = recevable ? parametre.voies.find((v) => v.code === recevable.voie) : undefined;
   // Ce qui est interne à l'agence (verdicts conformes, rapports, brouillons) ne sort pas vers le demandeur ni vers les experts.
-  const estExpert = !!maExpertise && !c.roles.some((r) => f.portee.rolesCircuit.has(r) && !c.restreints?.has(r));
+  const estExpert = accesParDesignation(c, f.portee);
   return {
     fiche: f,
     numero: f.numero,
@@ -363,12 +364,18 @@ export async function etatInstruction(sql: Sql, c: Compte, numero: string, jour:
     peutAgir,
     passage: passageCourant(series),
     passagesMax: parametre.passages_max,
-    examens: agent && !estExpert ? conclus : conclus.filter((x) => x.conclusion !== "conforme").map((x) => ({ ...x, verdicts: x.verdicts.filter((v) => v.statut !== "conforme") })),
+    // Le demandeur ne voit pas le nom des agents (comme sur la fiche).
+    examens:
+      agent && !estExpert
+        ? conclus
+        : conclus
+            .filter((x) => x.conclusion !== "conforme")
+            .map((x) => ({ ...x, par: agent ? x.par : null, verdicts: x.verdicts.filter((v) => v.statut !== "conforme") })),
     brouillon: agent && peutAgir && brouillonBrut ? brouillonBrut : null,
     points,
     questionsOuvertes,
     piecesAttendues: questionsOuvertes && questionsOuvertes.nature === "completude" ? piecesSansNouvelleVersion(questionsOuvertes.verdicts, versions) : [],
-    echantillons,
+    echantillons: agent ? echantillons : echantillons.map((x) => ({ ...x, recuPar: null })),
     voie: voieRetenue && recevable ? { code: voieRetenue.code, libelle: voieRetenue.libelle, reference: recevable.reference } : null,
     expertises: agent ? (estExpert ? expertises.filter((x) => x.expertId === c.id) : expertises) : [],
     maExpertise,
