@@ -42,12 +42,12 @@ export default async function MonEspace() {
                       <span>{d.objet}</span>
                     </Link>
                   </td>
-                  <td>
+                  <td data-l="Étape">
                     <span className={`v-tag t-${d.statut !== "en_cours" ? "fait" : d.chezMoi ? "warn" : "cours"}`}>
                       {d.statut !== "en_cours" ? "Terminé" : d.chezMoi ? `À vous : ${d.etapeLibelle}` : d.etapeLibelle}
                     </span>
                   </td>
-                  <td className="nw">{formatDate(d.dateDepot)}</td>
+                  <td className="nw" data-l="Déposé le">{formatDate(d.dateDepot)}</td>
                 </tr>
               ))}
             </tbody>

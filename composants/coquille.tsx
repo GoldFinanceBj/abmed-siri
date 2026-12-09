@@ -1,6 +1,7 @@
 import Link from "next/link";
+import { BarreBas, type EntreeMenu } from "@/composants/barre-bas";
 import { Cloche } from "@/composants/cloche";
-import { Icone, type NomIcone } from "@/composants/icones";
+import { Icone } from "@/composants/icones";
 import type { Compte } from "@/lib/autorisation";
 import { peut } from "@/lib/autorisation";
 import { base } from "@/lib/base";
@@ -12,23 +13,23 @@ import { resumeNotifications } from "@/modules/notifications/notifications";
 // montre que ce que les droits du compte ouvrent, la cloche que les
 // notifications du compte.
 
-type Entree = { href: string; libelle: string; icone: NomIcone; nombre?: number };
+type Entree = EntreeMenu;
 
 export function menuDe(c: Compte, nombres: { taches?: number } = {}): [string, Entree[]][] {
   if (c.espace === "usagers") {
-    return [["Mon espace", [{ href: "/mon-espace", libelle: "Mes dossiers", icone: "dossiers" }]]];
+    return [["Mon espace", [{ href: "/mon-espace", libelle: "Mes dossiers", court: "Dossiers", icone: "dossiers" }]]];
   }
   const groupes: [string, Entree[]][] = [
     [
       "Mon travail",
       [
-        { href: "/aujourdhui", libelle: "Mes tâches", icone: "taches", nombre: nombres.taches },
+        { href: "/aujourdhui", libelle: "Mes tâches", court: "Tâches", icone: "taches", nombre: nombres.taches },
         { href: "/dossiers", libelle: "Dossiers", icone: "dossiers" },
       ],
     ],
   ];
   const admin: Entree[] = [];
-  if (peut(c, "journal.lire")) admin.push({ href: "/administration/journal", libelle: "Journal d'audit", icone: "verrou" });
+  if (peut(c, "journal.lire")) admin.push({ href: "/administration/journal", libelle: "Journal d'audit", court: "Journal", icone: "verrou" });
   if (admin.length) groupes.push(["Administration", admin]);
   return groupes;
 }
@@ -56,6 +57,8 @@ export async function Coquille({
 }) {
   const nomComplet = [compte.prenom, compte.nom].filter(Boolean).join(" ");
   const notifications = await resumeNotifications(base(compte.pays), compte.id);
+  const groupes = menuDe(compte, nombres);
+  const role = compte.espace === "agents" ? compte.roles.join(", ") || "Aucun rôle actif" : "Usager";
   return (
     <div className="coque">
       <nav className="rail" aria-label="Menu SIRI">
@@ -69,7 +72,7 @@ export async function Coquille({
           </span>
         </div>
         <div className="rail-m">
-          {menuDe(compte, nombres).map(([g, l]) => (
+          {groupes.map(([g, l]) => (
             <div className="grp" key={g}>
               <div className="grp-t">{g}</div>
               {l.map((e) => (
@@ -86,11 +89,14 @@ export async function Coquille({
           <span className="v-av" aria-hidden="true">{initiales(nomComplet || compte.courriel)}</span>
           <span className="lb">
             <b>{nomComplet || compte.courriel}</b>
-            <small>{compte.espace === "agents" ? compte.roles.join(", ") || "Aucun rôle actif" : "Usager"}</small>
+            <small>{role}</small>
           </span>
         </div>
       </nav>
       <header className="haut">
+        <span className="sceau" aria-hidden="true">
+          S
+        </span>
         <div className="fil">
           <div className="fil-g">{groupe}</div>
           <div className="fil-t">{titre}</div>
@@ -104,6 +110,7 @@ export async function Coquille({
         </form>
       </header>
       <main className="page">{children}</main>
+      <BarreBas groupes={groupes} actif={actif} nom={nomComplet || compte.courriel} role={role} />
     </div>
   );
 }

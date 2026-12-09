@@ -65,10 +65,10 @@ export default async function Journal() {
             {derniers.map((e) => (
               <tr key={e.id}>
                 <td className="nw">{e.id}</td>
-                <td className="nw">{formatHorodatage(e.survenu_le, infos.fuseau)}</td>
-                <td>{e.nom ? [e.prenom, e.nom].filter(Boolean).join(" ") : "SIRI"}</td>
-                <td>{LIBELLES_ACTION[e.action] ?? e.action}</td>
-                <td>{e.entite ?? "—"}</td>
+                <td className="nw" data-l="Quand">{formatHorodatage(e.survenu_le, infos.fuseau)}</td>
+                <td data-l="Qui">{e.nom ? [e.prenom, e.nom].filter(Boolean).join(" ") : "SIRI"}</td>
+                <td data-l="Action">{LIBELLES_ACTION[e.action] ?? e.action}</td>
+                <td data-l="Objet">{e.entite ?? "—"}</td>
               </tr>
             ))}
           </tbody>

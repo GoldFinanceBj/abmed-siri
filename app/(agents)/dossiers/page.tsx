@@ -64,10 +64,10 @@ export default async function Dossiers({ searchParams }: { searchParams: Promise
                         <span>{d.objet}</span>
                       </Link>
                     </td>
-                    <td>{d.statut === "en_cours" ? d.etapeLibelle : d.statut === "abandonne" ? "Abandonné" : d.etapeLibelle}</td>
-                    <td className="nw">{chez}</td>
-                    <td className="nw">{s ? <span className={`v-tag ${TAG[s.niveau]}`}>{s.reste}</span> : "—"}</td>
-                    <td className="nw">{formatDate(d.dateDepot)}</td>
+                    <td data-l="Étape">{d.statut === "en_cours" ? d.etapeLibelle : d.statut === "abandonne" ? "Abandonné" : d.etapeLibelle}</td>
+                    <td className="nw" data-l="Chez">{chez}</td>
+                    <td className="nw" data-l="Échéance">{s ? <span className={`v-tag ${TAG[s.niveau]}`}>{s.reste}</span> : "—"}</td>
+                    <td className="nw" data-l="Déposé le">{formatDate(d.dateDepot)}</td>
                   </tr>
                 );
               })}

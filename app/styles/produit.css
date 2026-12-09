@@ -10,11 +10,6 @@
 .connexion .choix small{display:block;color:var(--ink-3);font-weight:400;font-size:13px}
 .connexion .erreur{padding:12px 14px;border-radius:12px;background:var(--crit-l);color:var(--crit);font-size:14px}
 .connexion .info{padding:12px 14px;border-radius:12px;background:var(--accent-l);color:var(--accent-texte);font-size:14px}
-@media (max-width:760px){
-  .coque{grid-template-columns:minmax(0,1fr);grid-template-areas:"haut" "page"}
-  .rail{display:none}
-  .haut{left:0}
-}
 .app a.nb{color:inherit}
 .alerte-c.ok{--c:var(--ok);--l:var(--ok-l)}
 .haut .deconnexion{height:40px}
@@ -149,4 +144,36 @@ details[open]>summary.ch-pl .ic{transform:rotate(90deg)}
   .nt-d{grid-column:2;grid-row:2;gap:8px;white-space:normal;font-size:12.5px}
   .nt-d .nt-pt{order:2}
   .nt-d .ic{display:none}
+}
+/* ---------- téléphone (≤ 760 px) : les règles « .mob » de la maquette, déclenchées par la largeur ---------- */
+.haut>.sceau,.barre-bas{display:none}
+.app a.bb,.app a.fm-b{text-decoration:none}
+.fm-sortie{display:grid;padding-top:4px;border-top:1px solid var(--line)}
+@media (max-width:760px){
+  .app{--rw:0px;--lw:0px;--hh:58px;--bb:64px}
+  .rail{display:none}
+  .coque{display:block;min-height:0}
+  .haut{position:sticky;top:0;left:auto;height:var(--hh);padding:0 12px 0 14px;gap:8px}
+  .haut>.sceau{display:grid;width:32px;height:32px;border-radius:10px;font-size:17px}
+  .haut .deconnexion{display:none}
+  .fil-g{display:none}
+  .fil-t{font-size:16.5px}
+  .retour,.ico{width:38px;height:38px}
+  .page{padding:18px 16px calc(var(--bb) + 40px + var(--sa-b))}
+  .barre-bas{display:flex}
+  .poignee{display:flex;justify-content:center;padding:9px 0 8px;cursor:pointer}
+  .cloche-m{top:calc(var(--hh) + 2px);left:8px;right:8px;width:auto;max-height:70%}
+  .toasts{left:12px;right:12px;width:auto;bottom:calc(var(--bb) + 12px + var(--sa-b))}
+  /* tableaux en cartes (libellé de chaque cellule : data-l) */
+  .tab-w{background:none;border:0;box-shadow:none;border-radius:0;overflow:visible;padding:0}
+  table.t,table.t tbody{display:block}
+  table.t thead{display:none}
+  table.t tr{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:14px 16px;margin-bottom:10px;background:var(--card);border:1px solid var(--line-2);border-radius:18px;box-shadow:var(--shadow)}
+  table.t td{display:grid;grid-template-columns:minmax(0,38%) minmax(0,1fr);gap:12px;align-items:baseline;padding:0;border:0;font-size:14px;background:none!important}
+  table.t td::before{content:attr(data-l);font-size:12px;color:var(--ink-3)}
+  table.t td:first-child{display:block;font-weight:600;font-size:15px;padding:0 0 9px;margin-bottom:2px;border-bottom:1px solid var(--line-2)}
+  table.t td:first-child::before,table.t td:not([data-l])::before{display:none}
+  table.t td:not([data-l]),table.t td[colspan]{display:block}
+  table.t .nw{white-space:normal}
+  table.t td>.v-tag{justify-self:start}
 }

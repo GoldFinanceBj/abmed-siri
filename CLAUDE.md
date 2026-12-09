@@ -295,3 +295,9 @@ qu'appeler les server actions).
   Dépendance `nodemailer` 10.6.4 (MIT-0, aucune dépendance) : client SMTP
   complet (STARTTLS, authentification, délais) ; le réécrire serait plus
   risqué que de l'ajouter. Mailpit reçoit les courriels en développement.
+- **09/12/2026** : navigation sur téléphone (≤ 760 px), d'après la « Vue
+  téléphone » de la maquette : barre d'onglets en bas (quatre écrans, puis
+  « Menu » : tout le menu, l'identité, « Se déconnecter »), en-tête réduit
+  (sceau, titre, cloche), tableaux en cartes (libellés `data-l`). Les règles
+  `.mob` de la maquette sont reprises dans `produit.css` sous une requête de
+  largeur : rien ne dépend de JavaScript pour la mise en page.
