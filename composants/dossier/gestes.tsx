@@ -8,7 +8,7 @@ import { Icone } from "@/composants/icones";
 // confirmer (motif si le circuit l'exige), attribuer l'étape, écrire un
 // message. Tout le contrôle est sur le serveur (app/actions/dossier.ts).
 
-type Issue = { action: string; libelle: string; motif: "interdit" | "facultatif" | "obligatoire"; vers: string };
+type Issue = { action: string; libelle: string; motif: "interdit" | "facultatif" | "obligatoire"; vers: string; documents: string[] };
 
 function Retour({ etat }: { etat: EtatAction }) {
   if (etat.erreur) return <p className="bd-msg ko" role="alert">{etat.erreur}</p>;
@@ -45,6 +45,12 @@ export function IssuesEtape({ dossier, etape, issues }: { dossier: string; etape
           <div className="bd-conf-t">
             <b>{choix.libelle}</b>
             <span>Le dossier passera à « {choix.vers} ». Une étape franchie ne se défait pas.</span>
+            {choix.documents.length ? (
+              <span>
+                {choix.documents.length > 1 ? "Documents produits : " : "Document produit : "}
+                {choix.documents.join(", ")} (le motif y figurera s&apos;il est prévu par le modèle).
+              </span>
+            ) : null}
           </div>
           {choix.motif !== "interdit" ? (
             <label className="bd-motif">

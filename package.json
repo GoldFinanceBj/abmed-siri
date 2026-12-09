@@ -18,6 +18,7 @@
     "journal:verifier": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/verifier-journal.ts",
     "echeancier": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/echeancier.ts",
     "amorcer": "node --env-file-if-exists=.env.local scripts/amorcer.ts",
+    "modele:publier": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/publier-modele.ts",
     "keycloak:extension": "mvn -B -q -f infra/keycloak/lien-magique/pom.xml package"
   },
   "dependencies": {

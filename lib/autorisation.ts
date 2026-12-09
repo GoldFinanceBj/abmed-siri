@@ -95,6 +95,30 @@ export function peut(c: Compte, droit: Droit): boolean {
   return c.droits.has(droit);
 }
 
+/** Ce qu'il faut savoir d'un document produit pour décider qui le voit. */
+export type PorteeDocument = { visibilite: "dossier" | "interne"; etat: "en_preparation" | "pret" | "echec"; annule: boolean };
+
+/** Voir un document : qui lit le dossier ; le demandeur, seulement ceux qui lui sont destinés, une fois prêts. */
+export function peutVoirDocument(c: Compte, d: PorteeDossier, doc: PorteeDocument): boolean {
+  if (!peutLireDossier(c, d)) return false;
+  if (c.espace === "usagers") return doc.visibilite === "dossier" && doc.etat === "pret";
+  return true;
+}
+
+export function peutTelechargerDocument(c: Compte, d: PorteeDossier, doc: PorteeDocument): boolean {
+  return peutVoirDocument(c, d, doc) && doc.etat === "pret";
+}
+
+/** Produire un document hors circuit (attestation, lettre) : un agent qui voit le dossier et en a le droit. */
+export function peutProduireDocument(c: Compte, d: PorteeDossier): boolean {
+  return c.espace === "agents" && peut(c, "documents.produire") && peutLireDossier(c, d);
+}
+
+/** Annuler un document émis : un agent qui voit le dossier et en a le droit ; une fois. */
+export function peutAnnulerDocument(c: Compte, d: PorteeDossier, doc: PorteeDocument): boolean {
+  return c.espace === "agents" && peut(c, "documents.annuler") && peutLireDossier(c, d) && doc.etat === "pret" && !doc.annule;
+}
+
 /** Ce qu'il faut savoir d'un dossier pour décider qui le voit. */
 export type PorteeDossier = {
   demandeur_id: string | null;

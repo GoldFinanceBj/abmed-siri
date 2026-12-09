@@ -102,11 +102,13 @@ app/
   (agents)/dossiers/           dossiers lisibles ; fiche d'un dossier (/dossiers/RS-2027-00001)
   (agents)/administration/     journal d'audit (chaîne vérifiée), comptes…
   (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
-  actions/dossier.ts           gestes sur un dossier (franchir, attribuer, écrire), server actions
+  verifier/                    page publique « Vérifier un document » (code ou QR code), sans compte
+  actions/dossier.ts           gestes sur un dossier (franchir, attribuer, écrire, documents), server actions
   api/auth/{connexion,retour,deconnexion,fermeture/[espace]}/   OpenID Connect (fermeture : appelée par Keycloak)
   api/envois/                  dépôt d'une pièce par morceaux (ouvrir, morceaux/[n], fin)
   api/pieces/versions/[id]     téléchargement : droits, antivirus, journal, URL signée 60 s
-  api/taches                   cron (secret BJ_CRON_SECRET) : échéancier, antivirus, envois
+  api/documents/[id]           téléchargement d'un document produit : droits, journal, URL signée 60 s
+  api/taches                   cron (secret BJ_CRON_SECRET) : échéancier, antivirus, envois, documents
   styles/                      feuilles de la maquette (à l'identique) + produit.css
 lib/
   pays.ts                      pays, configuration par pays, cloisonnement, hôtes
@@ -123,14 +125,18 @@ modules/
   dossiers/                    fiche 360° (lecture), liste, échanges avec le demandeur
   ged/                         pièces : règles (types, signatures), envoi par morceaux, assemblage,
                                versions, téléchargement ; antivirus (clamd) ; analyse en tâche de fond
+  documents/                   documents produits : gabarit (champs, contrôle, code, QR, mise en page A4),
+                               gotenberg (PDF/A), documents (modèles, demande, production, vérification),
+                               gestes (droits : production à la demande, annulation, téléchargement)
   echeancier/                  tâches de fond d'un pays (cron et pnpm echeancier)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 migrations/                    NNNN_nom.sql, jamais modifiées une fois appliquées
-scripts/                       migrer.ts, amorcer.ts, echeancier.ts, verifier-journal.ts ;
+scripts/                       migrer.ts, amorcer.ts, echeancier.ts, verifier-journal.ts, publier-modele.ts ;
                                chargeur.mjs (alias « @/ » et server-only pour les scripts)
 infra/                         services de développement (Keycloak, S3, Postgres)
 infra/keycloak/lien-magique/   extension Keycloak : connexion par lien magique (Java, Apache 2.0)
 infra/keycloak/Dockerfile      image Keycloak d'un pays, avec l'extension (voir LISEZ-MOI.md)
+infra/modeles/                 modèles de documents fictifs (développement, recette), jamais en production
 tests/                         unitaires et intégration (bases d'essai recréées)
 docs/                          plan, exigences, profils, acteurs
 ```
@@ -145,7 +151,8 @@ cp .env.exemple .env.local               # puis poser BJ_SESSION_SECRET
 pnpm migrer -- --pays bj                 # migrations (--essai pour lister sans appliquer)
 pnpm amorcer -- --pays bj --courriel admin.essai@siri.invalid --nom Essai --prenom Ada
 pnpm dev                                 # http://localhost:3000
-pnpm echeancier -- --pays bj             # relances, analyses en attente, envois abandonnés
+pnpm echeancier -- --pays bj             # relances, analyses en attente, envois abandonnés, documents à produire
+pnpm modele:publier -- --pays bj --code decision_amm --fonction rs --libelle "…" --fichier infra/modeles/decision_amm.html
 pnpm journal:verifier -- --pays bj       # chaîne du journal intacte ?
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
@@ -236,3 +243,19 @@ qu'appeler les server actions).
   SIRI (`infra/keycloak/lien-magique`, Apache 2.0) : celle de Phase Two est
   sous ELv2, non libre. Usagers : compte créé à la confirmation. Double
   facteur après le lien pour qui l'a configuré. Mailpit en développement.
+- **09/12/2026** : documents produits par SIRI (lot 1). Un modèle HTML
+  (versions immuables, `{{champs}}` contrôlés, rien d'exécutable ni
+  d'extérieur) est rempli avec les valeurs du dossier figées à la demande,
+  puis converti en PDF/A-2b par Gotenberg après la réponse (`after()`) ;
+  la cron reprend ce qui a échoué, cinq essais au plus. Une transition du
+  circuit cite les modèles qu'elle produit (`documents`, refusés s'ils
+  n'existent pas) ; un agent qui en a le droit en produit aussi à la demande.
+  Chaque document : numéro `DOC-AAAA-NNNNN`, code de vérification de 12
+  caractères (sans 0 O 1 I L) et QR code vers `/verifier/<code>`, page
+  publique qui ne dit que numéro, titre, date, état et empreinte, et compare
+  localement un PDF reçu (rien n'est envoyé). Un document ne se modifie ni ne
+  s'efface (triggers de 0008) : il s'annule, motif obligatoire, journalisé.
+  Le demandeur ne voit que les documents « adressés au demandeur », une fois
+  prêts. Dépendance `uqr` (QR code, MIT, sans dépendance, rendu SVG côté
+  serveur) : seule bibliothèque libre et légère qui produit la matrice sans
+  canvas ni navigateur. `ESSAI_GOTENBERG` active le test avec le vrai service.

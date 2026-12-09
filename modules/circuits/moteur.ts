@@ -2,7 +2,7 @@ import "server-only";
 import type postgres from "postgres";
 import type { Sql } from "@/lib/base";
 import { ErreurMetier, Introuvable } from "@/lib/erreurs";
-import { journaliser } from "@/lib/journal";
+import { journaliser, type Evenement } from "@/lib/journal";
 import {
   actionsDe,
   controlerDefinition,
@@ -13,6 +13,8 @@ import {
   type Etape,
 } from "@/modules/circuits/definition";
 import { echeance, joursOuvresEntre } from "@/modules/circuits/jours-ouvres";
+import { demanderDocument, modelesAbsents } from "@/modules/documents/documents";
+import type { CodePays } from "@/lib/pays";
 
 // Le moteur : publier une version de circuit, ouvrir un dossier, franchir une
 // étape, traiter l'échéancier. Tout se passe dans une transaction, dossier
@@ -35,6 +37,10 @@ export async function publierCircuit(
 ): Promise<{ circuitId: string; versionId: string; numero: number }> {
   const c = controlerDefinition(p.definition);
   if (!c.ok) throw new ErreurMetier(`Circuit refusé : ${c.erreurs.join(" ")}`);
+  const absents = await modelesAbsents(sql, c.definition.transitions.flatMap((t) => t.documents));
+  if (absents.length) {
+    throw new ErreurMetier(`Circuit refusé : modèle(s) de document inconnu(s) ou inactif(s) : ${absents.join(", ")} (Paramétrage → Modèles).`);
+  }
   return sql.begin(async (tx) => {
     const [circuit] = await tx<{ id: string }[]>`
       insert into circuit (code, fonction, libelle, cree_par)
@@ -160,9 +166,12 @@ export type Franchissement = {
   adresseIp?: string | null;
   /** Contrôle des droits, sous le verrou du dossier (lib/autorisation.ts). */
   autoriser: (c: { dossier: EtatDossier; etape: Etape; ouverte: EtapeOuverte }) => boolean | Promise<boolean>;
+  /** Pays et adresse publique : nécessaires si l'action produit des documents (lien de vérification). */
+  pays?: CodePays;
+  origine?: string;
 };
 
-export async function franchir(sql: Sql, p: Franchissement): Promise<{ etape: string; statut: string }> {
+export async function franchir(sql: Sql, p: Franchissement): Promise<{ etape: string; statut: string; documents: string[] }> {
   return sql.begin(async (tx) => {
     const [d] = await tx<(EtatDossier & { definition: unknown })[]>`
       select d.id, d.numero, d.statut, d.etape_code, d.demandeur_id, d.date_depot, d.jours_arret,
@@ -214,15 +223,35 @@ export async function franchir(sql: Sql, p: Franchissement): Promise<{ etape: st
         statut = ${statut}, clos_le = ${suivante.finale ? tx`now()` : null}
       where id = ${d.id}`;
     await entrerEtape(tx, d.id, suivante, p.jour, feries, p.compteId);
-    await journaliser(tx, {
-      action: "transition",
-      compteId: p.compteId,
-      entite: "dossier",
-      entiteId: d.id,
-      adresseIp: p.adresseIp,
-      details: { numero: d.numero, de: d.etape_code, vers: suivante.code, action: t.action, ...(motif ? { motif } : {}) },
-    });
-    return { etape: suivante.code, statut };
+    const documents: { id: string; evenement: Evenement }[] = [];
+    if (t.documents.length && (!p.pays || !p.origine)) throw new Error("franchir : pays et origine requis pour produire des documents.");
+    for (const code of t.documents) {
+      documents.push(
+        await demanderDocument(tx, {
+          pays: p.pays!,
+          origine: p.origine!,
+          dossierId: d.id,
+          modeleCode: code,
+          compteId: p.compteId,
+          jour: p.jour,
+          etapeDossierId: ouverte.id,
+          decision: t.libelle,
+          motif,
+        }),
+      );
+    }
+    await journaliser(tx, [
+      {
+        action: "transition",
+        compteId: p.compteId,
+        entite: "dossier",
+        entiteId: d.id,
+        adresseIp: p.adresseIp,
+        details: { numero: d.numero, de: d.etape_code, vers: suivante.code, action: t.action, ...(motif ? { motif } : {}) },
+      },
+      ...documents.map((x) => ({ ...x.evenement, adresseIp: p.adresseIp })),
+    ]);
+    return { etape: suivante.code, statut, documents: documents.map((x) => x.id) };
   });
 }
 

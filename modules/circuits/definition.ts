@@ -10,6 +10,20 @@ const code = z.string().regex(/^[a-z0-9][a-z0-9_]{1,40}$/, "Code : minuscules, c
 export const FONCTIONS = ["nrs", "rs", "ri", "li", "mc", "vl", "ct", "lt", "lr", "transverse"] as const;
 export type Fonction = (typeof FONCTIONS)[number];
 
+/** Fonctions du référentiel GBT de l'OMS (et le transverse). */
+export const LIBELLES_FONCTIONS: Record<Fonction, string> = {
+  nrs: "Système national de réglementation",
+  rs: "Homologation",
+  ri: "Inspection",
+  li: "Licences et autorisations d'établissement",
+  mc: "Surveillance et contrôle du marché",
+  vl: "Vigilances",
+  ct: "Essais cliniques",
+  lt: "Laboratoire de contrôle",
+  lr: "Libération des lots",
+  transverse: "Transverse",
+};
+
 const delai = z.object({
   jours: z.number().int().min(0).max(3650),
   unite: z.enum(["ouvres", "calendaires"]).default("ouvres"),
@@ -38,6 +52,8 @@ const transition = z.object({
   action: code,
   libelle: z.string().min(2).max(120),
   motif: z.enum(["interdit", "facultatif", "obligatoire"]).default("facultatif"),
+  /** Documents produits en franchissant l'étape (codes de modèles : AMM, lettre de refus…). */
+  documents: z.array(code).max(5).default([]),
 });
 
 export const schemaDefinition = z.object({

@@ -58,6 +58,8 @@ const schemaPays = z.object({
   }),
   sessionSecret: z.string().min(32, "Le secret de session doit faire au moins 32 caractères."),
   oidc: z.object({ agents: schemaOidc, usagers: schemaOidc }),
+  /** Gotenberg du pays (production des PDF), « http://hôte:port ». Sans lui, les documents restent en préparation. */
+  gotenberg: z.url({ protocol: /^https?$/ }).optional(),
   /** Antivirus du pays (clamd), « tcp://hôte:port ». Sans lui, les pièces restent en attente d'analyse. */
   antivirus: z
     .string()
@@ -89,6 +91,7 @@ export function lireConfigPays(code: CodePays, source: Record<string, string | u
     sessionSecret: v("SESSION_SECRET"),
     oidc: { agents: oidc("AGENTS"), usagers: oidc("USAGERS") },
     antivirus: v("ANTIVIRUS") || undefined,
+    gotenberg: v("GOTENBERG") || undefined,
   };
   const r = schemaPays.safeParse(brut);
   if (!r.success) {
@@ -160,6 +163,12 @@ export function lireHotes(brut: string | undefined = process.env.SIRI_HOTES): Ma
     table.set(url.host.toLowerCase(), { pays: code as CodePays, origine: url.origin });
   }
   return table;
+}
+
+/** Adresse publique d'un pays : la première déclarée pour lui dans SIRI_HOTES (liens des courriels, QR codes). */
+export function originePublique(pays: CodePays, table = lireHotes()): string {
+  for (const v of table.values()) if (v.pays === pays) return v.origine;
+  throw new Error(`SIRI_HOTES ne déclare aucune adresse pour le pays ${pays}.`);
 }
 
 /**

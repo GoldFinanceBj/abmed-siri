@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { Avatar } from "@/composants/avatar";
 import { AttributionEtape, FormulaireMessage, IssuesEtape } from "@/composants/dossier/gestes";
+import { DocumentsDossier } from "@/composants/dossier/documents";
 import { PiecesDossier } from "@/composants/dossier/pieces";
 import { Icone } from "@/composants/icones";
 import { peut, peutAgirSurEtape, peutEcrireSurDossier, type Compte } from "@/lib/autorisation";
@@ -12,6 +13,8 @@ import type { Etape } from "@/modules/circuits/definition";
 import { situation, type Niveau } from "@/modules/circuits/corbeille";
 import { joursOuvresEntre } from "@/modules/circuits/jours-ouvres";
 import type { EtapeOuverte } from "@/modules/circuits/moteur";
+import type { ModeleDisponible } from "@/modules/documents/documents";
+import type { DocumentVisible } from "@/modules/documents/gestes";
 import type { Fiche, LigneEtape, LigneJournal, Message } from "@/modules/dossiers/fiche";
 import type { Piece } from "@/modules/ged/pieces";
 
@@ -22,7 +25,7 @@ import type { Piece } from "@/modules/ged/pieces";
 // demandeur ne voit ni le nom des agents, ni leurs motifs internes, ni le journal.
 
 export type Vue = "agent" | "usager";
-export type Onglet = "processus" | "pieces" | "journal";
+export type Onglet = "processus" | "pieces" | "documents" | "journal";
 
 export type ProprietesFiche = {
   compte: Compte;
@@ -40,6 +43,11 @@ export type ProprietesFiche = {
   porteurs: { id: string; nom: string }[];
   pieces: Piece[];
   peutDeposer: boolean;
+  documents: DocumentVisible[];
+  /** Modèles que ce compte peut produire à la demande. */
+  modeles: ModeleDisponible[];
+  /** Libellés des modèles que les issues de l'étape ouverte produiront. */
+  libellesModeles: ReadonlyMap<string, string>;
 };
 
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -151,6 +159,7 @@ function Bandeau({ p }: { p: ProprietesFiche }) {
                 libelle: t.libelle,
                 motif: t.motif,
                 vers: f.definition.etapes.find((x) => x.code === t.vers)?.libelle ?? t.vers,
+                documents: t.documents.map((c) => p.libellesModeles.get(c) ?? c),
               }))}
             />
           ) : null}
@@ -531,6 +540,10 @@ export function FicheDossier(p: ProprietesFiche) {
               <Icone n="trombone" s={16} />
               Pièces<span className="o-n">{p.pieces.length}</span>
             </Link>
+            <Link role="tab" href={`${p.adresse}?o=documents`} aria-selected={onglet === "documents"} scroll={false}>
+              <Icone n="tampon" s={16} />
+              Documents<span className="o-n">{p.documents.length}</span>
+            </Link>
             {p.vue === "agent" ? (
               <Link role="tab" href={`${p.adresse}?o=journal`} aria-selected={onglet === "journal"} scroll={false}>
                 <Icone n="historique" s={16} />
@@ -541,6 +554,8 @@ export function FicheDossier(p: ProprietesFiche) {
           <div className="ong-c" key={onglet}>
             {onglet === "journal" ? (
               <Journal p={p} />
+            ) : onglet === "documents" ? (
+              <DocumentsDossier numero={p.fiche.numero} documents={p.documents} modeles={p.modeles} vue={p.vue} pays={p.pays} />
             ) : onglet === "pieces" ? (
               <PiecesDossier numero={p.fiche.numero} pieces={p.pieces} peutDeposer={p.peutDeposer} vue={p.vue} pays={p.pays} />
             ) : (

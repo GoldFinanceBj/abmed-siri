@@ -1,0 +1,192 @@
+import { randomInt } from "node:crypto";
+import { encode } from "uqr";
+
+// Modèles de documents : HTML écrit par l'agence (Paramétrage → Modèles), avec
+// des champs entre doubles accolades, remplis depuis le dossier. Pur : testé
+// seul. Le HTML d'un modèle est contrôlé à l'enregistrement ; les valeurs
+// sont toujours échappées.
+
+/** Champs que tout modèle peut employer, avec leur libellé pour l'écran de paramétrage. */
+export const CHAMPS = {
+  "agence.nom": "Nom de l'agence",
+  "agence.sigle": "Sigle de l'agence",
+  "agence.pays": "Pays",
+  "document.numero": "Numéro du document",
+  "document.date": "Date du document (JJ/MM/AAAA)",
+  "document.titre": "Titre du document",
+  "document.code": "Code de vérification",
+  "dossier.numero": "Numéro du dossier",
+  "dossier.objet": "Objet du dossier",
+  "dossier.fonction": "Fonction réglementaire",
+  "dossier.date_depot": "Date de dépôt (JJ/MM/AAAA)",
+  "dossier.etape": "Étape atteinte",
+  "dossier.decision": "Décision prise (libellé de l'action)",
+  "dossier.motif": "Motif de la décision",
+  "demandeur.nom": "Nom du demandeur",
+  "organisation.raison_sociale": "Raison sociale de l'organisation",
+  "organisation.sigle": "Sigle de l'organisation",
+  "organisation.adresse": "Adresse de l'organisation",
+  "organisation.ville": "Ville de l'organisation",
+  "organisation.pays": "Pays de l'organisation",
+  "produit.nom": "Nom du produit",
+  "produit.forme": "Forme pharmaceutique",
+  "produit.voie": "Voie d'administration",
+  "produit.code_atc": "Code ATC",
+  "produit.substances": "Substances et dosages",
+  "etablissement.nom": "Nom de l'établissement",
+  "etablissement.categorie": "Catégorie de l'établissement",
+  "etablissement.adresse": "Adresse de l'établissement",
+  "etablissement.commune": "Commune",
+  "etablissement.departement": "Département",
+  "etablissement.responsable": "Responsable de l'établissement",
+  "agent.nom": "Agent qui a produit le document",
+} as const;
+
+export type Champ = keyof typeof CHAMPS;
+/** Champs libres d'un type de dossier (formulaire paramétré) : dossier.donnees.<code>. */
+const CHAMP_LIBRE = /^dossier\.donnees\.[a-z0-9_]{1,40}$/;
+const MOTIF_CHAMP = /\{\{\s*([a-z_]+(?:\.[a-z0-9_]+){1,3})\s*\}\}/g;
+
+export function estChamp(x: string): boolean {
+  return Object.hasOwn(CHAMPS, x) || CHAMP_LIBRE.test(x);
+}
+
+/** Champs employés par un modèle, dans l'ordre, sans doublon. */
+export function champsDuGabarit(gabarit: string): string[] {
+  return [...new Set([...gabarit.matchAll(MOTIF_CHAMP)].map((m) => m[1]!))];
+}
+
+// Le modèle est rendu par un navigateur sans réseau (Gotenberg, liste de refus) ;
+// on refuse en plus, dès l'enregistrement, tout ce qui exécuterait ou chargerait
+// quelque chose.
+const INTERDITS: [RegExp, string][] = [
+  [/<\s*(script|iframe|frame|object|embed|link|base|meta|form|input|button|svg|math|template)\b/i, "balise non autorisée"],
+  [/\son[a-z]+\s*=/i, "attribut d'évènement (on…)"],
+  [/javascript\s*:/i, "lien javascript:"],
+  [/\b(src|href|srcset|action|xlink:href)\s*=\s*["']?\s*(https?:|\/\/|file:|data:)/i, "ressource externe"],
+  [/url\s*\(/i, "url() dans un style"],
+  [/@import/i, "@import dans un style"],
+];
+
+/** Contrôle d'un modèle avant enregistrement. Rend la liste des erreurs (vide : valide). */
+export function controlerGabarit(gabarit: string): string[] {
+  const erreurs: string[] = [];
+  if (!gabarit.trim()) erreurs.push("Le modèle est vide.");
+  if (gabarit.length > 200_000) erreurs.push("Le modèle dépasse 200 000 caractères.");
+  for (const [motif, quoi] of INTERDITS) if (motif.test(gabarit)) erreurs.push(`Le modèle contient un élément interdit : ${quoi}.`);
+  for (const c of champsDuGabarit(gabarit)) if (!estChamp(c)) erreurs.push(`Champ inconnu : {{${c}}}.`);
+  const resteAccolades = gabarit.replace(MOTIF_CHAMP, "").match(/\{\{[^}]*\}\}/);
+  if (resteAccolades) erreurs.push(`Champ mal écrit : ${resteAccolades[0]} (minuscules, points : {{dossier.numero}}).`);
+  return erreurs;
+}
+
+export function echapper(t: string): string {
+  return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+/** Remplit le modèle ; un champ sans valeur reste vide et est signalé. */
+export function remplir(gabarit: string, valeurs: Record<string, string>): { html: string; manquants: string[] } {
+  const manquants = new Set<string>();
+  const html = gabarit.replace(MOTIF_CHAMP, (_, champ: string) => {
+    const v = valeurs[champ];
+    if (v === undefined || v === "") {
+      manquants.add(champ);
+      return "";
+    }
+    // Retours à la ligne d'une saisie (motif, adresse) gardés à l'impression.
+    return echapper(v).replace(/\r?\n/g, "<br>");
+  });
+  return { html, manquants: [...manquants] };
+}
+
+// ── Code de vérification ────────────────────────────────────────────────
+// 12 caractères sans 0 O 1 I L (ambigus à la lecture), soit environ 59 bits :
+// impossible à deviner, facile à recopier depuis le papier.
+
+const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+export function codeVerification(): string {
+  const c = Array.from({ length: 12 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
+  return `${c.slice(0, 4)}-${c.slice(4, 8)}-${c.slice(8)}`;
+}
+
+/** Forme canonique d'un code saisi (espaces, tirets, minuscules tolérés), ou null. */
+export function normaliserCode(saisie: string): string | null {
+  const c = saisie.toUpperCase().replace(/[\s-]/g, "");
+  if (c.length !== 12 || [...c].some((x) => !ALPHABET.includes(x))) return null;
+  return `${c.slice(0, 4)}-${c.slice(4, 8)}-${c.slice(8)}`;
+}
+
+// ── Mise en page ────────────────────────────────────────────────────────
+
+/** QR code en SVG (un seul tracé), sans marge : la page la donne. */
+export function qrSvg(texte: string, tailleMm = 26): string {
+  const { data, size } = encode(texte, { ecc: "M", border: 0 });
+  let d = "";
+  data.forEach((ligne, y) => ligne.forEach((noir, x) => {
+    if (noir) d += `M${x} ${y}h1v1h-1z`;
+  }));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${tailleMm}mm" height="${tailleMm}mm" shape-rendering="crispEdges" role="img" aria-label="QR code de vérification"><path fill="#000" d="${d}"/></svg>`;
+}
+
+export type MiseEnPage = {
+  agence: { nom: string; sigle: string; pays: string };
+  titre: string;
+  numero: string;
+  date: string;
+  code: string;
+  urlVerification: string;
+  /** Corps du modèle, rempli. */
+  corps: string;
+};
+
+/** Page A4 complète : en-tête de l'agence, corps du modèle, cartouche de vérification. */
+export function pageDocument(m: MiseEnPage): string {
+  const e = echapper;
+  return `<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><title>${e(m.titre)} — ${e(m.numero)}</title>
+<style>
+@page { size: A4; margin: 18mm 18mm 22mm; }
+* { box-sizing: border-box; }
+html { font: 11pt/1.45 "Liberation Serif", "Noto Serif", "DejaVu Serif", serif; color: #111; }
+body { margin: 0; }
+.entete { display: flex; justify-content: space-between; align-items: flex-start; gap: 12mm; border-bottom: .6pt solid #111; padding-bottom: 4mm; margin-bottom: 8mm; }
+.entete .pays { font: 600 8.5pt/1.3 "Liberation Sans", "DejaVu Sans", sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+.entete .agence { font: 600 11pt/1.3 "Liberation Sans", "DejaVu Sans", sans-serif; margin-top: 1.5mm; max-width: 110mm; }
+.entete .ref { font: 9pt/1.5 "Liberation Sans", "DejaVu Sans", sans-serif; text-align: right; white-space: nowrap; }
+h1 { font-size: 16pt; line-height: 1.2; margin: 0 0 6mm; }
+h2 { font-size: 12.5pt; margin: 6mm 0 2mm; }
+table { border-collapse: collapse; width: 100%; margin: 3mm 0; }
+td, th { border: .5pt solid #666; padding: 1.5mm 2mm; text-align: left; vertical-align: top; }
+.verification { display: flex; gap: 5mm; align-items: center; margin-top: 12mm; padding: 3.5mm; border: .6pt solid #111; break-inside: avoid;
+  font: 8.5pt/1.45 "Liberation Sans", "DejaVu Sans", sans-serif; }
+.verification b { font-size: 10pt; letter-spacing: .06em; }
+</style></head>
+<body>
+<header class="entete">
+  <div><div class="pays">République du ${e(m.agence.pays)}</div><div class="agence">${e(m.agence.nom)} (${e(m.agence.sigle)})</div></div>
+  <div class="ref">N° ${e(m.numero)}<br>Le ${e(m.date)}</div>
+</header>
+<main>${m.corps}</main>
+<aside class="verification">
+  ${qrSvg(m.urlVerification)}
+  <div>Document produit par SIRI, le système d'information de l'${e(m.agence.sigle)}.<br>
+  Pour vérifier qu'il est authentique et toujours valable : ${e(m.urlVerification.replace(/\/[^/]*$/, ""))}<br>
+  Code de vérification : <b>${e(m.code)}</b></div>
+</aside>
+</body></html>`;
+}
+
+/** Pied de page répété (Gotenberg : classes pageNumber et totalPages). */
+export function piedDePage(m: Pick<MiseEnPage, "agence" | "numero" | "code">): string {
+  const e = echapper;
+  // Un tableau plutôt qu'une boîte flexible : le pied est rendu à part par Chromium, qui y ignore display:flex.
+  return `<html><head><style>html,body{margin:0;padding:0}table{width:100%;border-collapse:collapse;padding:0 18mm;font:7.5pt "Liberation Sans","DejaVu Sans",sans-serif;color:#444}td{padding:0 18mm}td+td{text-align:right;white-space:nowrap}</style></head>
+<body><table><tr><td>${e(m.agence.sigle)} — Document n° ${e(m.numero)} — code ${e(m.code)}</td><td>Page <span class="pageNumber"></span> / <span class="totalPages"></span></td></tr></table></body></html>`;
+}
+
+/** Nom du fichier proposé au téléchargement : « AMM DOC-2027-00012.pdf ». */
+export function nomFichierDocument(titre: string, numero: string): string {
+  const t = titre.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+  return `${t} ${numero}.pdf`;
+}

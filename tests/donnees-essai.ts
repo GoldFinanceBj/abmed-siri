@@ -13,11 +13,11 @@ export const CIRCUIT_ESSAI: Definition = {
     { code: "abandon", libelle: "Abandonné", acteur: "systeme", relances: [], finale: true, issue: "abandonne" },
   ],
   transitions: [
-    { de: "recevabilite", vers: "decision", action: "recevable", libelle: "Déclarer recevable", motif: "facultatif" },
-    { de: "recevabilite", vers: "complements", action: "demander", libelle: "Demander des compléments", motif: "obligatoire" },
-    { de: "complements", vers: "recevabilite", action: "repondre", libelle: "Répondre", motif: "facultatif" },
-    { de: "complements", vers: "abandon", action: "abandonner", libelle: "Abandonner", motif: "facultatif" },
-    { de: "decision", vers: "accorde", action: "accorder", libelle: "Accorder", motif: "interdit" },
-    { de: "decision", vers: "rejete", action: "rejeter", libelle: "Rejeter", motif: "obligatoire" },
+    { de: "recevabilite", vers: "decision", action: "recevable", libelle: "Déclarer recevable", motif: "facultatif", documents: [] },
+    { de: "recevabilite", vers: "complements", action: "demander", libelle: "Demander des compléments", motif: "obligatoire", documents: [] },
+    { de: "complements", vers: "recevabilite", action: "repondre", libelle: "Répondre", motif: "facultatif", documents: [] },
+    { de: "complements", vers: "abandon", action: "abandonner", libelle: "Abandonner", motif: "facultatif", documents: [] },
+    { de: "decision", vers: "accorde", action: "accorder", libelle: "Accorder", motif: "interdit", documents: [] },
+    { de: "decision", vers: "rejete", action: "rejeter", libelle: "Rejeter", motif: "obligatoire", documents: [] },
   ],
 };

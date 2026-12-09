@@ -7,12 +7,15 @@ export const DROITS = {
   "administration.roles": "Rôles, directions et droits",
   "parametrage.circuits": "Circuits, étapes, délais, relances et escalades",
   "parametrage.referentiels": "Nomenclatures et calendrier des jours fériés",
+  "parametrage.modeles": "Modèles de documents (AMM, lettres, rapports, attestations)",
   "journal.lire": "Consulter le journal d'audit et vérifier sa chaîne",
   "referentiels.lire": "Consulter produits, établissements, organisations et autorisations",
   "referentiels.modifier": "Saisir et corriger les référentiels",
   "dossiers.lire_tous": "Consulter tous les dossiers, hors de ses étapes",
   "dossiers.ouvrir": "Ouvrir un dossier pour le compte d'un demandeur",
   "dossiers.attribuer": "Attribuer une étape à un agent",
+  "documents.produire": "Produire un document depuis un modèle, hors des étapes du circuit",
+  "documents.annuler": "Annuler un document émis (la vérification publique l'indique)",
   "pilotage.lire": "Tableaux de pilotage et indicateurs",
 } as const;
 

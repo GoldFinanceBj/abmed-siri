@@ -22,6 +22,8 @@ export type Action =
   | "telechargement"
   | "analyse_antivirus"
   | "document_genere"
+  | "document_echec"
+  | "document_annule"
   | "parametrage"
   | "export";
 
@@ -45,6 +47,8 @@ export const LIBELLES_ACTION: Record<string, string> = {
   telechargement: "Téléchargement",
   analyse_antivirus: "Analyse antivirus",
   document_genere: "Document produit",
+  document_echec: "Document non produit",
+  document_annule: "Document annulé",
   parametrage: "Paramétrage",
   export: "Export",
 };
