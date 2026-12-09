@@ -97,7 +97,7 @@ export function libelle(n: Nomenclatures, liste: string, code: string | null): s
 
 // ── Recherche ──────────────────────────────────────────────────────────
 
-/** Texte cherché, nettoyé : 80 caractères au plus, motifs LIKE neutralisés. */
+/** Texte cherché, nettoyé : 80 caractères au plus, motifs LIKE neutralisés ; à comparer par contient() (0011), sans accents ni casse. */
 export function motif(q: string | undefined): string | null {
   const t = (q ?? "").trim().slice(0, 80);
   return t ? `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
@@ -129,8 +129,8 @@ export async function listeProduits(sql: Sql, f: FiltreProduits, jour: string, l
       select numero, statut, expire_le from autorisation
       where produit_id = p.id and type = 'amm'
       order by delivree_le desc nulls last, cree_le desc limit 1) a on true
-    where ${m ? sql`(p.nom ilike ${m} or p.code_atc ilike ${m} or a.numero ilike ${m} or o.raison_sociale ilike ${m}
-               or exists (select 1 from produit_substance s where s.produit_id = p.id and s.dci ilike ${m}))` : sql`true`}
+    where ${m ? sql`(contient(p.nom, ${m}) or contient(p.code_atc, ${m}) or contient(a.numero, ${m}) or contient(o.raison_sociale, ${m})
+               or exists (select 1 from produit_substance s where s.produit_id = p.id and contient(s.dci, ${m})))` : sql`true`}
     order by lower(p.nom)
     limit ${limite}`;
   const lignes = l.map((x) => ({
@@ -228,7 +228,7 @@ export async function listeEtablissements(sql: Sql, f: FiltreEtablissements, lim
     left join lateral (
       select numero, statut, expire_le from autorisation where etablissement_id = e.id
       order by delivree_le desc nulls last, cree_le desc limit 1) a on true
-    where ${m ? sql`(e.nom ilike ${m} or e.commune ilike ${m} or e.departement ilike ${m} or e.responsable_nom ilike ${m} or o.raison_sociale ilike ${m})` : sql`true`}
+    where ${m ? sql`(contient(e.nom, ${m}) or contient(e.commune, ${m}) or contient(e.departement, ${m}) or contient(e.responsable_nom, ${m}) or contient(o.raison_sociale, ${m}))` : sql`true`}
       ${f.categorie ? sql`and e.categorie = ${f.categorie}` : sql``}
       ${f.statut ? sql`and e.statut = ${f.statut}` : sql``}
     order by lower(e.nom)
@@ -288,7 +288,7 @@ export async function listeOrganisations(sql: Sql, f: { q?: string; type?: TypeO
            (select count(*)::int from produit p where p.titulaire_id = o.id) as produits,
            (select count(*)::int from etablissement e where e.organisation_id = o.id) as etablissements
     from organisation o
-    where ${m ? sql`(o.raison_sociale ilike ${m} or o.sigle ilike ${m} or o.identifiant_national ilike ${m} or o.ville ilike ${m})` : sql`true`}
+    where ${m ? sql`(contient(o.raison_sociale, ${m}) or contient(o.sigle, ${m}) or contient(o.identifiant_national, ${m}) or contient(o.ville, ${m}))` : sql`true`}
       ${f.type ? sql`and ${f.type} = any(o.types)` : sql``}
     order by o.actif desc, lower(o.raison_sociale)
     limit ${limite}`;

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { BarreBas, type EntreeMenu } from "@/composants/barre-bas";
 import { Cloche } from "@/composants/cloche";
 import { Icone } from "@/composants/icones";
+import { Palette } from "@/composants/palette";
 import type { Compte } from "@/lib/autorisation";
 import { peut } from "@/lib/autorisation";
 import { base } from "@/lib/base";
@@ -135,6 +136,9 @@ export async function Coquille({
           <div className="fil-t">{titre}</div>
         </div>
         <span className="esp" />
+        {compte.espace === "agents" ? (
+          <Palette ecrans={groupes.flatMap(([g, l]) => l.map((e) => ({ href: e.href, libelle: e.libelle, groupe: g, icone: e.icone })))} />
+        ) : null}
         <Cloche nonLues={notifications.nonLues} dernieres={notifications.dernieres} />
         <form action="/api/auth/deconnexion" method="post">
           <button type="submit" className="v-btn ghost deconnexion">

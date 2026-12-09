@@ -98,3 +98,26 @@ export async function dossiersLies(
     order by d.ouvert_le desc
     limit ${limite}`;
 }
+
+export type DossierTrouve = DossierLie & { fonction: string; titulaire: string | null; produit: string | null };
+
+/**
+ * Recherche globale : dossiers que l'agent peut ouvrir dont le numéro, l'objet,
+ * l'organisation, le produit ou l'établissement contient le motif (motif()
+ * des référentiels, comparé sans accents). Un numéro exact passe en tête.
+ */
+export async function chercherDossiers(sql: Sql, c: Compte, m: string, exact: string, limite = 20): Promise<DossierTrouve[]> {
+  if (c.espace !== "agents") return [];
+  return sql<DossierTrouve[]>`
+    select d.numero, d.objet, d.statut, d.date_depot, d.fonction, o.raison_sociale as titulaire, p.nom as produit
+    from dossier d
+    join circuit_version cv on cv.id = d.circuit_version_id
+    left join organisation o on o.id = d.organisation_id
+    left join produit p on p.id = d.produit_id
+    left join etablissement e on e.id = d.etablissement_id
+    where (contient(d.numero, ${m}) or contient(d.objet, ${m}) or contient(o.raison_sociale, ${m})
+           or contient(o.sigle, ${m}) or contient(p.nom, ${m}) or contient(e.nom, ${m}))
+      and ${visibles(sql, c)}
+    order by (upper(d.numero) = upper(${exact})) desc, (d.statut = 'en_cours') desc, d.ouvert_le desc
+    limit ${limite}`;
+}

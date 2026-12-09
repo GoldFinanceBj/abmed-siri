@@ -114,6 +114,7 @@ app/
                                (liste ?q=&etat=, ?vue=nouveau ; fiche /administration/comptes/[id] :
                                affectations, suppléances, connexion, désactivation, panneaux
                                ?vue=identite|affectation|terminer&a=|suppleance), journal d'audit (chaîne vérifiée)
+  (agents)/recherche/          recherche globale, page complète (?q=) : 20 résultats par groupe
   (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
   verifier/                    page publique « Vérifier un document » (code ou QR code), sans compte
   notifications/               toutes les notifications du compte (agents et usagers)
@@ -132,6 +133,7 @@ app/
   api/pieces/versions/[id]     téléchargement : droits, antivirus, journal, URL signée 60 s
   api/documents/[id]           téléchargement d'un document produit : droits, journal, URL signée 60 s
   api/modeles/[code]/essai     PDF d'essai d'une version de modèle (dossier fictif, « SPÉCIMEN », rien d'enregistré)
+  api/recherche                recherche globale de la palette (?q=), selon les droits ; 404 hors agents
   api/taches                   cron (secret BJ_CRON_SECRET) : échéancier, antivirus, envois, documents, courriels
   styles/                      feuilles de la maquette (à l'identique) + produit.css
 lib/
@@ -158,6 +160,7 @@ modules/
                                gestes (droits : production à la demande, annulation, téléchargement)
   notifications/               cloche (résumé, liste, lecture) et courriel récapitulatif
   referentiels/                referentiels.ts (lecture, recherche), saisie.ts (contrôle zod, journal)
+  recherche/                   recherche globale : dossiers lisibles, référentiels, comptes, par groupes
   parametrage/                 listes.ts : éléments des listes (retrait sans effacement), jours fériés ;
                                circuits.ts : brouillon, contrôle (rôles, modèles), publication, ordre du parcours
                                modeles.ts : versions de modèles, usages dans les circuits, retrait, aperçu
@@ -167,7 +170,7 @@ modules/
                                datées, suppléances, désactivation, même garde du dernier administrateur
   echeancier/                  tâches de fond d'un pays (cron et pnpm echeancier)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
-composants/                    coquille, cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
+composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « / »), cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
                                par ses champs (saisie refusée rendue telle quelle), référentiels/,
                                parametrage/editeur-modele.tsx (texte, champs à insérer, aperçu A4 isolé)
 migrations/                    NNNN_nom.sql, jamais modifiées une fois appliquées
@@ -489,3 +492,19 @@ qu'appeler les server actions).
   fin_anticipee, annulation). Les titulaires d'un rôle et les agents d'une
   direction mènent à leur fiche de compte. En développement, le client
   `siri-comptes` est dans `infra/keycloak/bj-agents.json`.
+- **09/12/2026** : recherche globale (lot 1). Une barre dans l'en-tête de
+  chaque écran des agents ouvre une **palette** (aussi Ctrl K / ⌘ K, et
+  « / » hors d'un champ) : écrans du menu filtrés sur place, puis dossiers,
+  produits et AMM, établissements, organisations et comptes, cinq par
+  groupe, avec « Tous les … » vers la liste filtrée et « Tous les
+  résultats » vers `/recherche?q=` (vingt par groupe). Deux caractères au
+  moins. **Selon les droits** (`modules/recherche/recherche.ts`) : les
+  dossiers sont ceux que la liste des dossiers montre déjà (`visibles`),
+  les référentiels exigent `referentiels.lire`, les comptes
+  `administration.comptes` ; rien pour un usager (404 sur
+  `/api/recherche`). Numéro exact d'abord, puis dossiers en cours, puis les
+  plus récents. **Sans accents ni casse** : migration 0011 (`unaccent`,
+  fonctions immuables `sans_accent` et `contient`), employée aussi par les
+  listes des référentiels et des comptes (« paracetamol » trouve
+  « Paracétamol »). Ni journal (lecture de fiches déjà lisibles), ni
+  historique des recherches conservé.

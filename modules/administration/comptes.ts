@@ -5,6 +5,7 @@ import type { Sql } from "@/lib/base";
 import { ErreurMetier, Introuvable } from "@/lib/erreurs";
 import { journaliser } from "@/lib/journal";
 import type { EtatIdentite, Identites } from "@/lib/keycloak-admin";
+import { motif } from "@/modules/referentiels/referentiels";
 import { valider, type Auteur } from "@/modules/referentiels/saisie";
 
 // Comptes des agents (droit administration.comptes, vérifié par l'appelant).
@@ -33,8 +34,13 @@ export type LigneCompte = {
 };
 
 /** Les comptes des agents, avec leurs rôles du jour. */
-export async function listeComptes(sql: Sql, jour: string, p: { q?: string; etat?: "actifs" | "desactives" | "tous" } = {}): Promise<LigneCompte[]> {
-  const q = p.q?.trim().toLowerCase();
+export async function listeComptes(
+  sql: Sql,
+  jour: string,
+  p: { q?: string; etat?: "actifs" | "desactives" | "tous" } = {},
+  limite = 500,
+): Promise<LigneCompte[]> {
+  const m = motif(p.q);
   const etat = p.etat ?? "actifs";
   return sql<LigneCompte[]>`
     select c.id, c.courriel, c.nom, c.prenom, c.actif, c.oidc_sub is not null as rattache, c.derniere_connexion_le,
@@ -46,8 +52,9 @@ export async function listeComptes(sql: Sql, jour: string, p: { q?: string; etat
     from compte c
     where c.espace = 'agents'
       ${etat === "actifs" ? sql`and c.actif` : etat === "desactives" ? sql`and not c.actif` : sql``}
-      ${q ? sql`and (lower(c.courriel) like ${`%${q}%`} or lower(concat_ws(' ', c.prenom, c.nom)) like ${`%${q}%`})` : sql``}
-    order by c.nom, c.prenom`;
+      ${m ? sql`and (contient(c.courriel, ${m}) or contient(concat_ws(' ', c.prenom, c.nom), ${m}))` : sql``}
+    order by c.nom, c.prenom
+    limit ${limite}`;
 }
 
 export type Affectation = {
