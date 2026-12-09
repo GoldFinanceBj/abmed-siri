@@ -2,20 +2,17 @@
 
 import { refresh } from "next/cache";
 import { headers } from "next/headers";
-import { after } from "next/server";
 import { z } from "zod";
 import { compteCourant, peutAgirSurEtape, peutAttribuer } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { ErreurMetier, Introuvable } from "@/lib/erreurs";
 import { aujourdhui } from "@/lib/format";
-import { configPays, type CodePays } from "@/lib/pays";
+import { produireApres } from "@/lib/produire-apres";
 import { paysCourant } from "@/lib/requete-pays";
 import { adresseIp } from "@/lib/requete";
 import { stockage } from "@/lib/stockage";
 import { attribuer, franchir } from "@/modules/circuits/moteur";
-import { produireDocument } from "@/modules/documents/documents";
 import { annulerDocument, produireALaDemande } from "@/modules/documents/gestes";
-import { gotenberg } from "@/modules/documents/gotenberg";
 import { ecrireMessage } from "@/modules/dossiers/echanges";
 import { ficheLisible } from "@/modules/dossiers/fiche";
 
@@ -35,22 +32,6 @@ async function contexte() {
   const { pays, infos, origine } = await paysCourant();
   if (compte.pays !== pays) return null;
   return { compte, pays, origine, sql: base(pays), jour: aujourdhui(new Date(), infos.fuseau), ip: adresseIp(await headers()) };
-}
-
-/**
- * Produit les PDF après la réponse : le geste n'attend pas Gotenberg. Ce qui
- * échoue ici (service arrêté, délai) reste « en préparation » et la cron
- * (/api/taches) le reprend.
- */
-function produireApres(pays: CodePays, ids: string[]) {
-  const adresse = configPays(pays).gotenberg;
-  if (!ids.length || !adresse) return;
-  after(async () => {
-    const convertir = gotenberg(adresse);
-    for (const id of ids) {
-      await produireDocument(base(pays), stockage(pays), convertir, pays, id).catch((e) => console.error("[documents]", e));
-    }
-  });
 }
 
 function enErreur(e: unknown, texte?: string): EtatAction {

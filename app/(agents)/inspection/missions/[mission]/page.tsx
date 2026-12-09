@@ -9,12 +9,14 @@ import { ReleveTerrain } from "@/composants/inspection/releve";
 import { ChoixFormat, GesteMotif } from "@/composants/inspection/gestes";
 import { exigerCompte, peut, peutAnnulerMission, peutPreparerMission, peutReleverMission, peutVoirInspection } from "@/lib/autorisation";
 import { base } from "@/lib/base";
-import { formatHorodatage, pluriel } from "@/lib/format";
+import { aujourdhui, formatDate, formatHorodatage, pluriel } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { ficheMission, preparation } from "@/modules/inspection/missions";
 import { releveDeMission } from "@/modules/inspection/releve";
 import { resumeRapports } from "@/modules/inspection/rapport";
 import { LIBELLES_STATUT_RAPPORT } from "@/modules/inspection/rapport-regles";
+import { resumeSuites } from "@/modules/inspection/suites";
+import { LIBELLES_STATUT_PLAN } from "@/modules/inspection/suites-regles";
 import { controlerEquipe, FORMATS, LIBELLES_FORMAT, referenceDeSlug, slugMission } from "@/modules/inspection/programmation";
 import { libelle, nomenclatures } from "@/modules/referentiels/referentiels";
 
@@ -47,7 +49,8 @@ export default async function Mission({ params, searchParams }: { params: Promis
   const slug = slugMission(m.reference);
   const releve = m.statut === "validee" ? await releveDeMission(sql, m.id) : null;
   const relever = m.statut === "validee" && peutReleverMission(compte, m.equipe.map((x) => x.id));
-  const rapports = m.statut === "validee" ? await resumeRapports(sql, m.id) : null;
+  const [rapports, suites] = m.statut === "validee" ? await Promise.all([resumeRapports(sql, m.id), resumeSuites(sql, m.id)]) : [null, null];
+  const jour = aujourdhui(new Date(), infos.fuseau);
   const conclusionDe = (code: string | null) => (code ? m.parametre.parametre.conclusions.find((c) => c.code === code)?.libelle ?? code : null);
 
   return (
@@ -121,6 +124,7 @@ export default async function Mission({ params, searchParams }: { params: Promis
             {m.etablissements.map((e) => {
               const g = m.parametre.parametre.grilles[e.categorie];
               const r = rapports?.get(e.id);
+              const su = suites?.get(e.id);
               return (
                 <li key={e.id}>
                   <b>{e.nom}</b>
@@ -139,6 +143,12 @@ export default async function Mission({ params, searchParams }: { params: Promis
                             {r.critiques ? `, dont ${pluriel(r.critiques, "critique")}` : ""}
                             {r.conclusion ? ` · ${conclusionDe(r.conclusion)}` : ""}
                           </span>
+                          {su ? (
+                            <span className={`v-tag ${su.statut === "cloture" || su.statut === "accepte" ? "t-fait" : su.echeance && su.echeance < jour ? "t-alerte" : "t-cours"}`}>
+                              {LIBELLES_STATUT_PLAN[su.statut]}
+                              {su.echeance ? ` · ${su.echeance < jour ? "échue le" : "d'ici le"} ${formatDate(su.echeance)}` : ""}
+                            </span>
+                          ) : null}
                         </>
                       ) : (
                         <span className="v-tag t-neutre">Rapport à ouvrir</span>

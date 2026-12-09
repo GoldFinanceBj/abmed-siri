@@ -136,6 +136,7 @@ app/
   actions/circuits.ts          brouillon d'un circuit, étapes, suites, publication (droit parametrage.circuits)
   actions/modeles.ts           modèles de documents : création, version, réglages, retrait, aperçu (parametrage.modeles)
   actions/rapport.ts           gestes du rapport d'inspection (droits relus à chaque geste dans le module)
+  actions/suites.ts            suites du rapport : lettres, réponse, avis, relance, délai, clôture (PDF après la réponse)
   api/inspection/photos/[id]   photo saine du relevé : droits, journal, URL signée de 60 s
   actions/inspection-parametrage.ts  réglages de l'inspection : brouillon, enregistrement, abandon, publication
                                (parametrage.inspection)
@@ -202,7 +203,10 @@ modules/
                                décision sur un conflit, statut d'un produit), releve.ts (paquet, fichiers,
                                synchronisation, lecture pour la fiche mission), rapport-regles.ts (pur : codes
                                C1/M1/m1, conclusion, échéances, contrôle d'un écart et de la soumission),
-                               rapport.ts (ouverture préremplie, écarts, soumission, relecture, approbation, renvoi)
+                               rapport.ts (ouverture préremplie, écarts, soumission, relecture, approbation, renvoi),
+                               suites-regles.ts (pur : délais du plan, état de chaque écart, issue, inspection de
+                               suivi, contrôles), suites.ts (lettres, réponses de l'établissement, avis, relance,
+                               délai supplémentaire, clôture ; lectures pour les écrans)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « / »), cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
                                par ses champs (saisie refusée rendue telle quelle), référentiels/,
@@ -211,7 +215,8 @@ composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « /
                                parametrage/editeur-inspection.tsx (grilles, conclusion, arbre, délais, préparation),
                                inspection/ (programmer.tsx : les trois étapes ; gestes.tsx : motif, format ;
                                commun.tsx : période, avancement d'une mission ; releve.tsx : relevé synchronisé ;
-                               rapport.tsx : écart avec l'arbre de gravité, discussion, conclusion),
+                               rapport.tsx : écart avec l'arbre de gravité, discussion, conclusion ;
+                               suites.tsx : geste à saisie, réponse de l'établissement écart par écart),
                                terrain/ (tablette : coffre.ts IndexedDB chiffré, etat.ts état local pur,
                                terrain.tsx écrans et synchronisation, mission.tsx relevé, signature.tsx)
 public/sw.js, app/manifest.ts  service worker (portée /terrain) et manifeste de l'application installable
@@ -723,3 +728,41 @@ qu'appeler les server actions).
   l'inspection, journal `telechargement`, URL signée 60 s). Journal :
   action `inspection`, entité `rapport_inspection`. À suivre (#39b) :
   lettres, plan d'actions et CAPA, relances, clôture.
+- **09/12/2026** : suites du rapport (lot 2, EX-RI-E5.6 à 5.8, E6.1 à 6.9,
+  P06 ; migration 0016). Section « Plan d'actions » sous le rapport
+  approuvé (maquette `S.PlanActions`). **Lettres** produites par les
+  modèles à code fixe `inspection_rapport`, `_transmission`, `_relance`,
+  `_complement`, `_cloture` (Paramétrage → Modèles ; refus clair s'ils
+  manquent ; exemples fictifs dans `infra/modeles/`), rattachées au dossier
+  de la mission, PDF produits après la réponse (`lib/produire-apres.ts`).
+  **Transmission** : lettre à signer par le directeur général (droit
+  `inspection.signer`, signature manuscrite attestée à sa date), rapport
+  joint ; son envoi diffuse le rapport (`approuvé → diffusé`). **Le délai de
+  réponse court de la réception** de la lettre (accusé de réception ;
+  réglages : 15 jours, par catégorie d'établissement possible, p. ex. 30
+  pour les fabricants). **Réponses de l'établissement** reçues hors
+  plateforme et saisies par l'inspection (pas encore de compte
+  établissement, ACC-07) : numérotées, dans le délai ou non, une action par
+  écart ouvert ; un mineur se corrige sans action si les réglages le
+  disent. **Évaluateur** : l'inspecteur principal par défaut, un autre
+  membre de l'équipe sur désignation ; avis **par action** (validée,
+  information complémentaire, insuffisante ; observations exigées sauf
+  validée), modifiable jusqu'à la fin de l'évaluation. Plan accepté quand
+  plus aucun écart n'attend ; sinon demande d'information complémentaire
+  (motifs des avis) et nouvelle échéance. **Relance** seulement après
+  l'échéance (lettre, échéance repoussée de `relance_jours`) ; **délai
+  supplémentaire** une fois, plafonné, motivé. **Clôture** : lettre signée
+  par le DG ; sans plan accepté, seul le directeur de l'inspection la
+  prépare, motif exigé ; inspection de suivi **requise** quand une action
+  validée finit au-delà de `suivi_au_dela_mois` après la fin de
+  l'inspection (date proposée : ce seuil). Le dossier d'une mission
+  (fonction `ri`) se lit désormais de quiconque voit l'inspection
+  (`peutLireDossier`), pour que le DG ouvre les lettres à signer.
+  **Immuabilité** par triggers : plan clos figé, signature, envoi et
+  réception inscrits une fois, réponses et actions en ajout seul, avis figé
+  une fois la réponse évaluée, pas d'effacement. Journal : action
+  `inspection`, entité `rapport_inspection` (`transmission_preparee`,
+  `courrier_signe`, `rapport_diffuse`, `accuse_reception`, `relance`,
+  `prolongation`, `reponse_recue`, `avis_action`, `evaluation_terminee`,
+  `cloture_preparee`, `inspection_close`…). À suivre (#39c) : décision et
+  mesures du DG, procès-verbaux, programmation de l'inspection de suivi.

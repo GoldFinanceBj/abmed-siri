@@ -700,6 +700,7 @@ export function EditeurInspection({
         <Carte kicker="Plan d'actions de l'établissement">
           {ligne("Réponse de l'établissement sous", <Nombre valeur={p.plan.reponse_jours} min={1} max={365} label="Jours pour répondre" off={off} changer={(n) => maj((x) => void (x.plan.reponse_jours = n ?? 1))} />, "jours")}
           {ligne("Complément demandé sous", <Nombre valeur={p.plan.complement_jours} min={1} max={365} label="Jours pour compléter" off={off} changer={(n) => maj((x) => void (x.plan.complement_jours = n ?? 1))} />, "jours")}
+          {ligne("Évaluation d'une réponse sous", <Nombre valeur={p.plan.evaluation_jours} min={1} max={365} label="Jours pour évaluer" off={off} changer={(n) => maj((x) => void (x.plan.evaluation_jours = n ?? 1))} />, "jours après sa réception")}
           {ligne("Relance après", <Nombre valeur={p.plan.relance_jours} min={1} max={365} label="Jours avant relance" off={off} changer={(n) => maj((x) => void (x.plan.relance_jours = n ?? 1))} />, "jours sans réponse")}
           {ligne("Délai supplémentaire jusqu'à", <Nombre valeur={p.plan.prolongation_max_jours} min={0} max={365} label="Délai supplémentaire" off={off} changer={(n) => maj((x) => void (x.plan.prolongation_max_jours = n ?? 0))} />, "jours")}
           {ligne("Inspection de suivi si une échéance dépasse", <Nombre valeur={p.plan.suivi_au_dela_mois} min={1} max={60} label="Mois après la visite" off={off} changer={(n) => maj((x) => void (x.plan.suivi_au_dela_mois = n ?? 1))} />, "mois après la visite")}
@@ -707,6 +708,71 @@ export function EditeurInspection({
             <input type="checkbox" checked={p.plan.mineurs_sans_action} disabled={off} onChange={(e) => maj((x) => void (x.plan.mineurs_sans_action = e.target.checked))} />
             Les écarts mineurs se corrigent sans action à proposer
           </label>
+          <p className="v-help">Délais propres à une catégorie d&apos;établissement (fabricants soumis aux bonnes pratiques de fabrication : 30 jours…) ; ils remplacent ceux ci-dessus.</p>
+          {p.plan.categories.length ? (
+            <div className="ins-t">
+              <table className="t">
+                <thead>
+                  <tr>
+                    <th>Catégorie</th>
+                    <th>Réponse sous</th>
+                    <th>Complément sous</th>
+                    <th aria-label="Retirer" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {p.plan.categories.map((c, i) => (
+                    <tr key={i}>
+                      <td>
+                        <select className="v-input" aria-label={`Catégorie, ligne ${i + 1}`} value={c.categorie} disabled={off} onChange={(e) => maj((x) => void (x.plan.categories[i]!.categorie = e.target.value))}>
+                          {toutes.map((t) => (
+                            <option key={t.code} value={t.code} disabled={t.code !== c.categorie && p.plan.categories.some((y) => y.categorie === t.code)}>
+                              {t.libelle}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        <span className="ins-d">
+                          <Nombre valeur={c.reponse_jours} min={1} max={365} label={`Jours pour répondre, ${c.categorie}`} off={off} changer={(n) => maj((x) => void (x.plan.categories[i]!.reponse_jours = n ?? 1))} />
+                          <span>jours</span>
+                        </span>
+                      </td>
+                      <td>
+                        <span className="ins-d">
+                          <Nombre valeur={c.complement_jours} min={1} max={365} label={`Jours pour compléter, ${c.categorie}`} off={off} changer={(n) => maj((x) => void (x.plan.categories[i]!.complement_jours = n ?? 1))} />
+                          <span>jours</span>
+                        </span>
+                      </td>
+                      <td>
+                        {off ? null : (
+                          <button type="button" className="mv" aria-label={`Retirer la catégorie ${c.categorie}`} onClick={() => maj((x) => void x.plan.categories.splice(i, 1))}>
+                            <Icone n="croix" s={13} />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          {off || !toutes.some((t) => !p.plan.categories.some((y) => y.categorie === t.code)) ? null : (
+            <div className="ajouts">
+              <button
+                type="button"
+                className="v-btn ghost sm"
+                onClick={() =>
+                  maj((x) => {
+                    const libre = toutes.find((t) => !x.plan.categories.some((y) => y.categorie === t.code));
+                    if (libre) x.plan.categories.push({ categorie: libre.code, reponse_jours: x.plan.reponse_jours, complement_jours: x.plan.complement_jours });
+                  })
+                }
+              >
+                <Icone n="plus" s={16} /> Délais d&apos;une catégorie
+              </button>
+            </div>
+          )}
         </Carte>
       </div>
       <div className="d">

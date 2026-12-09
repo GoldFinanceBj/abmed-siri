@@ -12,3 +12,26 @@ pnpm modele:publier -- --pays bj --code decision_amm --fonction rs --libelle "D�
 ```
 
 `--interne` réserve le document à l'agence (le demandeur ne le voit pas).
+
+## Suites d'une inspection
+
+SIRI attend ces cinq codes (fonction `ri`) pour les suites d'un rapport
+approuvé (`modules/inspection/suites-regles.ts`, `MODELES_SUITES`) ; s'il en
+manque un, le geste qui en a besoin est refusé avec un renvoi vers
+Paramétrage → Modèles.
+
+| Code | Libellé proposé | Fichier |
+|---|---|---|
+| `inspection_rapport` | Rapport d'inspection | `inspection_rapport.html` |
+| `inspection_transmission` | Lettre de transmission du rapport | `inspection_transmission.html` |
+| `inspection_relance` | Relance — plan d'actions attendu | `inspection_relance.html` |
+| `inspection_complement` | Demande d'information complémentaire | `inspection_complement.html` |
+| `inspection_cloture` | Lettre de clôture de l'inspection | `inspection_cloture.html` |
+
+```bash
+for m in "rapport:Rapport d'inspection" "transmission:Lettre de transmission du rapport" \
+         "relance:Relance — plan d'actions attendu" "complement:Demande d'information complémentaire" \
+         "cloture:Lettre de clôture de l'inspection"; do
+  pnpm modele:publier -- --pays bj --code "inspection_${m%%:*}" --fonction ri --libelle "${m#*:}" --fichier "infra/modeles/inspection_${m%%:*}.html"
+done
+```

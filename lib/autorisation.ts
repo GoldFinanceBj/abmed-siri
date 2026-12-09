@@ -141,6 +141,31 @@ export function peutApprouverRapport(c: Compte): boolean {
   return c.espace === "agents" && peut(c, "inspection.valider");
 }
 
+/**
+ * Suites d'un rapport approuvé (plan d'actions) : l'inspecteur principal ou
+ * le directeur de l'inspection préparent les lettres, inscrivent leur envoi
+ * et leur réception, relancent, accordent le délai supplémentaire et
+ * désignent l'évaluateur. Les réponses de l'établissement (reçues hors
+ * plateforme) sont saisies par l'équipe, l'évaluateur ou le directeur.
+ */
+export function peutConduireSuites(c: Compte, equipe: readonly string[]): boolean {
+  return peutSoumettreRapport(c, equipe) || peutApprouverRapport(c);
+}
+
+export function peutSaisirReponsePlan(c: Compte, equipe: readonly string[], evaluateur: string): boolean {
+  return peutRedigerRapport(c, equipe) || peutApprouverRapport(c) || peutEvaluerPlan(c, evaluateur);
+}
+
+/** Évaluer le plan d'actions, écart par écart : le seul évaluateur désigné. */
+export function peutEvaluerPlan(c: Compte, evaluateur: string): boolean {
+  return c.espace === "agents" && c.id === evaluateur && peut(c, "inspection.inspecter");
+}
+
+/** Attester la signature d'une lettre de l'inspection (transmission, clôture) : le directeur général. */
+export function peutSignerCourrierInspection(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "inspection.signer");
+}
+
 /** Annuler une mission pas encore validée : qui programme, ou le directeur. */
 export function peutAnnulerMission(c: Compte): boolean {
   return c.espace === "agents" && (peut(c, "inspection.programmer") || peut(c, "inspection.valider"));
@@ -178,6 +203,8 @@ export type PorteeDossier = {
   rolesCircuit: ReadonlySet<string>;
   /** Comptes qui ont agi sur le dossier ou à qui une étape a été attribuée. */
   intervenants: ReadonlySet<string>;
+  /** Fonction GBT du dossier (ri : mission d'inspection). */
+  fonction?: string;
 };
 
 function intervient(c: Compte, d: PorteeDossier): boolean {
@@ -187,11 +214,14 @@ function intervient(c: Compte, d: PorteeDossier): boolean {
 /**
  * Qui voit un dossier : son demandeur ; un agent qui tient un rôle du circuit,
  * y est intervenu ou supplée quelqu'un qui y est intervenu ; un agent qui a le
- * droit de lire tous les dossiers. Pour les autres, le dossier n'existe pas.
+ * droit de lire tous les dossiers ; pour une mission d'inspection, quiconque
+ * voit l'inspection. Pour les autres, le dossier n'existe pas.
  */
 export function peutLireDossier(c: Compte, d: PorteeDossier): boolean {
   if (c.espace === "usagers") return d.demandeur_id !== null && d.demandeur_id === c.id;
-  return peut(c, "dossiers.lire_tous") || intervient(c, d);
+  // Une mission d'inspection (fonction ri) se lit comme son écran : de quiconque
+  // tient un droit de l'inspection (le directeur général y lit les lettres à signer).
+  return peut(c, "dossiers.lire_tous") || intervient(c, d) || (d.fonction === "ri" && peutVoirInspection(c));
 }
 
 /** Écrire au demandeur : un agent du circuit (pas un simple lecteur) ; le demandeur écrit à l'agence. */

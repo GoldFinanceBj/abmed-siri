@@ -23,8 +23,12 @@ import { CLASSE_GRAVITE, FormulaireConclusion, FormulaireEcart, GesteDiscussion 
 import {
   exigerCompte,
   peutApprouverRapport,
+  peutConduireSuites,
+  peutEvaluerPlan,
   peutRedigerRapport,
   peutRelireRapport,
+  peutSaisirReponsePlan,
+  peutSignerCourrierInspection,
   peutSoumettreRapport,
   peutVoirInspection,
 } from "@/lib/autorisation";
@@ -45,7 +49,9 @@ import {
   delaiEnClair,
   type Gravite,
 } from "@/modules/inspection/regles";
+import { ficheSuites, suiviDuPlan, type FicheSuites } from "@/modules/inspection/suites";
 import { libelle, nomenclatures } from "@/modules/referentiels/referentiels";
+import { SuitesRapport } from "./suites";
 
 export const metadata = { title: "Rapport d'inspection · SIRI" };
 
@@ -62,6 +68,20 @@ const FAITS: Record<string, string> = {
   relu: "Rapport relu : il passe au directeur de l'inspection.",
   approuve: "Rapport approuvé : il ne change plus ; le niveau de risque de l'établissement est mis à jour.",
   renvoye: "Rapport renvoyé en rédaction, avec votre motif.",
+  transmission: "Lettre de transmission préparée, avec le rapport joint : les PDF sont en cours de production ; la lettre attend la signature du directeur général.",
+  signee: "Signature inscrite au journal.",
+  diffuse: "Envoi inscrit : le rapport est diffusé. Inscrivez la réception de la lettre : le délai de réponse court à partir d'elle.",
+  diffuse_recu: "Envoi et réception inscrits : le rapport est diffusé, le délai de réponse court.",
+  recu: "Réception inscrite : le délai de réponse court.",
+  evaluateur: "Évaluateur désigné, inscrit au journal.",
+  prolonge: "Délai supplémentaire accordé : nouvelle échéance inscrite.",
+  relance: "Relance inscrite : la lettre est en cours de production ; nouvelle échéance.",
+  reponse: "Réponse de l'établissement enregistrée : l'évaluation commence.",
+  avis: "Avis enregistré.",
+  accepte: "Évaluation terminée : le plan d'actions est accepté.",
+  complement: "Évaluation terminée : la demande d'information complémentaire est en cours de production ; nouvelle échéance.",
+  cloture_preparee: "Lettre de clôture préparée : elle attend la signature du directeur général.",
+  close: "Inspection close : la lettre de clôture est inscrite comme envoyée.",
 };
 
 const CLASSE_CONCLUSION = { fait: "t-fait", warn: "t-warn", crit: "t-alerte" } as const;
@@ -115,6 +135,8 @@ export default async function Rapport({ params, searchParams }: { params: Promis
   const delais = echeances(p, m.type, critique, fin, feries);
   const signataire = aVerser.find((x) => x.discussion)?.discussion?.avec ?? "";
   const ecartForm = { arbre: p.arbre, textes, jour, inscriptionSansDiscussion: p.non_discute === "soumission" };
+  const approuve = r?.statut === "approuve" || r?.statut === "diffuse";
+  const [fs, suivi] = r && approuve ? await Promise.all([ficheSuites(sql, r.id), suiviDuPlan(sql, m, e.id, r.id, infos.fuseau)]) : [null, null];
 
   return (
     <Coquille compte={compte} pays={infos} actif="/inspection/missions" groupe="Inspection" titre={`Rapport · ${m.reference}`}>
@@ -413,6 +435,7 @@ export default async function Rapport({ params, searchParams }: { params: Promis
                 cache={cache}
                 relire={peutRelireRapport(compte)}
                 approuver={peutApprouverRapport(compte)}
+                fs={fs}
               />
 
               <section className="v-card boite">
@@ -430,6 +453,27 @@ export default async function Rapport({ params, searchParams }: { params: Promis
               </section>
             </div>
           </div>
+
+          {approuve && suivi ? (
+            <SuitesRapport
+              r={r}
+              fs={fs}
+              p={p}
+              equipe={m.equipe.map((x) => ({ id: x.id, nom: x.nom }))}
+              cache={cache}
+              jour={jour}
+              fuseau={infos.fuseau}
+              categorie={e.categorie}
+              suivi={suivi}
+              droits={{
+                conduire: peutConduireSuites(compte, equipe),
+                saisir: fs ? peutSaisirReponsePlan(compte, equipe, fs.evaluateur.id) : false,
+                evaluer: fs ? peutEvaluerPlan(compte, fs.evaluateur.id) : false,
+                signer: peutSignerCourrierInspection(compte),
+                directeur: peutApprouverRapport(compte),
+              }}
+            />
+          ) : null}
         </>
       )}
     </Coquille>
@@ -450,6 +494,7 @@ function Circuit({
   cache,
   relire,
   approuver,
+  fs,
 }: {
   r: NonNullable<Awaited<ReturnType<typeof ficheRapport>>>;
   relecture: boolean;
@@ -457,12 +502,15 @@ function Circuit({
   cache: Record<string, string>;
   relire: boolean;
   approuver: boolean;
+  fs: FicheSuites | null;
 }) {
+  const lettre = fs?.courriers.find((l) => l.nature === "transmission");
   const pas = [
     { t: "Soumission par l'inspecteur principal", g: r.soumis },
     ...(relecture ? [{ t: "Relecture du chef de service", g: r.relu }] : []),
     { t: "Approbation du directeur de l'inspection", g: r.approuve },
-    { t: "Lettre de transmission et diffusion", g: null },
+    { t: "Lettre de transmission (directeur général)", g: lettre?.signee ? { le: lettre.signee.le, par: lettre.signee.par } : null, jour: true },
+    { t: "Diffusion à l'établissement", g: lettre?.envoi ? { le: lettre.envoi.le, par: lettre.envoi.par } : null, jour: true },
   ];
   const courant = pas.findIndex((x) => !x.g);
   const peutRelire = relire && relecture && r.statut === "soumis";
@@ -477,7 +525,12 @@ function Circuit({
             <i>{x.g ? <Icone n="check" s={12} w={3} /> : i + 1}</i>
             <span>
               {x.t}
-              {x.g ? <small className="v-help"> · {x.g.par}, {formatHorodatage(x.g.le, fuseau)}</small> : null}
+              {x.g ? (
+                <small className="v-help">
+                  {" "}
+                  · {x.g.par}, {"jour" in x && typeof x.g.le === "string" ? formatDate(x.g.le) : formatHorodatage(x.g.le, fuseau)}
+                </small>
+              ) : null}
             </span>
           </li>
         ))}
@@ -492,7 +545,8 @@ function Circuit({
       {peutRenvoyer ? (
         <GesteMotif action={renvoyerRapportAction} cache={cache} resume="Renvoyer en rédaction…" aide="Le rapport revient à l'équipe, qui le reprend puis le soumet de nouveau." bouton="Renvoyer le rapport" />
       ) : null}
-      {r.statut === "approuve" ? <p className="v-help">Approuvé : le rapport ne change plus. La lettre de transmission et la diffusion suivent.</p> : null}
+      {r.statut === "approuve" ? <p className="v-help">Approuvé : le rapport ne change plus. La lettre de transmission et la diffusion suivent (plus bas, « Plan d&apos;actions »).</p> : null}
+      {r.statut === "diffuse" ? <p className="v-help">Diffusé à l&apos;établissement : le plan d&apos;actions suit.</p> : null}
     </section>
   );
 }

@@ -301,7 +301,10 @@ d("documents d'un dossier (base et stockage réels)", () => {
     await expect(sql`update document set titre = 'Autre' where id = ${decisionId}`).rejects.toThrow(/ne se modifie pas/);
     await expect(sql`update document set sha256 = ${"0".repeat(64)} where id = ${decisionId}`).rejects.toThrow(/ne se modifie pas/);
     await expect(sql`delete from document where id = ${decisionId}`).rejects.toThrow(/ne s'efface pas/);
-    await expect(sql`truncate document`).rejects.toThrow(/ne s'efface pas/);
+    // Les lettres de l'inspection (0016) le référencent : Postgres refuse d'abord la troncature simple ;
+    // en cascade, les triggers de troncature la refusent.
+    await expect(sql`truncate document`).rejects.toThrow(/ne s'efface pas|referenced in a foreign key constraint/);
+    await expect(sql`truncate document cascade`).rejects.toThrow(/ne s'efface(nt)? pas/);
   });
 
   it("le demandeur voit et télécharge la décision ; un autre usager, rien", async () => {

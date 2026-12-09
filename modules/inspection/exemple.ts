@@ -127,6 +127,8 @@ export const PARAMETRE_EXEMPLE: Parametre = {
     prolongation_max_jours: 10,
     suivi_au_dela_mois: 6,
     mineurs_sans_action: true,
+    evaluation_jours: 10,
+    categories: [{ categorie: "FABRICANT", reponse_jours: 30, complement_jours: 15 }],
   },
   risque: {
     niveaux: [

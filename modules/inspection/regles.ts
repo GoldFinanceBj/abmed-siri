@@ -124,6 +124,13 @@ export const schemaParametre = z.object({
     suivi_au_dela_mois: entier(1, 60),
     /** Les écarts mineurs se corrigent sans action à proposer. */
     mineurs_sans_action: z.boolean(),
+    /** Évaluation d'une réponse, en jours calendaires à compter de sa réception. */
+    evaluation_jours: entier(1, 365).default(10),
+    /** Délais propres à une catégorie d'établissement (bonnes pratiques de fabrication : 30 jours…). */
+    categories: z
+      .array(z.object({ categorie: z.string().regex(/^[A-Za-z0-9_.-]{1,40}$/), reponse_jours: entier(1, 365), complement_jours: entier(1, 365) }))
+      .max(20)
+      .default([]),
   }),
   risque: z.object({
     niveaux: z
@@ -193,6 +200,7 @@ export function controlerParametre(brut: unknown): { ok: true; parametre: Parame
   }
   for (const c of doublons(p.delais.map((x) => `${x.document}/${x.type ?? "*"}`))) erreurs.push(`Délais : « ${c} » réglé deux fois.`);
 
+  for (const c of doublons(p.plan.categories.map((x) => x.categorie))) erreurs.push(`Plan d'actions : catégorie « ${c} » réglée deux fois.`);
   if (doublons(p.risque.niveaux.map((n) => n.code)).length) erreurs.push("Risque : chaque niveau (faible, moyen, élevé) une seule fois.");
   for (const c of doublons(p.preparation.map((x) => x.code))) erreurs.push(`Préparation : point « ${c} » en double.`);
   if (p.equipe.min > p.equipe.max) erreurs.push("Équipe : le minimum dépasse le maximum.");

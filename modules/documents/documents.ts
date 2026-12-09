@@ -9,7 +9,9 @@ import { PAYS, type CodePays } from "@/lib/pays";
 import type { Stockage } from "@/lib/stockage";
 import { LIBELLES_FONCTIONS, type Fonction } from "@/modules/circuits/definition";
 import {
+  CHAMPS,
   codeVerification,
+  type Champ,
   controlerGabarit,
   nomFichierDocument,
   pageDocument,
@@ -103,6 +105,12 @@ export type DemandeDocument = {
   etapeDossierId?: string | null;
   decision?: string | null;
   motif?: string | null;
+  /**
+   * Valeurs propres au geste (inspection, rapport, plan d'actions ; établissement
+   * d'une mission qui en compte plusieurs) : elles s'ajoutent à celles du
+   * dossier, ou les remplacent. Seuls les champs connus (CHAMPS) sont repris.
+   */
+  complements?: Partial<Record<Champ, string>>;
 };
 
 /**
@@ -125,6 +133,7 @@ export async function demanderDocument(tx: Tx, p: DemandeDocument): Promise<{ id
   const numero = `DOC-${annee}-${String(cpt!.dernier).padStart(5, "0")}`;
   const code = codeVerification();
   const valeurs = await valeursDuDossier(tx, p, { numero, titre: m.libelle, code });
+  for (const [k, x] of Object.entries(p.complements ?? {})) if (Object.hasOwn(CHAMPS, k) && typeof x === "string") valeurs[k] = x;
   const [d] = await tx<{ id: string; dossier: string }[]>`
     insert into document (numero, modele_version_id, objet_type, objet_id, etape_dossier_id, titre, visibilite,
                           code_verification, donnees, cree_par)
@@ -227,26 +236,28 @@ async function valeursDuDossier(
       });
     }
   }
-  if (d.etablissement_id) {
-    const [e] = await tx<{
-      nom: string; categorie: string; adresse: string | null; commune: string | null; departement: string | null;
-      responsable_nom: string | null; responsable_qualite: string | null;
-    }[]>`
-      select nom, adresse, commune, departement, responsable_nom, responsable_qualite,
-        coalesce((select libelle from nomenclature where liste = 'categorie_etablissement' and code = e.categorie), e.categorie) as categorie
-      from etablissement e where id = ${d.etablissement_id}`;
-    if (e) {
-      Object.assign(v, {
-        "etablissement.nom": e.nom,
-        "etablissement.categorie": e.categorie,
-        "etablissement.adresse": texte(e.adresse),
-        "etablissement.commune": texte(e.commune),
-        "etablissement.departement": texte(e.departement),
-        "etablissement.responsable": [e.responsable_nom, e.responsable_qualite && `(${e.responsable_qualite})`].filter(Boolean).join(" "),
-      });
-    }
-  }
+  if (d.etablissement_id) Object.assign(v, await valeursEtablissement(tx, d.etablissement_id));
   return v;
+}
+
+/** Champs etablissement.* d'un établissement (aussi pour les lettres d'une mission qui en compte plusieurs). */
+export async function valeursEtablissement(tx: Executeur, etablissementId: string): Promise<Partial<Record<Champ, string>>> {
+  const [e] = await tx<{
+    nom: string; categorie: string; adresse: string | null; commune: string | null; departement: string | null;
+    responsable_nom: string | null; responsable_qualite: string | null;
+  }[]>`
+    select nom, adresse, commune, departement, responsable_nom, responsable_qualite,
+      coalesce((select libelle from nomenclature where liste = 'categorie_etablissement' and code = e.categorie), e.categorie) as categorie
+    from etablissement e where id = ${etablissementId}`;
+  if (!e) return {};
+  return {
+    "etablissement.nom": e.nom,
+    "etablissement.categorie": e.categorie,
+    "etablissement.adresse": texte(e.adresse),
+    "etablissement.commune": texte(e.commune),
+    "etablissement.departement": texte(e.departement),
+    "etablissement.responsable": [e.responsable_nom, e.responsable_qualite && `(${e.responsable_qualite})`].filter(Boolean).join(" "),
+  };
 }
 
 // ── Production ──────────────────────────────────────────────────────────

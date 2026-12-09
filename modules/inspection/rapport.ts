@@ -306,7 +306,7 @@ const trace = (ctx: ContexteRapport, rapportId: string, f: FicheMission, e: Etab
 });
 
 /** Une étape de l'historique, avec la copie du rapport et de ses écarts à cet instant. */
-async function inscrire(tx: Tx, rapportId: string, g: string, compteId: string, motif: string | null = null) {
+export async function inscrireEtapeRapport(tx: Tx, rapportId: string, g: string, compteId: string, motif: string | null = null) {
   await tx`
     insert into rapport_inspection_etape (rapport_id, geste, fait_par, motif, copie)
     select ${rapportId}, ${g}, ${compteId}, ${motif},
@@ -340,7 +340,7 @@ export async function ouvrirRapport(ctx: ContexteRapport, reference: string, eta
         values (${r!.id}, ${n}, ${x.point}, ${x.constatId}, ${x.suggestion.texte}, ${x.suggestion.article}, ${x.constat.slice(0, 4000)}, 'releve',
                 ${x.gravite}, ${x.gravite}, ${x.discussion?.le ?? null}, ${x.discussion?.avec ?? null}, ${ctx.compte.id})`;
     }
-    await inscrire(tx, r!.id, "ouverture", ctx.compte.id);
+    await inscrireEtapeRapport(tx, r!.id, "ouverture", ctx.compte.id);
     await journaliser(tx, trace(ctx, r!.id, f, e, { operation: "rapport_ouvert", ecarts_verses: n, ecarts_a_verser: l.length - n }));
     return { verses: n, restants: l.length - n };
   });
@@ -482,7 +482,7 @@ export async function remettrePreliminaire(ctx: ContexteRapport, reference: stri
     const r = await verrouiller(tx, f, e, ["redaction", "soumis", "relu"]);
     if (r.preliminaire_le) throw new ErreurMetier("Le rapport préliminaire est déjà remis.");
     await tx`update rapport_inspection set preliminaire_le = now(), preliminaire_par = ${ctx.compte.id} where id = ${r.id}`;
-    await inscrire(tx, r.id, "preliminaire", ctx.compte.id);
+    await inscrireEtapeRapport(tx, r.id, "preliminaire", ctx.compte.id);
     await journaliser(tx, trace(ctx, r.id, f, e, { operation: "preliminaire_remis" }));
   });
 }
@@ -502,7 +502,7 @@ export async function soumettreRapport(ctx: ContexteRapport, reference: string, 
       update rapport_inspection set statut = 'soumis', conclusion_calculee = ${calculee}, conclusion = ${retenue},
         soumis_le = now(), soumis_par = ${ctx.compte.id}, relu_le = null, relu_par = null, motif_renvoi = null
       where id = ${r.id}`;
-    await inscrire(tx, r.id, "soumission", ctx.compte.id);
+    await inscrireEtapeRapport(tx, r.id, "soumission", ctx.compte.id);
     await journaliser(tx, trace(ctx, r.id, f, e, { operation: "rapport_soumis", conclusion: retenue, conclusion_calculee: calculee, ...comptes }));
     return { conclusion: retenue };
   });
@@ -514,7 +514,7 @@ export async function relireRapport(ctx: ContexteRapport, reference: string, eta
   await ctx.sql.begin(async (tx) => {
     const r = await verrouiller(tx, f, e, ["soumis"]);
     await tx`update rapport_inspection set statut = 'relu', relu_le = now(), relu_par = ${ctx.compte.id} where id = ${r.id}`;
-    await inscrire(tx, r.id, "relecture", ctx.compte.id);
+    await inscrireEtapeRapport(tx, r.id, "relecture", ctx.compte.id);
     await journaliser(tx, trace(ctx, r.id, f, e, { operation: "rapport_relu" }));
   });
 }
@@ -529,7 +529,7 @@ export async function approuverRapport(ctx: ContexteRapport, reference: string, 
     const [avant] = await tx<{ niveau_risque: NiveauRisque | null }[]>`select niveau_risque from etablissement where id = ${e.id} for update`;
     await tx`update rapport_inspection set statut = 'approuve', approuve_le = now(), approuve_par = ${ctx.compte.id} where id = ${r.id}`;
     await tx`update etablissement set niveau_risque = ${r.niveau_risque} where id = ${e.id}`;
-    await inscrire(tx, r.id, "approbation", ctx.compte.id);
+    await inscrireEtapeRapport(tx, r.id, "approbation", ctx.compte.id);
     await journaliser(tx, [
       trace(ctx, r.id, f, e, { operation: "rapport_approuve", conclusion: r.conclusion, niveau_risque: r.niveau_risque }),
       {
@@ -560,7 +560,7 @@ export async function renvoyerRapport(ctx: ContexteRapport, reference: string, e
       update rapport_inspection set statut = 'redaction', motif_renvoi = ${m}, soumis_le = null, soumis_par = null, relu_le = null, relu_par = null,
         conclusion = nullif(conclusion, conclusion_calculee), conclusion_calculee = null
       where id = ${r.id}`;
-    await inscrire(tx, r.id, "renvoi", ctx.compte.id, m);
+    await inscrireEtapeRapport(tx, r.id, "renvoi", ctx.compte.id, m);
     await journaliser(tx, trace(ctx, r.id, f, e, { operation: "rapport_renvoye", motif: m }));
   });
 }

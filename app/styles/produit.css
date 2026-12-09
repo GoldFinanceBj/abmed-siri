@@ -373,7 +373,7 @@ table.t tr[aria-current] td{background:var(--accent-l)}
 /* Recherche globale */
 .palette .res>div{display:contents}
 .pa-g{padding:10px 10px 4px;font-size:11.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
-.pa-e{margin:0;padding:10px 12px 8px;font-size:13px;color:var(--ink-3);border-top:1px solid var(--line);margin-top:6px}
+.palette .pa-e{margin:0;padding:10px 12px 8px;font-size:13px;color:var(--ink-3);border-top:1px solid var(--line);margin-top:6px}
 a.cherche{text-decoration:none}
 .rch-g{display:grid;gap:18px;margin-top:16px}
 @container (min-width:900px){.rch-g{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
@@ -677,3 +677,25 @@ a.cherche{text-decoration:none}
 .rp-manque{margin:0;padding-left:20px;display:grid;gap:4px;font-size:13.5px;color:var(--warn)}
 .mis-r{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-top:6px}
 .mis-r .v-btn{margin-left:auto}
+
+/* Suites du rapport : lettres, réponses de l'établissement, plan d'actions (maquette : S.PlanActions) */
+.sui{margin-top:28px}
+@container (min-width:761px){.sui .pa-p{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.pa-n .ko{color:var(--crit)}
+.sui-l{margin:0 0 16px;display:grid;gap:10px}
+.sui-ll{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.sui-ll>li{display:grid;gap:6px;padding-top:12px;border-top:1px solid var(--line-2);min-width:0}
+.sui-ll>li:first-child{padding-top:0;border-top:0}
+.sui-lh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sui-lh>span:not(.esp):not(.v-tag){display:grid;gap:2px;min-width:0}
+.sui-lh a{color:var(--accent-texte)}
+.sui-m{margin:0;font-size:12.5px}
+.sui-rep{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px;font-size:13.5px;color:var(--ink-2)}
+.sui-s{margin:14px 0;display:grid;gap:12px}
+.sui-s>summary{list-style:none;justify-self:start;display:inline-flex}.sui-s>summary::-webkit-details-marker{display:none}
+.sui-s:not([open]){padding:0;border:0;background:none;box-shadow:none}
+.sui-g{display:grid;gap:10px;margin-top:14px;justify-items:start}
+.sui-g>.ddo-x,.sui-g>.motif{justify-self:stretch;font-size:14px}
+.sui-anc{display:grid;gap:4px}
+.sui-e>legend .lien{display:inline-flex;align-items:center;gap:8px;font:600 13px var(--sans);letter-spacing:normal;text-transform:none;color:var(--ink)}
+.sui-c{margin:0}
