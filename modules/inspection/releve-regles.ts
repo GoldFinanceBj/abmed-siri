@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pvIncomplet, TYPES_ALERTE, TYPES_MESURE, ROLES_PV } from "@/modules/inspection/mesures-regles";
 import { GRAVITES, type Gravite } from "@/modules/inspection/regles";
 
 // Règles du relevé de terrain (migration 0014), pures : partagées par le
@@ -90,7 +91,10 @@ const signature = z
   .object({
     id: uuid,
     etablissement: uuid,
-    objet: z.enum(["cloture"]),
+    /** Clôture de la visite (liste des écarts lue), ou procès-verbal d'une mesure conservatoire. */
+    objet: z.enum(["cloture", "mesure"]),
+    mesure: uuid.nullable().default(null),
+    role: z.enum(ROLES_PV).nullable().default(null),
     nom: z.string().trim().min(2, "Nom du signataire : 2 caractères au moins.").max(200),
     qualite: z.string().trim().min(2, "Qualité du signataire : 2 caractères au moins.").max(200),
     refus: z.boolean(),
@@ -99,13 +103,55 @@ const signature = z
     signee_le: heure,
   })
   .refine((s) => s.refus === (s.fichier === null), "Une signature a son image ; un refus n'en a pas.")
-  .refine((s) => s.refus || !s.motif_refus, "Un motif de refus va avec un refus.");
+  .refine((s) => s.refus || !s.motif_refus, "Un motif de refus va avec un refus.")
+  .refine((s) => (s.objet === "mesure") === (s.mesure !== null && s.role !== null), "Une signature de procès-verbal désigne sa mesure et son signataire.");
 
-export const schemaSynchronisation = z.object({
-  jalons: z.array(jalon).max(500).default([]),
-  constats: z.array(constat).max(5000).default([]),
-  signatures: z.array(signature).max(200).default([]),
+/** Alerte de risque immédiat donnée sur le terrain : elle part au premier réseau. */
+const alerte = z.object({
+  id: uuid,
+  etablissement: uuid,
+  type: z.enum(TYPES_ALERTE),
+  description: z.string().trim().min(3, "Décrivez le risque : 3 caractères au moins.").max(2000),
+  donnee_le: heure,
 });
+
+/** Mesure conservatoire prise sur le terrain ; son procès-verbal est signé sur la tablette. */
+const mesure = z.object({
+  id: uuid,
+  etablissement: uuid,
+  type: z.enum(TYPES_MESURE),
+  objet: z.string().trim().min(3, "Produits, lots ou zones visés : 3 caractères au moins.").max(1000),
+  scelles: z
+    .string()
+    .trim()
+    .max(500)
+    .transform((t) => t || null)
+    .nullable()
+    .default(null),
+  opj: z.boolean(),
+  prise_le: heure,
+});
+
+export const schemaSynchronisation = z
+  .object({
+    jalons: z.array(jalon).max(500).default([]),
+    constats: z.array(constat).max(5000).default([]),
+    signatures: z.array(signature).max(200).default([]),
+    alertes: z.array(alerte).max(50).default([]),
+    mesures: z.array(mesure).max(50).default([]),
+  })
+  // Une mesure part avec son procès-verbal complet, dans le même envoi.
+  .superRefine((s, ctx) => {
+    for (const m of s.mesures) {
+      const pv = s.signatures.filter((g) => g.objet === "mesure" && g.mesure === m.id);
+      const manque = pvIncomplet(m.opj, pv.map((g) => ({ role: g.role!, refus: g.refus })));
+      if (manque) ctx.addIssue({ code: "custom", message: manque });
+      if (pv.some((g) => g.etablissement !== m.etablissement)) ctx.addIssue({ code: "custom", message: "Un procès-verbal se signe dans l'établissement de sa mesure." });
+    }
+    for (const g of s.signatures) {
+      if (g.objet === "mesure" && !s.mesures.some((m) => m.id === g.mesure)) ctx.addIssue({ code: "custom", message: "Une signature de procès-verbal part avec sa mesure." });
+    }
+  });
 export type Synchronisation = z.output<typeof schemaSynchronisation>;
 export type SaisieConstat = Synchronisation["constats"][number];
 

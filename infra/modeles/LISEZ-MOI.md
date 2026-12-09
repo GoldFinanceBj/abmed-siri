@@ -55,3 +55,20 @@ for m in "certificat:Certificat de conformité" "decision:Décision du directeur
   pnpm modele:publier -- --pays bj --code "inspection_${m%%:*}" --fonction ri --libelle "${m#*:}" --fichier "infra/modeles/inspection_${m%%:*}.html"
 done
 ```
+
+## Mesures conservatoires prises sur site
+
+Un code de plus (fonction `ri`, `modules/inspection/mesures.ts`, `MODELE_PV`) :
+le procès-verbal d'une mesure conservatoire (mise en quarantaine, arrêt
+d'activité, apposition de scellés), signé sur la tablette et produit en PDF
+à la synchronisation. S'il manque, la mesure s'inscrit quand même ; le PDF
+se produit ensuite depuis Décisions et suites (« Produire le PDF du
+procès-verbal »).
+
+| Code | Libellé proposé | Fichier |
+|---|---|---|
+| `inspection_pv` | Procès-verbal de mesure conservatoire | `inspection_pv.html` |
+
+```bash
+pnpm modele:publier -- --pays bj --code inspection_pv --fonction ri --libelle "Procès-verbal de mesure conservatoire" --fichier infra/modeles/inspection_pv.html
+```

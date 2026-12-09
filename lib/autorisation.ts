@@ -185,6 +185,21 @@ export function peutVoirSuitesPenales(c: Compte): boolean {
   return c.espace === "agents" && peut(c, "inspection.penal");
 }
 
+/** Alerte de risque immédiat : la direction de l'inspection l'évalue et en informe le directeur général. */
+export function peutEvaluerAlerte(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "inspection.valider");
+}
+
+/** Mesure conservatoire : le directeur général la maintient (décision réglementaire). */
+export function peutMaintenirMesure(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "inspection.signer");
+}
+
+/** Mesure conservatoire : la direction de l'inspection ou le directeur général la lèvent. */
+export function peutLeverMesure(c: Compte): boolean {
+  return c.espace === "agents" && (peut(c, "inspection.valider") || peut(c, "inspection.signer"));
+}
+
 /** Annuler une mission pas encore validée : qui programme, ou le directeur. */
 export function peutAnnulerMission(c: Compte): boolean {
   return c.espace === "agents" && (peut(c, "inspection.programmer") || peut(c, "inspection.valider"));

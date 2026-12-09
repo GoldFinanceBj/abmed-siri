@@ -5,9 +5,14 @@ import {
   classerAction,
   controlerSuiteAction,
   deciderSuiviAction,
+  evaluerAlerteAction,
+  leverMesureAction,
+  maintenirMesureAction,
   notifierDecisionAction,
+  notifierMaintienAction,
   preparerCertificatAction,
   preparerDecisionAction,
+  produireProcesVerbalAction,
   retirerDecisionAction,
   signerDecisionAction,
   transmettreSuiteAction,
@@ -16,19 +21,33 @@ import { Coquille } from "@/composants/coquille";
 import { Icone } from "@/composants/icones";
 import { FormulaireDecision } from "@/composants/inspection/decisions";
 import { Geste } from "@/composants/inspection/suites";
-import { exigerCompte, peut, peutDeciderSuites, peutSignerDecisionInspection, peutVoirInspection, peutVoirSuitesPenales } from "@/lib/autorisation";
+import {
+  exigerCompte,
+  peut,
+  peutDeciderSuites,
+  peutEvaluerAlerte,
+  peutLeverMesure,
+  peutMaintenirMesure,
+  peutSignerDecisionInspection,
+  peutVoirInspection,
+  peutVoirSuitesPenales,
+} from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { aujourdhui, formatDate, formatHorodatage, pluriel } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { inspectionsCloses, piecesPossibles, type DecisionLue, type DocumentLu, type InspectionClose, type SuiteLue } from "@/modules/inspection/decisions";
 import { LIBELLES_NATURE_DECISION, LIBELLES_RESULTAT, LIBELLES_STATUT_DECISION, RESULTATS_CONTROLE, suiteEnClair } from "@/modules/inspection/decisions-regles";
+import { actionsImmediates, type AlerteVue, type MesureVue } from "@/modules/inspection/mesures";
+import { LIBELLES_ALERTE, LIBELLES_MESURE, LIBELLES_ROLE_PV } from "@/modules/inspection/mesures-regles";
 import { CANAUX, LIBELLES_CANAL } from "@/modules/inspection/suites-regles";
 
 // Décisions et suites (maquette : ins-suites, IP-POS-0010) : chaque
 // inspection close, ce qu'appelle sa conclusion, et le geste qui suit —
 // certificat de conformité, inspection de suivi, décision du directeur
 // général avec ses suites, ou classement. Le directeur général signe ici ou
-// depuis son parapheur ; la notification fait courir les contrôles.
+// depuis son parapheur ; la notification fait courir les contrôles. En tête,
+// les alertes de risque immédiat données sur site ; en pied, les mesures
+// conservatoires, maintenues ou levées par une décision datée.
 
 export const metadata = { title: "Décisions et suites · SIRI" };
 
@@ -43,6 +62,11 @@ const FAITS: Record<string, string> = {
   transmise: "Transmission inscrite : la lettre de saisine est en cours de production.",
   executee: "Contrôle inscrit : mise en œuvre constatée.",
   non_executee: "Contrôle inscrit : la suite n'est pas mise en œuvre. Une nouvelle décision peut suivre.",
+  alerte_evaluee: "Évaluation inscrite : le directeur général en est informé.",
+  mesure_maintenue: "Maintien de la mesure inscrit au journal : notifiez-le à l'établissement.",
+  maintien_notifie: "Notification du maintien inscrite.",
+  mesure_levee: "Levée de la mesure inscrite, avec sa notification à l'établissement.",
+  pv_produit: "Procès-verbal en cours de production : le PDF rejoint le dossier de la mission.",
 };
 
 const CLASSE_CONCLUSION = { fait: "t-fait", warn: "t-warn", crit: "t-alerte" } as const;
@@ -70,23 +94,29 @@ export default async function Decisions({ searchParams }: { searchParams: Promis
   const jour = aujourdhui(new Date(), infos.fuseau);
   const q = await searchParams;
   const vue: Vue = q.vue === "toutes" ? "toutes" : "a_traiter";
-  const toutes = await inspectionsCloses(sql, compte, jour);
+  const [toutes, immediates] = await Promise.all([inspectionsCloses(sql, compte, jour), actionsImmediates(sql, compte, infos.fuseau)]);
   const liste = vue === "toutes" ? toutes : toutes.filter(aTraiter);
+  const alertes = vue === "toutes" ? immediates.alertes : immediates.alertes.filter((a) => !a.evaluee);
+  const mesures = vue === "toutes" ? immediates.mesures : immediates.mesures.filter((m) => !m.levee);
   const droits = {
     decider: peutDeciderSuites(compte),
     signer: peutSignerDecisionInspection(compte),
     penal: peutVoirSuitesPenales(compte),
     programmer: peut(compte, "inspection.programmer"),
   };
+  const droitsMesures = { evaluer: peutEvaluerAlerte(compte), maintenir: peutMaintenirMesure(compte), lever: peutLeverMesure(compte) };
+  const enAttente = toutes.filter(aTraiter).length + immediates.alertes.filter((a) => !a.evaluee).length + immediates.mesures.filter((m) => !m.levee).length;
   // Les pièces à communiquer ne se lisent que là où une transmission reste à faire.
   const aTransmettre = liste.filter((x) => x.decision && (x.decision.statut === "signee" || x.decision.statut === "notifiee") && x.decision.suites.some((s) => s.destinataire && !s.transmission && !s.restreinte));
   const pieces = new Map(droits.decider ? await Promise.all(aTransmettre.map(async (x) => [x.rapportId, await piecesPossibles(sql, x.rapportId)] as const)) : []);
   const compte_ = (f: (x: InspectionClose) => boolean) => toutes.filter(f).length;
   const resume = [
+    { n: immediates.alertes.filter((a) => !a.evaluee).length, t: "alerte à évaluer", p: "alertes à évaluer" },
     { n: compte_((x) => !x.decision), t: "inspection à décider", p: "inspections à décider" },
     { n: compte_((x) => x.decision?.statut === "preparee"), t: "décision au parapheur", p: "décisions au parapheur" },
     { n: compte_((x) => x.decision?.statut === "signee"), t: "décision à notifier", p: "décisions à notifier" },
     { n: toutes.flatMap((x) => x.decision?.suites ?? []).filter((s) => !s.controle && s.echeanceControle !== null && s.echeanceControle <= jour).length, t: "contrôle échu", p: "contrôles échus" },
+    { n: immediates.mesures.filter((m) => !m.levee).length, t: "mesure conservatoire en vigueur", p: "mesures conservatoires en vigueur" },
   ].filter((x) => x.n);
 
   return (
@@ -106,14 +136,28 @@ export default async function Decisions({ searchParams }: { searchParams: Promis
         </p>
       ) : null}
 
-      <nav className="chips" aria-label="Inspections">
+      <nav className="chips" aria-label="Vue">
         {(Object.keys(VUES) as Vue[]).map((v) => (
           <Link key={v} className="chip" aria-pressed={v === vue} href={v === "a_traiter" ? "/inspection/decisions" : `/inspection/decisions?vue=${v}`}>
             {VUES[v]}
-            {v === "a_traiter" ? ` · ${toutes.filter(aTraiter).length}` : ` · ${toutes.length}`}
+            {v === "a_traiter" ? ` · ${enAttente}` : ` · ${toutes.length + immediates.alertes.length + immediates.mesures.length}`}
           </Link>
         ))}
       </nav>
+
+      {alertes.length ? (
+        <section className="sec">
+          <div className="sec-h">
+            <div>
+              <div className="v-kicker">Données sur site, à évaluer par la direction</div>
+              <h2>Alertes de risque immédiat</h2>
+            </div>
+          </div>
+          {alertes.map((a) => (
+            <Alerte key={a.id} a={a} fuseau={infos.fuseau} peutEvaluer={droitsMesures.evaluer} />
+          ))}
+        </section>
+      ) : null}
 
       {liste.length ? (
         <div className="su-g">
@@ -130,6 +174,20 @@ export default async function Decisions({ searchParams }: { searchParams: Promis
           </div>
         </div>
       )}
+
+      {mesures.length ? (
+        <section className="sec">
+          <div className="sec-h">
+            <div>
+              <div className="v-kicker">Une mesure se lève par une décision datée</div>
+              <h2>Mesures conservatoires</h2>
+            </div>
+          </div>
+          {mesures.map((m) => (
+            <Mesure key={m.id} m={m} jour={jour} fuseau={infos.fuseau} droits={droitsMesures} />
+          ))}
+        </section>
+      ) : null}
     </Coquille>
   );
 }
@@ -449,5 +507,169 @@ function Suite({
         />
       ) : null}
     </li>
+  );
+}
+
+// ─── Alertes de risque immédiat et mesures conservatoires ──────────────────
+
+function Alerte({ a, fuseau, peutEvaluer }: { a: AlerteVue; fuseau: string; peutEvaluer: boolean }) {
+  const maintenant = new Date();
+  const retard = !a.evaluee && a.echeances.evaluation < maintenant;
+  return (
+    <div className="v-card boite al-i" id={`al-${a.id}`}>
+      <span className="al-p">
+        <Icone n="alerte" s={18} />
+      </span>
+      <div>
+        <b>{a.etablissement.nom}</b>
+        <div className="v-help">
+          {LIBELLES_ALERTE[a.type]} : {a.description} · {formatHorodatage(a.donneeLe, fuseau)} · {a.donneePar} ·{" "}
+          <Link href={`/inspection/missions/${a.mission.slug}`}>{a.mission.reference}</Link>
+        </div>
+      </div>
+      <div className="al-t">
+        {a.evaluee ? (
+          <span className="v-tag t-fait">Évaluée le {formatHorodatage(a.evaluee.le, fuseau)}</span>
+        ) : (
+          <>
+            <span className="v-tag t-alerte">
+              {retard ? "Évaluation en retard depuis le" : "Évaluation avant le"} {formatHorodatage(a.echeances.evaluation, fuseau)}
+            </span>
+            <span className="v-tag t-warn">DG informé avant le {formatHorodatage(a.echeances.informationDg, fuseau)}</span>
+          </>
+        )}
+      </div>
+      {a.evaluee ? (
+        <p className="v-help al-x">
+          Évaluation de {a.evaluee.par} : {a.evaluee.evaluation}
+        </p>
+      ) : peutEvaluer ? (
+        <div className="al-x">
+          <Geste
+            action={evaluerAlerteAction}
+            cache={{ alerte: a.id }}
+            resume="Évaluer et informer le DG…"
+            aide="Votre évaluation est inscrite au journal ; le directeur général en est informé dans SIRI. S'il faut une mesure, elle est décidée par lui."
+            champs={[{ t: "texte", nom: "evaluation", libelle: "Évaluation du risque et mesure proposée", requis: true, lignes: 3, max: 2000 }]}
+            bouton="Inscrire l'évaluation"
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+type DroitsMesures = { evaluer: boolean; maintenir: boolean; lever: boolean };
+
+function Mesure({ m, jour, fuseau, droits }: { m: MesureVue; jour: string; fuseau: string; droits: DroitsMesures }) {
+  const c = { mesure: m.id };
+  const retard = !m.maintien && !m.levee && m.decisionAvant < jour;
+  const signataires = m.signatures.map((g) => (g.refus ? `${LIBELLES_ROLE_PV[g.role]} : ${g.nom}, refus de signer` : `${LIBELLES_ROLE_PV[g.role]} : ${g.nom}`)).join(" · ");
+  return (
+    <div className={`v-card boite mc${m.levee ? " fait" : ""}`} id={`mc-${m.id}`}>
+      <span className="mc-i">
+        <Icone n="verrou" s={18} />
+      </span>
+      <div>
+        <b>{LIBELLES_MESURE[m.type]}</b> · {m.etablissement.nom}
+        <div className="v-help">
+          {m.objet} · depuis le {formatDate(m.jourMesure)} · {m.numero} ·{" "}
+          {m.document ? (
+            <>
+              procès-verbal <LienDocument doc={{ id: m.document.id, numero: m.document.numero, etat: m.document.etat, annule: m.document.etat === "annule" }} />
+            </>
+          ) : (
+            "procès-verbal signé, PDF à produire"
+          )}
+        </div>
+      </div>
+      {m.levee ? (
+        <span className="v-tag t-fait">Levée le {formatDate(m.levee.le)}</span>
+      ) : (
+        <div className="mc-a">
+          {m.maintien ? (
+            <span className="v-tag t-cours">Maintenue le {formatDate(m.maintien.le)}</span>
+          ) : (
+            <span className={`v-tag ${retard ? "t-alerte" : "t-warn"}`}>
+              {retard ? "Décision attendue depuis le" : "Décision avant le"} {formatDate(m.decisionAvant)}
+            </span>
+          )}
+        </div>
+      )}
+      <div className="mc-x">
+        <p className="v-help">
+          <Link href={`/inspection/missions/${m.mission.slug}`}>{m.mission.reference}</Link> · prise à {formatHorodatage(m.priseLe, fuseau).slice(-5)} par {m.prisePar}
+          {m.scelles ? ` · scellés ${m.scelles}` : ""}
+          {m.opj ? " · avec l'appui d'un officier de police judiciaire" : ""}
+          {signataires ? ` · ${signataires}` : ""}
+        </p>
+        {m.maintien ? (
+          <p className="v-help">
+            Maintenue le {formatDate(m.maintien.le)} par {m.maintien.par} : {m.maintien.motif}
+            {m.maintien.leveePrevue ? ` · levée prévue le ${formatDate(m.maintien.leveePrevue)}` : ""}
+            {m.maintien.notifiee ? ` · notifiée le ${formatDate(m.maintien.notifiee.le)} (${LIBELLES_CANAL[m.maintien.notifiee.canal].toLowerCase()})` : " · notification à inscrire"}
+          </p>
+        ) : null}
+        {m.levee ? (
+          <p className="v-help">
+            Levée le {formatDate(m.levee.le)} par {m.levee.par} : {m.levee.motif}
+            {m.levee.verification ? ` · vérifiée sur place le ${formatDate(m.levee.verification)}` : ""} · notifiée le {formatDate(m.levee.notifiee.le)} (
+            {LIBELLES_CANAL[m.levee.notifiee.canal].toLowerCase()})
+          </p>
+        ) : null}
+        {!m.document && droits.lever ? (
+          <Geste
+            action={produireProcesVerbalAction}
+            cache={c}
+            resume="Produire le PDF du procès-verbal…"
+            aide="Le modèle « inspection_pv » manquait à la synchronisation : SIRI produit le PDF avec les signatures recueillies sur la tablette."
+            champs={[]}
+            bouton="Produire le PDF"
+          />
+        ) : null}
+        {!m.maintien && !m.levee && droits.maintenir ? (
+          <Geste
+            action={maintenirMesureAction}
+            cache={c}
+            resume="Maintenir la mesure…"
+            aide="Décision du directeur général, datée et motivée ; inscrite au journal, à votre nom."
+            champs={[
+              { t: "date", nom: "le", libelle: "Décidé le", requis: true, min: m.jourMesure, max: jour, defaut: jour },
+              { t: "date", nom: "levee_prevue", libelle: "Levée prévue le (facultatif)", min: jour },
+              { t: "texte", nom: "motif", libelle: "Fondement et motif (obligatoire)", requis: true, lignes: 2 },
+            ]}
+            bouton="Maintenir"
+          />
+        ) : null}
+        {m.maintien && !m.maintien.notifiee && !m.levee && droits.lever ? (
+          <Geste
+            action={notifierMaintienAction}
+            cache={c}
+            resume="Inscrire la notification du maintien…"
+            champs={[
+              { t: "date", nom: "le", libelle: "Notifié le", requis: true, min: m.maintien.le, max: jour, defaut: jour },
+              { t: "choix", nom: "canal", libelle: "Par", options: canaux, requis: true },
+            ]}
+            bouton="Inscrire la notification"
+          />
+        ) : null}
+        {!m.levee && droits.lever ? (
+          <Geste
+            action={leverMesureAction}
+            cache={c}
+            resume="Lever la mesure…"
+            aide="La levée est datée et notifiée à l'établissement ; inscrite au journal, elle ne se modifie plus."
+            champs={[
+              { t: "date", nom: "le", libelle: "Levée le", requis: true, min: m.maintien?.le ?? m.jourMesure, max: jour, defaut: jour },
+              { t: "date", nom: "verification_le", libelle: "Vérifiée sur place le (facultatif)", min: m.jourMesure, max: jour },
+              { t: "date", nom: "notifiee_le", libelle: "Notifiée le", requis: true, max: jour, defaut: jour },
+              { t: "choix", nom: "canal", libelle: "Par", options: canaux, requis: true },
+              { t: "texte", nom: "motif", libelle: "Motif de la levée (obligatoire)", requis: true, lignes: 2 },
+            ]}
+            bouton="Lever la mesure"
+          />
+        ) : null}
+      </div>
+    </div>
   );
 }

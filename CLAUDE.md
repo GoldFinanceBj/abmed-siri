@@ -216,6 +216,9 @@ modules/
                                decisions-regles.ts (pur : nature attendue, suites typées, non-cumul, pénal,
                                validité du certificat, échéances de contrôle), decisions.ts (préparation,
                                signature, notification, retrait, transmission, contrôle ; lectures),
+                               mesures-regles.ts (pur : types, signataires du PV, échéances, maintien,
+                               levée), mesures.ts (alertes et mesures reçues de la tablette, PV, évaluation,
+                               maintien, notification, levée ; lectures et compteur),
                                parapheur.ts (pièces à signer d'un compte, compteur du menu)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « / »), cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
@@ -230,7 +233,8 @@ composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « /
                                suites.tsx : geste à saisie, réponse de l'établissement écart par écart ;
                                decisions.tsx : proposition au DG, suites cochées avec non-cumul),
                                terrain/ (tablette : coffre.ts IndexedDB chiffré, etat.ts état local pur,
-                               terrain.tsx écrans et synchronisation, mission.tsx relevé, signature.tsx)
+                               terrain.tsx écrans et synchronisation, mission.tsx relevé, signature.tsx,
+                               urgences.tsx risque immédiat et mesure conservatoire avec son PV)
 public/sw.js, app/manifest.ts  service worker (portée /terrain) et manifeste de l'application installable
 migrations/                    NNNN_nom.sql, jamais modifiées une fois appliquées
 scripts/                       migrer.ts, amorcer.ts, echeancier.ts, verifier-journal.ts, publier-modele.ts ;
@@ -818,3 +822,34 @@ qu'appeler les server actions).
   désormais `next/navigation` et `next/headers` (l'échéancier, qui lit
   `lib/autorisation.ts`, échouait). À suivre (#39c-2) : mesures
   conservatoires, procès-verbaux, alerte de risque immédiat.
+- **09/12/2026** : actions immédiates sur site (lot 2, migration 0018).
+  Sur la tablette, deux boutons au-dessus de la grille : **Risque
+  immédiat** (produit nocif, falsifié, conditions dangereuses ; ce que
+  l'inspecteur voit ; qui est prévenu, avec les délais du réglage) et
+  **Mesure conservatoire** (quarantaine, arrêt d'activité, scellés ; objet,
+  numéros de scellés, appui d'un officier de police judiciaire). Le
+  **procès-verbal se signe sur la tablette** : inspecteur, représentant de
+  l'établissement (qui peut refuser, motif inscrit), OPJ s'il y a eu appui ;
+  incomplet, il ne se clôt pas, et la base le refuse aussi (trigger différé).
+  Hors connexion, rien n'est envoyé (aucune promesse de SMS) : l'alerte et
+  la mesure partent à la synchronisation, la mesure seulement après les
+  images de ses signatures. La date donnée par la tablette doit tomber
+  dans la période de la mission, l'établissement dans la mission, l'auteur
+  dans l'équipe. Numéro **MC AAAA-nnn** par pays. Le PV devient un PDF du
+  dossier de la mission (modèle `inspection_pv`, fictif, **à publier dans
+  chaque instance**) ; sans modèle, la mesure s'inscrit quand même et le
+  PDF se produit ensuite depuis « Décisions et suites ». Notifications
+  critiques au directeur de l'inspection et au DG. Côté bureau, écran
+  « Décisions et suites » : **alerte** évaluée par le directeur de
+  l'inspection (`inspection.valider`), qui informe le DG (échéances
+  `alerte.evaluation_heures` et `information_dg_heures`, réglables) ;
+  **mesure** maintenue par le DG (`inspection.signer`, fondement, levée
+  prévue facultative, avant `mesure_decision_jours`), maintien notifié
+  (date, canal), puis **levée datée** (vérification sur place facultative,
+  motif, notification à l'établissement), par l'un ou l'autre. Compteur du
+  menu : alertes non évaluées et mesures en vigueur. **Immuabilité** par
+  triggers : évaluation, maintien, notification et levée inscrits une
+  fois ; pas d'effacement ni de troncature. Journal : `alerte_evaluee`,
+  `mesure_maintenue`, `maintien_notifie`, `mesure_levee`, `pv_produit`,
+  et la synchronisation compte alertes et mesures. À suivre (#39c-3) :
+  ordre de mission en modèle de document, avis aux inspecteurs.

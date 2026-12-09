@@ -70,6 +70,15 @@ export const CHAMPS = {
   "saisine.destinataire": "Destinataire de la transmission",
   "saisine.suite": "Suite transmise",
   "saisine.pieces": "Pièces communiquées (une par ligne)",
+  "mesure.numero": "Numéro de la mesure conservatoire",
+  "mesure.type": "Mesure prise",
+  "mesure.objet": "Produits, lots ou zones visés",
+  "mesure.scelles": "Scellés apposés",
+  "mesure.prise_le": "Date et heure de la mesure",
+  "mesure.inspecteur": "Inspecteur qui a pris la mesure",
+  "mesure.opj": "Appui d'un officier de police judiciaire (mention)",
+  "mesure.signatures": "Signatures recueillies sur la tablette (une par ligne)",
+  "mesure.decision_avant": "Date limite de la décision du directeur général (JJ/MM/AAAA)",
   "agent.nom": "Agent qui a produit le document",
 } as const;
 
@@ -89,6 +98,7 @@ export const FAMILLES_CHAMPS: [prefixe: string, libelle: string][] = [
   ["decision", "Décision de l'inspection"],
   ["certificat", "Certificat de conformité"],
   ["saisine", "Transmission (procureur, ordre)"],
+  ["mesure", "Mesure conservatoire et procès-verbal"],
   ["agence", "Agence"],
   ["agent", "Agent"],
 ];
@@ -167,6 +177,15 @@ export function valeursSpecimen(
     "saisine.destinataire": "Destinataire fictif",
     "saisine.suite": "Transmission fictive",
     "saisine.pieces": "DOC-0000-00001 — Rapport d'inspection\nDOC-0000-00002 — Décision",
+    "mesure.numero": "MC 0000-001",
+    "mesure.type": "Mise en quarantaine",
+    "mesure.objet": "Lots fictifs, pour l'essai du modèle",
+    "mesure.scelles": "S-0001 à S-0004",
+    "mesure.prise_le": `${date} à 10:30`,
+    "mesure.inspecteur": "A. Exemple",
+    "mesure.opj": "Sans appui d'un officier de police judiciaire.",
+    "mesure.signatures": "Inspecteur : A. Exemple, signé à 10:42\nReprésentant de l'établissement : D. Exemple (pharmacien responsable), signé à 10:44",
+    "mesure.decision_avant": date,
     "agent.nom": "Agent d'essai",
   };
   for (const c of champs) if (CHAMP_LIBRE.test(c)) v[c] = `[${c.slice("dossier.donnees.".length)}]`;

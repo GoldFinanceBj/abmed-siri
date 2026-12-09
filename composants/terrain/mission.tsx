@@ -6,6 +6,7 @@ import type { Coffre } from "@/composants/terrain/coffre";
 import { cleConstat, cleJalon, saisir, trancher, type EtatLocal, type FichierLocal } from "@/composants/terrain/etat";
 import { date, empreinte, heure, jourHeure, pluriel, position, reduirePhoto } from "@/composants/terrain/outils";
 import { PaveSignature } from "@/composants/terrain/signature";
+import { ActionsImmediates } from "@/composants/terrain/urgences";
 import type { EtablissementPaquet, Paquet } from "@/modules/inspection/releve";
 import {
   JALONS,
@@ -23,7 +24,8 @@ import { LIBELLES_GRAVITE, type PointGrille } from "@/modules/inspection/regles"
 // Relevé d'une mission sur la tablette (maquette validée « Relevé sur
 // tablette ») : un établissement à la fois — fiche et historique, déroulé de
 // la journée, conflits à trancher, grille point par point (constat, photos,
-// commentaire), vérification d'un produit sans réseau, et signature de
+// commentaire), alerte de risque immédiat et mesure conservatoire
+// (urgences.tsx), vérification d'un produit sans réseau, et signature de
 // l'inspecté à la clôture.
 
 type Props = {
@@ -35,7 +37,7 @@ type Props = {
   signaler: (texte: string, niveau?: "ok" | "warn" | "crit") => void;
 };
 
-const NIVEAU_TAG = { fait: "t-fait", warn: "t-warn", crit: "t-crit" } as const;
+const NIVEAU_TAG = { fait: "t-fait", warn: "t-warn", crit: "t-alerte" } as const;
 
 export function ReleveMission({ paquet, etat, moi, coffre, changer, signaler }: Props) {
   const [etabId, setEtabId] = useState(paquet.etablissements[0]?.id ?? "");
@@ -61,6 +63,7 @@ export function ReleveMission({ paquet, etat, moi, coffre, changer, signaler }: 
       </div>
       <Fiche e={e} />
       <Journee e={e} etat={etat} moi={moi} coffre={coffre} changer={changer} signaler={signaler} />
+      <ActionsImmediates paquet={paquet} e={e} etat={etat} moi={moi} coffre={coffre} changer={changer} signaler={signaler} />
       {conflits.map(([c, s]) => (
         <Conflit key={c} cle={c} point={e.grille?.find((p) => c.endsWith(`|${p.code}`))?.libelle ?? c} etat={etat} serveur={s} changer={changer} />
       ))}
@@ -174,7 +177,7 @@ function Cloture({ e, etat, moi, coffre, changer, signaler, fermer }: Omit<Props
       fichiers: fichier ? [...x.fichiers, fichier] : x.fichiers,
       signatures: [
         ...x.signatures,
-        { id, etablissement: e.id, objet: "cloture", nom: nom.trim(), qualite: qualite.trim(), refus, motif_refus: refus ? motif.trim() || null : null, fichier: fichier?.id ?? null, signee_le: maintenant, envoyee: false },
+        { id, etablissement: e.id, objet: "cloture", mesure: null, role: null, nom: nom.trim(), qualite: qualite.trim(), refus, motif_refus: refus ? motif.trim() || null : null, fichier: fichier?.id ?? null, signee_le: maintenant, envoyee: false },
       ],
       jalons: { ...x.jalons, [cleJalon(e.id, "cloture")]: { fait_le: maintenant, par: moi, position: null, position_refusee: false, envoye: false } },
     }));
@@ -420,7 +423,7 @@ function Produits({ paquet }: { paquet: Paquet }) {
           </ul>
         ) : (
           <p className="tr-pv">
-            <span className="v-tag t-crit">Absent du référentiel</span> <span className="v-help">produit non autorisé : à relever comme écart et à signaler</span>
+            <span className="v-tag t-alerte">Absent du référentiel</span> <span className="v-help">produit non autorisé : à relever comme écart et à signaler</span>
           </p>
         )
       ) : (

@@ -622,6 +622,17 @@ a.cherche{text-decoration:none}
 .jr-x{display:flex;align-items:center;gap:6px;margin:0}
 .tr-clo{display:grid;gap:12px;padding-top:12px;border-top:1px dashed var(--line)}
 .tr-ec{margin:0;padding-left:20px;display:grid;gap:4px}
+.tr-u{display:grid;gap:12px}
+.tr-u .pa-p{margin:0}
+.pa-p li>span{display:grid;gap:2px;min-width:0}
+.pa-p small{font-size:12px;color:var(--ink-3)}
+.tr-sw{display:flex;align-items:center;gap:12px;font-size:14px}
+.tr-ai{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.tr-ai li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:10px 12px;border:1px solid var(--line-2);border-radius:14px;background:var(--card);font-size:14px}
+.sg[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-l)}
+.sg img{width:120px;height:34px;object-fit:contain}
+.sg span{display:grid;justify-items:center;gap:2px}
+@container (max-width:560px){.tr-ai li{grid-template-columns:minmax(0,1fr)}}
 .sig{display:grid;gap:8px}
 .sig-c{width:100%;height:200px;border:1.5px dashed var(--line);border-radius:14px;background:#fff;touch-action:none;cursor:crosshair}
 .sig-p{display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -726,3 +737,7 @@ a.cherche{text-decoration:none}
 .su-l .check small.v-help{display:block;margin-top:2px;font:400 12.5px/1.4 var(--sans);letter-spacing:0;text-transform:none;color:var(--ink-3)}
 .su .sui-lh>span:not(.esp):not(.v-tag){flex:1 1 200px}
 .su .sui-lh>.esp{display:none}
+/* Décisions et suites : détail et gestes d'une alerte ou d'une mesure, sous la ligne de la carte. */
+.al-x,.mc-x{grid-column:1/-1;display:grid;gap:8px;margin:0}
+.mc-x p{margin:0}
+

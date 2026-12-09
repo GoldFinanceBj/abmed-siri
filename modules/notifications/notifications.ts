@@ -16,6 +16,8 @@ export type Niveau = "crit" | "warn" | "info";
 
 const NIVEAUX: Record<string, Niveau> = {
   depassement: "crit",
+  risque_immediat: "crit",
+  mesure_conservatoire: "crit",
   escalade: "crit",
   piece_bloquee: "crit",
   document_echec: "crit",

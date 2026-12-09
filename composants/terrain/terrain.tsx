@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icone } from "@/composants/icones";
 import { Coffre, effacerTout, ESSAIS_MAX, etatCoffre, type EtatCoffre } from "@/composants/terrain/coffre";
-import { appliquerBilan, chargeSynchro, enAttente, etatInitial, fusionnerPaquet, prete, type Attente, type EtatLocal } from "@/composants/terrain/etat";
+import { appliquerBilan, chargeSynchro, complet, enAttente, etatInitial, fusionnerPaquet, prete, type Attente, type EtatLocal } from "@/composants/terrain/etat";
 import { ReleveMission } from "@/composants/terrain/mission";
 import { appeler, date, jourHeure, pluriel } from "@/composants/terrain/outils";
 import type { BilanSynchronisation, MissionTerrain, Paquet } from "@/modules/inspection/releve";
@@ -83,7 +83,7 @@ export function Terrain({ production }: { production: boolean }) {
       const slug = k.slice("paquet:".length);
       const paquet = await c.lire<Paquet>(k);
       const etat = await c.lire<EtatLocal>(`etat:${slug}`);
-      if (paquet) l[slug] = { paquet, etat: etat ?? etatInitial(paquet) };
+      if (paquet) l[slug] = { paquet, etat: etat ? complet(etat) : etatInitial(paquet) };
     }
     ref.current = l;
     setLocales(l);
@@ -202,8 +202,8 @@ export function Terrain({ production }: { production: boolean }) {
       }
       setOccupe("Envoi des constats…");
       const charge = chargeSynchro(ref.current[slug]!.etat);
-      if (charge.jalons.length || charge.constats.length || charge.signatures.length) {
-        const r = await appeler<BilanSynchronisation>(`/api/terrain/missions/${slug}/synchroniser`, {
+      if (charge.jalons.length || charge.constats.length || charge.signatures.length || charge.alertes.length || charge.mesures.length) {
+        const r = await appeler<Omit<BilanSynchronisation, "documents">>(`/api/terrain/missions/${slug}/synchroniser`, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(charge),
@@ -340,18 +340,22 @@ export function Terrain({ production }: { production: boolean }) {
   );
 }
 
-const ZERO: Attente = { constats: 0, jalons: 0, photos: 0, signatures: 0, conflits: 0, total: 0 };
+const ZERO: Attente = { constats: 0, jalons: 0, photos: 0, signatures: 0, alertes: 0, mesures: 0, conflits: 0, total: 0 };
 const somme = (a: Attente, b: Attente): Attente => ({
   constats: a.constats + b.constats,
   jalons: a.jalons + b.jalons,
   photos: a.photos + b.photos,
   signatures: a.signatures + b.signatures,
+  alertes: a.alertes + b.alertes,
+  mesures: a.mesures + b.mesures,
   conflits: a.conflits + b.conflits,
   total: a.total + b.total,
 });
 
 function resume(a: Attente): string {
   const l = [
+    a.alertes ? pluriel(a.alertes, "alerte") : null,
+    a.mesures ? pluriel(a.mesures, "mesure conservatoire", "mesures conservatoires") : null,
     a.constats ? pluriel(a.constats, "constat") : null,
     a.photos ? pluriel(a.photos, "photo") : null,
     a.signatures ? pluriel(a.signatures, "signature") : null,

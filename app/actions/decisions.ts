@@ -21,8 +21,10 @@ import {
   transmettreSuite,
   type ContexteDecisions,
 } from "@/modules/inspection/decisions";
+import { evaluerAlerte, leverMesure, maintenirMesure, notifierMaintien, produireProcesVerbal } from "@/modules/inspection/mesures";
 
-// Décisions et suites d'une inspection close : chaque geste relit le compte ;
+// Décisions et suites d'une inspection close, alertes de risque immédiat et
+// mesures conservatoires : chaque geste relit le compte ;
 // le module relit l'inspection, la décision et le droit du geste
 // (lib/autorisation.ts) sous verrou. Les documents produits partent en PDF
 // après la réponse.
@@ -40,7 +42,14 @@ async function contexte(): Promise<ContexteDecisions | null> {
 
 /** Retour à l'écran d'où vient le geste : le parapheur du directeur général, ou Décisions et suites. */
 function vers(fd: FormData, fait: string): string {
-  const ancre = /^[0-9a-f-]{36}$/.test(texte(fd, "rapport")) ? `#r-${texte(fd, "rapport")}` : "";
+  const id = /^[0-9a-f-]{36}$/;
+  const ancre = id.test(texte(fd, "rapport"))
+    ? `#r-${texte(fd, "rapport")}`
+    : id.test(texte(fd, "mesure"))
+      ? `#mc-${texte(fd, "mesure")}`
+      : id.test(texte(fd, "alerte"))
+        ? `#al-${texte(fd, "alerte")}`
+        : "";
   return texte(fd, "retour") === "parapheur" ? `/parapheur?fait=${fait}` : `/inspection/decisions?fait=${fait}${ancre}`;
 }
 
@@ -99,4 +108,37 @@ export async function controlerSuiteAction(_: EtatForm, fd: FormData): Promise<E
     async (c) => ({ fait: (await controlerSuite(c, texte(fd, "suite"), { le: texte(fd, "le"), resultat: texte(fd, "resultat"), observation: texte(fd, "observation") })) === "executee" ? "executee" : "non_executee" }),
     "executee",
   );
+}
+
+// ─── Alertes de risque immédiat et mesures conservatoires ──────────────────
+
+export async function evaluerAlerteAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  return geste(fd, (c) => evaluerAlerte(c, texte(fd, "alerte"), { evaluation: texte(fd, "evaluation") }), "alerte_evaluee");
+}
+
+export async function maintenirMesureAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  return geste(fd, (c) => maintenirMesure(c, texte(fd, "mesure"), { le: texte(fd, "le"), motif: texte(fd, "motif"), levee_prevue: texte(fd, "levee_prevue") }), "mesure_maintenue");
+}
+
+export async function notifierMaintienAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  return geste(fd, (c) => notifierMaintien(c, texte(fd, "mesure"), { le: texte(fd, "le"), canal: texte(fd, "canal") }), "maintien_notifie");
+}
+
+export async function leverMesureAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  return geste(
+    fd,
+    (c) =>
+      leverMesure(c, texte(fd, "mesure"), {
+        le: texte(fd, "le"),
+        verification_le: texte(fd, "verification_le"),
+        motif: texte(fd, "motif"),
+        notifiee_le: texte(fd, "notifiee_le"),
+        canal: texte(fd, "canal"),
+      }),
+    "mesure_levee",
+  );
+}
+
+export async function produireProcesVerbalAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  return geste(fd, (c) => produireProcesVerbal(c, texte(fd, "mesure")), "pv_produit");
 }

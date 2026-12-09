@@ -5,9 +5,11 @@ import { peutReleverMission, peutVoirInspection, type Compte } from "@/lib/autor
 import type { Sql } from "@/lib/base";
 import { ErreurMetier, Introuvable } from "@/lib/erreurs";
 import { journaliser } from "@/lib/journal";
+import type { CodePays } from "@/lib/pays";
 import type { Stockage } from "@/lib/stockage";
 import type { ReglageAntivirus } from "@/modules/ged/analyse";
 import { analyserFlux } from "@/modules/ged/antivirus";
+import { demanderProcesVerbaux, inscrireActionsImmediates } from "@/modules/inspection/mesures";
 import { ficheMission, type FicheMission, type Personne } from "@/modules/inspection/missions";
 import { slugMission } from "@/modules/inspection/programmation";
 import type { Gravite, PointGrille } from "@/modules/inspection/regles";
@@ -34,7 +36,8 @@ import {
 
 type Executeur = Sql | postgres.TransactionSql<{ dateSeule: string }>;
 
-export type Contexte = { sql: Sql; stockage: Stockage; compte: Compte; jour: string; adresseIp?: string | null };
+/** Le pays, l'origine et le fuseau servent aux procès-verbaux des mesures (sans eux, pas de PDF). */
+export type Contexte = { sql: Sql; stockage: Stockage; compte: Compte; jour: string; adresseIp?: string | null; pays?: CodePays; origine?: string; fuseau?: string };
 
 const NON_VALIDEE = "Cette mission n'est pas encore validée : elle ne se relève pas.";
 
@@ -152,6 +155,8 @@ export type Paquet = {
     parametre: number;
   };
   photosMax: number;
+  /** Délais de l'alerte et de la décision sur une mesure, pour les dire sur place (absents d'un paquet ancien). */
+  delais?: { evaluation_heures: number; information_dg_heures: number; mesure_decision_jours: number };
   etablissements: EtablissementPaquet[];
   produits: ProduitPaquet[];
 };
@@ -245,6 +250,7 @@ export async function paquetMission(ctx: Contexte, reference: string): Promise<P
       parametre: f.parametre.numero,
     },
     photosMax: f.parametre.parametre.photos_max,
+    delais: { ...f.parametre.parametre.alerte, mesure_decision_jours: f.parametre.parametre.mesure_decision_jours },
     etablissements: etabs
       .sort((a, b) => ordre.get(a.id)! - ordre.get(b.id)!)
       .map((e) => ({
@@ -430,6 +436,10 @@ export type BilanSynchronisation = {
   conflits: number;
   jalons: number;
   signatures: number;
+  alertes: number;
+  mesures: number;
+  /** Procès-verbaux demandés, à produire après la réponse (retirés avant l'envoi à la tablette). */
+  documents: string[];
 };
 
 export async function synchroniser(ctx: Contexte, reference: string, brut: unknown): Promise<BilanSynchronisation> {
@@ -441,6 +451,8 @@ export async function synchroniser(ctx: Contexte, reference: string, brut: unkno
   for (const j of s.jalons) etablissementDe(f, j.etablissement);
   for (const k of s.constats) pointDe(f, k.etablissement, k.point);
   for (const g of s.signatures) etablissementDe(f, g.etablissement);
+  for (const a of s.alertes) etablissementDe(f, a.etablissement);
+  for (const m of s.mesures) etablissementDe(f, m.etablissement);
 
   return sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext(${"releve:" + f.id}))`;
@@ -495,6 +507,9 @@ export async function synchroniser(ctx: Contexte, reference: string, brut: unkno
       }
     }
 
+    // Alertes et mesures avant les signatures : celles du procès-verbal s'y rattachent.
+    const actions = await inscrireActionsImmediates(tx, ctx, f, s);
+
     let signatures = 0;
     for (const g of s.signatures) {
       if (g.fichier) {
@@ -504,26 +519,32 @@ export async function synchroniser(ctx: Contexte, reference: string, brut: unkno
         if (x!.n === 0) throw new ErreurMetier("L'image d'une signature n'est pas encore arrivée : synchronisez de nouveau.");
       }
       const r = await tx`
-        insert into visite_signature (id, mission_id, etablissement_id, objet, nom, qualite, refus, motif_refus, fichier_id, signee_le, recueillie_par)
-        values (${g.id}, ${f.id}, ${g.etablissement}, ${g.objet}, ${g.nom}, ${g.qualite}, ${g.refus}, ${g.motif_refus || null},
+        insert into visite_signature (id, mission_id, etablissement_id, objet, mesure_id, role, nom, qualite, refus, motif_refus, fichier_id, signee_le, recueillie_par)
+        values (${g.id}, ${f.id}, ${g.etablissement}, ${g.objet}, ${g.mesure}, ${g.role}, ${g.nom}, ${g.qualite}, ${g.refus}, ${g.motif_refus || null},
                 ${g.fichier}, ${g.signee_le}, ${ctx.compte.id})
         on conflict (id) do nothing`;
       signatures += r.count;
     }
+    const pv = await demanderProcesVerbaux(tx, ctx, f, actions.mesures);
 
     const conflits = resultats.filter((r) => r.resultat === "conflit").length;
     const enregistres = resultats.filter((r) => r.resultat === "enregistre").length;
-    if (jalons || enregistres || conflits || arbitrages || signatures) {
-      await journaliser(tx, {
-        action: "inspection",
-        compteId: ctx.compte.id,
-        adresseIp: ctx.adresseIp,
-        entite: "mission",
-        entiteId: f.id,
-        details: { geste: "synchronisation", jalons, constats: enregistres, conflits, arbitrages, signatures },
-      });
+    const alertes = actions.alertes.length;
+    const mesures = actions.mesures.length;
+    if (jalons || enregistres || conflits || arbitrages || signatures || alertes || mesures) {
+      await journaliser(tx, [
+        ...pv.evenements,
+        {
+          action: "inspection",
+          compteId: ctx.compte.id,
+          adresseIp: ctx.adresseIp,
+          entite: "mission",
+          entiteId: f.id,
+          details: { geste: "synchronisation", jalons, constats: enregistres, conflits, arbitrages, signatures, alertes, mesures },
+        },
+      ]);
     }
-    return { constats: resultats, conflits, jalons, signatures };
+    return { constats: resultats, conflits, jalons, signatures, alertes, mesures, documents: pv.documents };
   });
 }
 
