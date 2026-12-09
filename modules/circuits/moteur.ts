@@ -8,6 +8,7 @@ import {
   controlerDefinition,
   etapeDe,
   planifier,
+  PROFILS_SUR_DESIGNATION,
   schemaDefinition,
   type Definition,
   type Etape,
@@ -361,6 +362,39 @@ export async function attribuer(sql: Sql, p: Attribution): Promise<void> {
   });
 }
 
+/**
+ * Impose à l'étape ouverte du dossier une échéance fixée par le métier (délai
+ * de réponse laissé au demandeur, délai d'évaluation de la voie retenue) : les
+ * tâches de l'échéancier encore dues sont replanifiées sur cette échéance.
+ * Dans la transaction du geste ; sans effet sur une étape finale.
+ */
+export async function fixerEcheanceTx(tx: Tx, dossierId: string, fin: string): Promise<void> {
+  const [o] = await tx<{ id: string; etape_code: string; date_entree: string; definition: unknown }[]>`
+    select e.id, e.etape_code, e.date_entree, cv.definition
+    from etape_dossier e join dossier d on d.id = e.dossier_id join circuit_version cv on cv.id = d.circuit_version_id
+    where e.dossier_id = ${dossierId} and e.sortie_le is null`;
+  if (!o) return;
+  const etape = etapeDe(schemaDefinition.parse(o.definition), o.etape_code);
+  if (etape.finale) return;
+  if (fin < o.date_entree) throw new Error("fixerEcheanceTx : l'échéance précède l'entrée dans l'étape.");
+  const plan = planifier(etape, o.date_entree, await lireFeries(tx), fin);
+  await tx`update etape_dossier set echeance = ${plan.echeance} where id = ${o.id}`;
+  // Les tâches encore dues qui ne tombent plus au même jour deviennent sans objet ;
+  // une tâche déjà replanifiée puis écartée (même type, même jour) redevient due.
+  const cles = plan.taches.map((t) => `${t.type}|${t.du_le}`);
+  await tx`
+    update tache_planifiee set traitee_le = now(), resultat = 'sans_objet'
+    where etape_dossier_id = ${o.id} and traitee_le is null and not ((type || '|' || du_le::text) = any(${cles}::text[]))`;
+  for (const t of plan.taches) {
+    await tx`
+      insert into tache_planifiee (type, dossier_id, etape_dossier_id, du_le, destinataire_role)
+      values (${t.type}, ${dossierId}, ${o.id}, ${t.du_le}, ${t.destinataire_role})
+      on conflict (etape_dossier_id, type, du_le) do update
+        set traitee_le = null, resultat = null, destinataire_role = excluded.destinataire_role
+        where tache_planifiee.resultat = 'sans_objet'`;
+  }
+}
+
 // ── Échéancier ──────────────────────────────────────────────────────────
 
 /** Comptes qui reçoivent une tâche de rôle : affectations actives au jour dit, et leurs suppléants. */
@@ -392,8 +426,10 @@ export async function traiterEcheancier(sql: Sql, jour: string): Promise<{ faite
     const dues = await tx<{
       id: string; type: "relance" | "depassement" | "escalade"; dossier_id: string; du_le: string;
       destinataire_role: string | null; ouverte: boolean; attribue_a: string | null; etape_code: string; numero: string; echeance: string | null;
+      sur_designation: boolean;
     }[]>`
       select t.id, t.type, t.dossier_id, t.du_le, t.destinataire_role, (e.sortie_le is null) as ouverte,
+             exists (select 1 from role r where r.code = t.destinataire_role and r.profil in ${tx(PROFILS_SUR_DESIGNATION)}) as sur_designation,
              e.attribue_a, e.etape_code, d.numero, e.echeance
       from tache_planifiee t
       join etape_dossier e on e.id = t.etape_dossier_id
@@ -409,12 +445,18 @@ export async function traiterEcheancier(sql: Sql, jour: string): Promise<{ faite
         sansObjet++;
         continue;
       }
-      const destinataires =
+      let destinataires =
         t.type !== "escalade" && t.attribue_a
           ? [t.attribue_a]
           : t.destinataire_role
             ? await comptesDuRole(tx, t.destinataire_role, jour)
             : [];
+      // Un rôle tenu sur désignation (expert, membre d'instance) ne vaut que pour les dossiers où l'on est désigné.
+      if (t.sur_designation) {
+        const designes = new Set((await tx<{ compte_id: string }[]>`
+          select compte_id from designation_dossier where dossier_id = ${t.dossier_id}`).map((x) => x.compte_id));
+        destinataires = destinataires.filter((x) => designes.has(x));
+      }
       for (const compte of destinataires) {
         await tx`
           insert into notification (compte_id, dossier_id, type, titre)

@@ -23,8 +23,22 @@ export const DECLENCHEURS: Partial<Record<Fonction, readonly Declencheur[]>> = {
     { code: "inspections_closes", libelle: "Inspection close dans chaque établissement" },
   ],
   // Demande d'homologation : le demandeur la dépose quand ses pièces
-  // obligatoires sont jointes et la redevance réglée (portail ou quittance).
-  rs: [{ code: "demande_deposee", libelle: "Demande déposée : pièces obligatoires jointes, redevance réglée" }],
+  // obligatoires sont jointes et la redevance réglée (portail ou quittance) ;
+  // puis chaque geste de l'instruction (modules/homologation/instruction.ts)
+  // fait franchir la suite qu'il conclut, depuis l'étape où il se fait.
+  rs: [
+    { code: "demande_deposee", libelle: "Demande déposée : pièces obligatoires jointes, redevance réglée" },
+    { code: "dossier_complet", libelle: "Examen de complétude : chaque pièce conforme" },
+    { code: "questions_envoyees", libelle: "Questions envoyées au demandeur (horloge arrêtée)" },
+    { code: "rejet_passages", libelle: "Insuffisances au dernier passage permis : rejet" },
+    { code: "reponse_deposee", libelle: "Réponse du demandeur aux questions déposée" },
+    { code: "rendez_vous_pris", libelle: "Rendez-vous de dépôt des échantillons fixé (ou aucun échantillon attendu)" },
+    { code: "echantillons_conformes", libelle: "Échantillons reçus et conformes (ou aucun échantillon attendu)" },
+    { code: "echantillons_refuses", libelle: "Échantillons non conformes : nouveau dépôt" },
+    { code: "recevable", libelle: "Évaluation administrative : recevable, voie retenue" },
+    { code: "experts_affectes", libelle: "Experts désignés" },
+    { code: "evaluations_rendues", libelle: "Rapport transmis par chaque expert désigné" },
+  ],
 };
 
 export function declencheursDe(f: Fonction | string): readonly Declencheur[] {

@@ -6,7 +6,7 @@ import { estDroit, type Droit } from "@/lib/droits";
 import { aujourdhui } from "@/lib/format";
 import { PAYS, type CodePays, type Espace } from "@/lib/pays";
 import { lireSession } from "@/lib/session";
-import type { Etape } from "@/modules/circuits/definition";
+import { PROFILS_SUR_DESIGNATION, type Etape } from "@/modules/circuits/definition";
 import type { EtapeOuverte, EtatDossier } from "@/modules/circuits/moteur";
 
 // Le point unique de contrôle des droits. Aucune route, aucune page ne lit la
@@ -26,6 +26,12 @@ export type Compte = {
   supplee: string[];
   droits: ReadonlySet<Droit>;
   profils: ReadonlySet<string>;
+  /**
+   * Rôles tenus sur désignation (expert, membre d'instance, partenaire :
+   * PROFILS_SUR_DESIGNATION) : ils n'ouvrent que les dossiers où le compte
+   * est désigné, jamais tous ceux du circuit.
+   */
+  restreints?: ReadonlySet<string>;
 };
 
 /** La session qui présente le compte : fermée (déconnexion, révocation par Keycloak), elle ne vaut plus. */
@@ -72,6 +78,7 @@ export async function chargerCompte(
     supplee,
     droits: new Set(roles.flatMap((r) => r.droits).filter(estDroit)),
     profils: new Set(roles.map((r) => r.profil)),
+    restreints: new Set(roles.filter((r) => (PROFILS_SUR_DESIGNATION as readonly string[]).includes(r.profil)).map((r) => r.code)),
   };
 }
 
@@ -291,6 +298,21 @@ export function peutPreparerDemande(c: Compte, d: PorteeDossier, canal: "portail
   return canal === "hors_plateforme" && d.statut === "en_cours" && peut(c, "dossiers.ouvrir") && peutLireDossier(c, d);
 }
 
+/**
+ * Agir pour le demandeur sur une demande déposée (répondre aux questions,
+ * prendre rendez-vous pour les échantillons) : la même règle qu'avant le
+ * dépôt. Au portail, qui agit pour le titulaire ; une demande reçue sur
+ * papier, l'agent qui ouvre ces demandes saisit ce que le titulaire a remis.
+ */
+export function peutAgirPourDemandeur(c: Compte, d: PorteeDossier, canal: "portail" | "hors_plateforme"): boolean {
+  return peutPreparerDemande(c, d, canal);
+}
+
+/** Évaluer un dossier comme expert : y être désigné (désignation en cours, ni récusée ni retirée). */
+export function peutEvaluerDossier(c: Compte, d: PorteeDossier): boolean {
+  return c.espace === "agents" && estDesigne(c, d);
+}
+
 /** Ouvrir une demande reçue hors plateforme (papier, courriel) pour le compte du titulaire. */
 export function peutOuvrirDemandeHorsPlateforme(c: Compte): boolean {
   return c.espace === "agents" && peut(c, "dossiers.ouvrir");
@@ -337,6 +359,8 @@ export type PorteeDossier = {
   rolesCircuit: ReadonlySet<string>;
   /** Comptes qui ont agi sur le dossier ou à qui une étape a été attribuée. */
   intervenants: ReadonlySet<string>;
+  /** Comptes désignés sur le dossier (experts) : seuls à y agir au titre d'un rôle tenu sur désignation. */
+  designes?: ReadonlySet<string>;
   /** Fonction GBT du dossier (ri : mission d'inspection). */
   fonction?: string;
   /**
@@ -359,8 +383,17 @@ function agitCommeDemandeur(c: Compte, d: { demandeur_id: string | null; represe
   return d.demandeur_id !== null && d.demandeur_id === c.id;
 }
 
+/** Rôles qui ouvrent tous les dossiers de leur circuit : ceux qui ne sont pas tenus sur désignation. */
+export function rolesOuverts(c: Compte): string[] {
+  return c.restreints?.size ? c.roles.filter((r) => !c.restreints!.has(r)) : c.roles;
+}
+
+function estDesigne(c: Compte, d: { designes?: ReadonlySet<string> }): boolean {
+  return !!d.designes && [c.id, ...c.supplee].some((x) => d.designes!.has(x));
+}
+
 function intervient(c: Compte, d: PorteeDossier): boolean {
-  return c.roles.some((r) => d.rolesCircuit.has(r)) || [c.id, ...c.supplee].some((x) => d.intervenants.has(x));
+  return rolesOuverts(c).some((r) => d.rolesCircuit.has(r)) || [c.id, ...c.supplee].some((x) => d.intervenants.has(x)) || estDesigne(c, d);
 }
 
 /**
@@ -402,13 +435,15 @@ export function peutAttribuer(c: Compte, e: Etape, o: EtapeOuverte, a: string | 
  */
 export function peutAgirSurEtape(
   c: Compte,
-  d: Pick<EtatDossier, "demandeur_id"> & { representants?: ReadonlySet<string> },
+  d: Pick<EtatDossier, "demandeur_id"> & { representants?: ReadonlySet<string>; designes?: ReadonlySet<string> },
   e: Etape,
   o: EtapeOuverte,
 ): boolean {
   if (e.acteur === "systeme") return false;
   if (e.acteur === "demandeur") return agitCommeDemandeur(c, d);
   if (c.espace !== "agents" || !e.role || !c.roles.includes(e.role)) return false;
+  // Un rôle tenu sur désignation n'agit que sur les dossiers où le compte est désigné.
+  if (c.restreints?.has(e.role) && !estDesigne(c, d)) return false;
   return o.attribue_a === null || o.attribue_a === c.id || c.supplee.includes(o.attribue_a);
 }
 

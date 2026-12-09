@@ -50,6 +50,18 @@ describe("avancement d'une mission", () => {
     const tous = declencheursAtteints([e({ rapport: "diffuse", planAttendu: true, plan: "cloture" })]);
     for (const c of tous) expect(codes).toContain(c);
     expect(codes).toContain("complement_demande");
-    expect(declencheursDe("rs").map((x) => x.code)).toEqual(["demande_deposee"]);
+    expect(declencheursDe("rs").map((x) => x.code)).toEqual([
+      "demande_deposee",
+      "dossier_complet",
+      "questions_envoyees",
+      "rejet_passages",
+      "reponse_deposee",
+      "rendez_vous_pris",
+      "echantillons_conformes",
+      "echantillons_refuses",
+      "recevable",
+      "experts_affectes",
+      "evaluations_rendues",
+    ]);
   });
 });

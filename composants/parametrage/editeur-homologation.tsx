@@ -30,11 +30,12 @@ import {
 // cohérence à la publication. En lecture seule pour la version en vigueur.
 
 type Option = { code: string; libelle: string };
-type Onglet = "types" | "voies" | "regles" | "sessions";
+type Onglet = "types" | "voies" | "instruction" | "regles" | "sessions";
 
 const ONGLETS: [Onglet, string][] = [
   ["types", "Types de demande"],
   ["voies", "Voies et avis"],
+  ["instruction", "Instruction"],
   ["regles", "Délais et règles"],
   ["sessions", "Sessions de dépôt"],
 ];
@@ -119,6 +120,53 @@ function Case({ coche, changer, off, children }: { coche: boolean; changer: (b: 
       <input type="checkbox" checked={coche} disabled={off} onChange={(e) => changer(e.target.checked)} />
       {children}
     </label>
+  );
+}
+
+type ListePoints = "criteres" | "controles_echantillons" | "sections_rapport";
+
+/** Liste ordonnée de points de l'instruction (critères, contrôles, sections) : libellé, code, aide. */
+function Points({ p, cle, quoi, nouveau, max, off, maj }: { p: Parametre; cle: ListePoints; quoi: string; nouveau: string; max: number; off: boolean; maj: (f: (x: Parametre) => void) => void }) {
+  const l = p.instruction[cle];
+  return (
+    <>
+      <ol className="gr">
+        {l.map((x, k) => (
+          <li key={k} className="gr-l ins-pt" style={{ "--i": k } as CSSProperties}>
+            <span className="et-n">{k + 1}</span>
+            <input className="v-input" aria-label={`${quoi} ${k + 1}`} value={x.libelle} disabled={off} onChange={(e) => maj((y) => void (y.instruction[cle][k]!.libelle = e.target.value))} />
+            <input className="v-input gr-r" aria-label={`Code : ${quoi.toLowerCase()} ${k + 1}`} value={x.code} disabled={off} onChange={(e) => maj((y) => void (y.instruction[cle][k]!.code = e.target.value))} />
+            <input
+              className="v-input ins-aide"
+              aria-label={`Aide : ${quoi.toLowerCase()} ${k + 1}`}
+              placeholder="Aide affichée à l'agent (facultatif)"
+              value={x.aide}
+              disabled={off}
+              onChange={(e) => maj((y) => void (y.instruction[cle][k]!.aide = e.target.value))}
+            />
+            <Deplacer
+              i={k}
+              n={l.length}
+              off={off}
+              quoi={`${quoi.toLowerCase()} ${k + 1}`}
+              bouger={(a, b) => maj((y) => deplacer(y.instruction[cle], a, b))}
+              retirer={l.length > 1 ? () => maj((y) => void y.instruction[cle].splice(k, 1)) : undefined}
+            />
+          </li>
+        ))}
+      </ol>
+      {off || l.length >= max ? null : (
+        <div className="ajouts">
+          <button
+            type="button"
+            className="v-btn ghost sm"
+            onClick={() => maj((y) => void y.instruction[cle].push({ code: codeDeLibelle(nouveau, y.instruction[cle].map((z) => z.code)), libelle: nouveau, aide: "" }))}
+          >
+            <Icone n="plus" s={16} /> {quoi}
+          </button>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -597,6 +645,36 @@ export function EditeurHomologation({
     </div>
   );
 
+  // ── Instruction ──
+  const vueInstruction = (
+    <div className="deux">
+      <div className="g">
+        <Carte kicker="Évaluation administrative" aide="Chaque critère est déclaré conforme ou non conforme ; un critère non conforme devient une question au demandeur, avec arrêt de l'horloge.">
+          <Points p={p} cle="criteres" quoi="Critère" nouveau="Nouveau critère" max={30} off={off} maj={maj} />
+        </Carte>
+        <Carte kicker="Réponse aux questions" aide="Délai laissé au demandeur pour répondre aux questions de l'évaluation administrative. Celui de la complétude est fixé par type de demande (régularisation).">
+          <div className="rg-l">
+            <span>Le demandeur répond sous</span>
+            <ChampDuree d={p.instruction.reponse_administrative} label="Délai de réponse administrative" off={off} changer={(d) => maj((x) => void (x.instruction.reponse_administrative = d ?? x.instruction.reponse_administrative))} />
+          </div>
+        </Carte>
+      </div>
+      <div className="d">
+        <Carte kicker="Contrôles des échantillons" aide="Vérifiés à la réception ; des échantillons non conformes renvoient le demandeur à un nouveau dépôt.">
+          <Points p={p} cle="controles_echantillons" quoi="Contrôle" nouveau="Nouveau contrôle" max={20} off={off} maj={maj} />
+        </Carte>
+        <Carte kicker="Rapport d'évaluation technique" aide="Sections du rapport de chaque expert : une appréciation et un commentaire par section, puis une conclusion.">
+          <Points p={p} cle="sections_rapport" quoi="Section" nouveau="Nouvelle section" max={12} off={off} maj={maj} />
+          <div className="rg-l">
+            <span>Au plus</span>
+            <Nombre valeur={p.instruction.experts_max} min={1} max={5} label="Nombre maximal d'experts par dossier" off={off} changer={(n) => maj((x) => void (x.instruction.experts_max = Math.min(5, Math.max(1, n ?? 1))))} />
+            <span>experts par dossier</span>
+          </div>
+        </Carte>
+      </div>
+    </div>
+  );
+
   // ── Délais et règles ──
   const vueRegles = (
     <div className="deux">
@@ -722,7 +800,7 @@ export function EditeurHomologation({
     </Carte>
   );
 
-  const vues: Record<Onglet, ReactNode> = { types: vueTypes, voies: vueVoies, regles: vueRegles, sessions: vueSessions };
+  const vues: Record<Onglet, ReactNode> = { types: vueTypes, voies: vueVoies, instruction: vueInstruction, regles: vueRegles, sessions: vueSessions };
 
   return (
     <div className="ins-e">

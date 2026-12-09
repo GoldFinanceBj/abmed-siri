@@ -2,6 +2,7 @@ import "server-only";
 import { FONCTIONS_A_TITULAIRE, peutLireDossier, type Compte, type PorteeDossier } from "@/lib/autorisation";
 import type { Sql } from "@/lib/base";
 import { actionsDe, etapeDe, schemaDefinition, type Definition, type Etape, type Transition } from "@/modules/circuits/definition";
+import type { EtapeOuverte } from "@/modules/circuits/moteur";
 
 // La fiche d'un dossier (vue 360°) : son état, ses étapes, ce qui vient
 // ensuite, ses échanges et son journal. Lue seulement pour qui peut la voir
@@ -54,6 +55,11 @@ export type Fiche = {
   suite: Etape[];
   portee: PorteeDossier;
 };
+
+/** L'étape ouverte telle que le moteur et les contrôles de droits la lisent. */
+export function ouverteDe(e: LigneEtape): EtapeOuverte {
+  return { id: e.id, etape_code: e.code, role_code: e.roleCode, acteur: e.acteur, attribue_a: e.attribueA, date_entree: e.dateEntree };
+}
 
 /** Rôles qui agissent dans un circuit : ceux de ses étapes et de ses escalades. */
 export function rolesDuCircuit(d: Definition): Set<string> {
@@ -129,6 +135,7 @@ export async function chargerFiche(sql: Sql, numero: string): Promise<Fiche | nu
       : Promise.resolve([]),
     representantsDe(sql, d),
   ]);
+  const designes = await designesDuDossier(sql, d.id);
   const etapes: LigneEtape[] = lignes.map((l) => {
     const e = definition.etapes.find((x) => x.code === l.etape_code);
     const t = l.action ? definition.transitions.find((x) => x.de === l.etape_code && x.action === l.action) : undefined;
@@ -181,7 +188,7 @@ export async function chargerFiche(sql: Sql, numero: string): Promise<Fiche | nu
     etapes,
     ouverte,
     suite: ouverte ? suitePrevue(definition, ouverte.ligne.code) : [],
-    portee: { demandeur_id: d.demandeur_id, statut: d.statut, rolesCircuit, intervenants, fonction: d.fonction, representants },
+    portee: { demandeur_id: d.demandeur_id, statut: d.statut, rolesCircuit, intervenants, designes, fonction: d.fonction, representants },
   };
 }
 
@@ -211,6 +218,12 @@ export async function representantsDuDossier(sql: Sql, dossierId: string): Promi
   const [d] = await sql<DossierDuTitulaire[]>`
     select id, fonction, organisation_id, produit_id, demandeur_id from dossier where id = ${dossierId}`;
   return d ? representantsDe(sql, d) : undefined;
+}
+
+/** Comptes désignés sur un dossier (experts) : vue designation_dossier. */
+export async function designesDuDossier(sql: Sql, dossierId: string): Promise<ReadonlySet<string>> {
+  const l = await sql<{ compte_id: string }[]>`select compte_id from designation_dossier where dossier_id = ${dossierId}`;
+  return new Set(l.map((x) => x.compte_id));
 }
 
 /** La fiche, si le compte peut la voir ; sinon null (la page répond 404). */

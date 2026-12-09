@@ -72,3 +72,31 @@ export function retrancherJoursOuvres(j: string, n: number, feries: Feries): str
   }
   return courant;
 }
+
+/** Même jour n mois plus tard (ou plus tôt), ramené au dernier jour d'un mois plus court. */
+export function ajouterMois(jour: string, mois: number): string {
+  const [a, m, j] = versChaine(versDate(jour)).split("-").map(Number) as [number, number, number];
+  const total = a * 12 + (m - 1) + mois;
+  const an = Math.floor(total / 12);
+  const mo = total - an * 12;
+  const fin = new Date(Date.UTC(an, mo + 1, 0)).getUTCDate();
+  return `${an}-${String(mo + 1).padStart(2, "0")}-${String(Math.min(j, fin)).padStart(2, "0")}`;
+}
+
+/**
+ * Fin d'une durée réglementaire commencée le jour j (j exclu) : jours ouvrés,
+ * jours, mois ; un délai en heures se compte en jours ouvrés entamés (72 h :
+ * trois jours ouvrés), comme pour l'inspection.
+ */
+export function finDuree(j: string, d: { valeur: number; unite: "heures" | "jours_ouvres" | "jours" | "mois" }, feries: Feries): string {
+  switch (d.unite) {
+    case "heures":
+      return ajouterJoursOuvres(j, Math.ceil(d.valeur / 24), feries);
+    case "jours_ouvres":
+      return ajouterJoursOuvres(j, d.valeur, feries);
+    case "jours":
+      return ajouterJours(j, d.valeur);
+    case "mois":
+      return ajouterMois(j, d.valeur);
+  }
+}

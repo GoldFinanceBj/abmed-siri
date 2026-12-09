@@ -146,6 +146,13 @@ export function controlerDefinition(brut: unknown): { ok: true; definition: Defi
   return erreurs.length ? { ok: false, erreurs } : { ok: true, definition: d };
 }
 
+/**
+ * Profils d'intervenants externes (expert, membre d'instance, organisme
+ * partenaire) : leur rôle ne donne pas accès aux dossiers du circuit, seulement
+ * à ceux où ils sont désignés (vue designation_dossier). ACC-04, ACC-09.
+ */
+export const PROFILS_SUR_DESIGNATION = ["expert", "membre_instance", "partenaire"] as const;
+
 export function etapeDe(d: Definition, codeEtape: string): Etape {
   const e = d.etapes.find((x) => x.code === codeEtape);
   if (!e) throw new Error(`Étape « ${codeEtape} » absente du circuit.`);
@@ -168,13 +175,14 @@ export type Planification = {
 };
 
 /**
- * Échéance d'une étape commencée le jour `entree`, et tâches de l'échéancier :
+ * Échéance d'une étape commencée le jour `entree` (ou celle que le métier lui
+ * impose : délai de réponse d'une demande, délai de la voie), et tâches de l'échéancier :
  * relances avant l'échéance (jamais avant l'entrée), dépassement le
  * lendemain ouvré de l'échéance, escalade n jours ouvrés après.
  */
-export function planifier(e: Etape, entree: string, feries: Feries): Planification {
-  if (!e.delai || e.finale) return { echeance: null, taches: [] };
-  const fin = echeance(entree, e.delai, feries);
+export function planifier(e: Etape, entree: string, feries: Feries, finImposee?: string): Planification {
+  if ((!e.delai && !finImposee) || e.finale) return { echeance: null, taches: [] };
+  const fin = finImposee ?? echeance(entree, e.delai!, feries);
   const taches: Planification["taches"] = [];
   const destinataire = e.acteur === "agence" ? e.role ?? null : null;
   for (const n of [...new Set(e.relances)].sort((a, b) => b - a)) {

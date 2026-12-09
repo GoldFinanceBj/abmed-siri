@@ -4,8 +4,9 @@ import type { Definition } from "@/modules/circuits/definition";
 // (HO-PC-0002) et la maquette validée : point de départ d'un premier
 // paramétrage (Paramétrage → Circuits), à relire avec l'agence. Rôles
 // génériques ; délais de la procédure, en hypothèse de travail. Les suites
-// tenues par un déclencheur avancent d'elles-mêmes (le dépôt aujourd'hui ;
-// complétude, échantillons, experts et instance suivront).
+// tenues par un déclencheur avancent d'elles-mêmes, au rythme des gestes de
+// l'instruction (dépôt, complétude, réponses, échantillons, évaluation
+// administrative, experts) ; l'instance suivra.
 
 export const ROLES_HOMOLOGATION_EXEMPLE = [
   { code: "collaborateur_homologation", libelle: "Collaborateur du service de l'homologation", profil: "agent" },
@@ -41,19 +42,20 @@ export const CIRCUIT_AMM_EXEMPLE: Definition = {
   transitions: [
     { de: "soumission", vers: "completude", action: "deposer", libelle: "Déposer la demande", motif: "interdit", documents: [], declencheur: "demande_deposee" },
     { de: "soumission", vers: "abandonnee", action: "abandonner", libelle: "Abandonner la demande", motif: "facultatif", documents: [] },
-    { de: "completude", vers: "echantillons_rdv", action: "dossier_complet", libelle: "Dossier complet", motif: "interdit", documents: [] },
-    { de: "completude", vers: "regularisation", action: "demander_complements", libelle: "Demander des compléments", motif: "obligatoire", documents: [] },
-    { de: "completude", vers: "rejetee", action: "rejeter_incomplet", libelle: "Rejeter : dossier toujours incomplet", motif: "obligatoire", documents: [] },
-    { de: "regularisation", vers: "completude", action: "complements_deposes", libelle: "Compléments déposés", motif: "facultatif", documents: [] },
+    { de: "completude", vers: "echantillons_rdv", action: "dossier_complet", libelle: "Dossier complet", motif: "interdit", documents: [], declencheur: "dossier_complet" },
+    { de: "completude", vers: "regularisation", action: "demander_complements", libelle: "Demander des compléments", motif: "facultatif", documents: [], declencheur: "questions_envoyees" },
+    { de: "completude", vers: "rejetee", action: "rejeter_incomplet", libelle: "Rejeter : dossier toujours incomplet", motif: "facultatif", documents: [], declencheur: "rejet_passages" },
+    { de: "regularisation", vers: "completude", action: "complements_deposes", libelle: "Compléments déposés", motif: "interdit", documents: [], declencheur: "reponse_deposee" },
     { de: "regularisation", vers: "abandonnee", action: "abandonner", libelle: "Abandonner la demande", motif: "facultatif", documents: [] },
-    { de: "echantillons_rdv", vers: "reception_echantillons", action: "rendez_vous_pris", libelle: "Rendez-vous pris", motif: "interdit", documents: [] },
-    { de: "reception_echantillons", vers: "evaluation_admin", action: "echantillons_conformes", libelle: "Échantillons conformes", motif: "interdit", documents: [] },
-    { de: "reception_echantillons", vers: "echantillons_rdv", action: "echantillons_non_conformes", libelle: "Échantillons non conformes", motif: "obligatoire", documents: [] },
-    { de: "evaluation_admin", vers: "affectation", action: "recevable", libelle: "Recevable", motif: "interdit", documents: [] },
-    { de: "evaluation_admin", vers: "complements_admin", action: "non_recevable", libelle: "Compléments nécessaires", motif: "obligatoire", documents: [] },
-    { de: "complements_admin", vers: "evaluation_admin", action: "complements_deposes", libelle: "Compléments déposés", motif: "facultatif", documents: [] },
-    { de: "affectation", vers: "evaluation_technique", action: "experts_affectes", libelle: "Experts affectés", motif: "interdit", documents: [] },
-    { de: "evaluation_technique", vers: "rapports", action: "evaluations_rendues", libelle: "Évaluations rendues", motif: "interdit", documents: [] },
+    { de: "echantillons_rdv", vers: "reception_echantillons", action: "rendez_vous_pris", libelle: "Rendez-vous pris", motif: "interdit", documents: [], declencheur: "rendez_vous_pris" },
+    { de: "reception_echantillons", vers: "evaluation_admin", action: "echantillons_conformes", libelle: "Échantillons conformes", motif: "interdit", documents: [], declencheur: "echantillons_conformes" },
+    { de: "reception_echantillons", vers: "echantillons_rdv", action: "echantillons_non_conformes", libelle: "Échantillons non conformes", motif: "facultatif", documents: [], declencheur: "echantillons_refuses" },
+    { de: "evaluation_admin", vers: "affectation", action: "recevable", libelle: "Recevable", motif: "interdit", documents: [], declencheur: "recevable" },
+    { de: "evaluation_admin", vers: "complements_admin", action: "non_recevable", libelle: "Compléments nécessaires", motif: "facultatif", documents: [], declencheur: "questions_envoyees" },
+    { de: "evaluation_admin", vers: "rejetee", action: "rejeter_non_recevable", libelle: "Rejeter : toujours non recevable", motif: "facultatif", documents: [], declencheur: "rejet_passages" },
+    { de: "complements_admin", vers: "evaluation_admin", action: "complements_deposes", libelle: "Compléments déposés", motif: "interdit", documents: [], declencheur: "reponse_deposee" },
+    { de: "affectation", vers: "evaluation_technique", action: "experts_affectes", libelle: "Experts affectés", motif: "interdit", documents: [], declencheur: "experts_affectes" },
+    { de: "evaluation_technique", vers: "rapports", action: "evaluations_rendues", libelle: "Évaluations rendues", motif: "interdit", documents: [], declencheur: "evaluations_rendues" },
     { de: "rapports", vers: "commission", action: "transmettre", libelle: "Transmettre à la commission", motif: "interdit", documents: [] },
     { de: "commission", vers: "edition", action: "avis_favorable", libelle: "Avis favorable", motif: "facultatif", documents: [] },
     { de: "commission", vers: "reponse_avis", action: "avis_reserve", libelle: "Avis avec réserve, ou ajourné", motif: "obligatoire", documents: [] },

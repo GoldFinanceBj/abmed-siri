@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ajouterMois } from "@/modules/circuits/jours-ouvres";
 
 // Réglages de l'inspection (Paramétrage → Inspection) : grilles par catégorie
 // d'établissement, règle de conclusion, arbre de gravité, délais des rapports,
@@ -404,14 +405,7 @@ export function reinspectionDue(p: Pick<Parametre, "risque">, niveau: NiveauRisq
   return ajouterMois(derniere, mois);
 }
 
-export function ajouterMois(jour: string, mois: number): string {
-  const [a, m, j] = jour.split("-").map(Number) as [number, number, number];
-  const total = a * 12 + (m - 1) + mois;
-  const an = Math.floor(total / 12);
-  const mo = total % 12;
-  const fin = new Date(Date.UTC(an, mo + 1, 0)).getUTCDate();
-  return `${an}-${String(mo + 1).padStart(2, "0")}-${String(Math.min(j, fin)).padStart(2, "0")}`;
-}
+export { ajouterMois };
 
 /** Code d'un nouveau point tiré de son libellé, distinct de ceux déjà pris. */
 export function codeDeLibelle(libelle: string, pris: Iterable<string>): string {

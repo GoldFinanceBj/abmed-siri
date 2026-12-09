@@ -54,6 +54,8 @@ export async function corbeille(sql: Sql, c: Compte, jour: string): Promise<Tach
     where e.sortie_le is null and e.acteur = 'agence' and d.statut = 'en_cours'
       and e.role_code in ${sql(c.roles)}
       and (e.attribue_a is null or e.attribue_a in ${sql(qui)})
+      and (e.role_code not in ${sql([...(c.restreints ?? []), ""])}
+           or exists (select 1 from designation_dossier dd where dd.dossier_id = d.id and dd.compte_id in ${sql(qui)}))
     order by e.echeance nulls last, e.date_entree`;
   const f = await feriesDuPays(sql);
   return lignes.map((l) => ({

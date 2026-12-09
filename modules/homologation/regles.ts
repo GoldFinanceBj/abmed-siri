@@ -146,6 +146,48 @@ const natureVariation = z.object({
 
 const session = z.object({ libelle: texte(2, 80), du: jour, au: jour });
 
+/** Point d'une liste de l'instruction : critère, contrôle, section du rapport. */
+const point = z.object({ code, libelle: texte(2, 200), aide: z.string().trim().max(300).default("") });
+
+const instruction = z.object({
+  /** Critères de l'évaluation administrative, chacun conforme ou non (EX-RS-E1.5). */
+  criteres: z.array(point).min(1, "Au moins un critère de l'évaluation administrative.").max(30),
+  /** Contrôles des échantillons à leur réception (EX-RS-E1.4). */
+  controles_echantillons: z.array(point).min(1, "Au moins un contrôle des échantillons.").max(20),
+  /** Sections du rapport d'un expert, chacune appréciée (EX-RS-E1.11). */
+  sections_rapport: z.array(point).min(1, "Au moins une section du rapport d'expert.").max(12),
+  /** Délai de réponse aux questions de l'évaluation administrative, horloge arrêtée. */
+  reponse_administrative: duree,
+  /** Experts désignés au plus sur un dossier. */
+  experts_max: entier(1, 5),
+});
+
+const pt = (code: string, libelle: string, aide = "") => ({ code, libelle, aide });
+
+/** Points de l'instruction repris de la maquette validée ; à relire avec l'agence. */
+export const INSTRUCTION_PAR_DEFAUT: z.infer<typeof instruction> = {
+  criteres: [
+    pt("qualite_demandeur", "Qualité du demandeur et du titulaire"),
+    pt("bpf", "Certificat BPF du site"),
+    pt("rcp_notice", "RCP et notice au format national"),
+    pt("etiquetage", "Conditionnement et étiquetage"),
+  ],
+  controles_echantillons: [
+    pt("trois_lots", "Trois lots distincts"),
+    pt("unites", "Vingt unités par lot"),
+    pt("peremption", "Péremption à plus de 12 mois"),
+    pt("etiquetage", "Étiquetage conforme au dossier"),
+  ],
+  sections_rapport: [
+    pt("qualite", "Qualité (module 3)"),
+    pt("non_clinique", "Sécurité non clinique"),
+    pt("clinique", "Efficacité clinique ou bioéquivalence"),
+    pt("information", "Information produit (RCP, notice)"),
+  ],
+  reponse_administrative: { valeur: 90, unite: "jours" },
+  experts_max: 3,
+};
+
 export const schemaParametre = z.object({
   types: z.array(typeDemande).min(1, "Au moins un type de demande.").max(30),
   voies: z.array(voie).min(1, "Au moins une voie d'instruction.").max(10),
@@ -169,6 +211,8 @@ export const schemaParametre = z.object({
   /** Alertes d'expiration des autorisations, en jours avant l'échéance (TRA-04, HOM-08). */
   alertes_expiration: z.array(entier(1, 730)).max(6).default([]),
   sessions_depot: z.array(session).max(24).default([]),
+  /** Instruction : critères, contrôles des échantillons, rapport d'expert (lot 3, #53c). */
+  instruction: instruction.default(INSTRUCTION_PAR_DEFAUT),
 });
 
 export type Parametre = z.infer<typeof schemaParametre>;
@@ -220,6 +264,9 @@ export function controlerParametre(brut: unknown): { ok: true; parametre: Parame
     erreurs.push("Pénalités : le plafond est inférieur à la pénalité d'un mois.");
   }
   for (const c of doublons(p.alertes_expiration.map(String))) erreurs.push(`Alertes d'expiration : ${c} jours cité deux fois.`);
+  for (const c of doublons(p.instruction.criteres.map((x) => x.code))) erreurs.push(`Critère administratif « ${c} » en double.`);
+  for (const c of doublons(p.instruction.controles_echantillons.map((x) => x.code))) erreurs.push(`Contrôle des échantillons « ${c} » en double.`);
+  for (const c of doublons(p.instruction.sections_rapport.map((x) => x.code))) erreurs.push(`Section du rapport « ${c} » en double.`);
   const sessions = [...p.sessions_depot].sort((a, b) => a.du.localeCompare(b.du));
   sessions.forEach((s, i) => {
     if (s.au < s.du) erreurs.push(`Session « ${s.libelle} » : elle finit avant de commencer.`);
@@ -324,6 +371,7 @@ export function rubriquesModifiees(avant: Parametre | null, apres: Parametre): s
     ["prix", "Règle des prix"],
     ["alertes_expiration", "Alertes d'expiration"],
     ["sessions_depot", "Sessions de dépôt"],
+    ["instruction", "Instruction"],
   ];
   for (const [k, lib] of rubriques) if (j(avant[k]) !== j(apres[k])) l.push(lib);
   return l;

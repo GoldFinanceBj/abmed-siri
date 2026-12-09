@@ -13,10 +13,9 @@ import { libelleDeclencheur } from "@/modules/circuits/declencheurs";
 import type { Etape } from "@/modules/circuits/definition";
 import { situation, type Niveau } from "@/modules/circuits/corbeille";
 import { joursOuvresEntre } from "@/modules/circuits/jours-ouvres";
-import type { EtapeOuverte } from "@/modules/circuits/moteur";
 import type { ModeleDisponible } from "@/modules/documents/documents";
 import type { DocumentVisible } from "@/modules/documents/gestes";
-import type { Fiche, LigneEtape, LigneJournal, Message } from "@/modules/dossiers/fiche";
+import { ouverteDe, type Fiche, type LigneEtape, type LigneJournal, type Message } from "@/modules/dossiers/fiche";
 import type { Piece } from "@/modules/ged/pieces";
 
 // La fiche d'un dossier, d'après l'écran « Dossier » de la maquette validée :
@@ -86,10 +85,6 @@ function auteur(p: ProprietesFiche, e: LigneEtape): string {
   if (e.acteur === "demandeur") return p.vue === "usager" ? "Vous" : (p.fiche.demandeurNom ?? "Le demandeur");
   if (p.vue === "usager" || !e.parNom) return e.acteur === "systeme" ? "SIRI" : p.pays.agence;
   return e.parNom;
-}
-
-function ouverteDe(e: LigneEtape): EtapeOuverte {
-  return { id: e.id, etape_code: e.code, role_code: e.roleCode, acteur: e.acteur, attribue_a: e.attribueA, date_entree: e.dateEntree };
 }
 
 function avancement(entree: string, echeance: string, jour: string, feries: ReadonlySet<string>): number {

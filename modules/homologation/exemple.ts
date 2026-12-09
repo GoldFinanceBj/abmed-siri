@@ -1,4 +1,4 @@
-import type { Parametre } from "@/modules/homologation/regles";
+import { INSTRUCTION_PAR_DEFAUT, type Parametre } from "@/modules/homologation/regles";
 
 // Réglages d'EXEMPLE de l'homologation, repris de la maquette validée et des
 // procédures cartographiées (HO-PC-0002 à 0011). Ils servent aux tests et de
@@ -139,4 +139,5 @@ export const PARAMETRE_EXEMPLE: Parametre = {
     { libelle: "Session de juillet 2027", du: "2027-07-05", au: "2027-07-30" },
     { libelle: "Session d'octobre 2027", du: "2027-10-04", au: "2027-10-29" },
   ],
+  instruction: INSTRUCTION_PAR_DEFAUT,
 };

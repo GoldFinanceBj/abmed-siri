@@ -1,5 +1,5 @@
 import "server-only";
-import { peut, type Compte } from "@/lib/autorisation";
+import { peut, rolesOuverts, type Compte } from "@/lib/autorisation";
 import type { Sql } from "@/lib/base";
 
 // Les dossiers qu'un agent peut ouvrir : la même règle que peutLireDossier
@@ -27,14 +27,18 @@ export type FiltreDossiers = "en_cours" | "termines";
 function visibles(sql: Sql, c: Compte) {
   const qui = [c.id, ...c.supplee];
   // Sans rôle actif, seule l'intervention compte (une liste vide ne s'écrit pas en SQL).
-  const parRole = c.roles.length
+  // Un rôle tenu sur désignation (expert) n'ouvre que les dossiers où l'on est désigné.
+  const roles = rolesOuverts(c);
+  const parRole = roles.length
     ? sql`exists (select 1 from jsonb_array_elements(cv.definition->'etapes') x
-                  where x->>'role' in ${sql(c.roles)} or x->'escalade'->>'role' in ${sql(c.roles)})`
+                  where x->>'role' in ${sql(roles)} or x->'escalade'->>'role' in ${sql(roles)})`
     : sql`false`;
   return sql`(${peut(c, "dossiers.lire_tous")}
         or ${parRole}
+        or d.cree_par in ${sql(qui)}
         or exists (select 1 from etape_dossier e2 where e2.dossier_id = d.id
-                   and (e2.par_compte_id in ${sql(qui)} or e2.attribue_a in ${sql(qui)})))`;
+                   and (e2.par_compte_id in ${sql(qui)} or e2.attribue_a in ${sql(qui)}))
+        or exists (select 1 from designation_dossier dd where dd.dossier_id = d.id and dd.compte_id in ${sql(qui)}))`;
 }
 
 export async function dossiersVisibles(sql: Sql, c: Compte, filtre: FiltreDossiers, limite = 300): Promise<LigneDossier[]> {
