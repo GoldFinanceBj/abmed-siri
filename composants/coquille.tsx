@@ -8,6 +8,7 @@ import { peut } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import type { Pays } from "@/lib/pays";
 import { resumeNotifications } from "@/modules/notifications/notifications";
+import { sectionsPermises } from "@/modules/parametrage/transfert";
 
 // La coque de la maquette validée : rail sombre à gauche (menu par groupes),
 // barre du haut (fil, titre, cloche), page. Rendue sur le serveur ; le menu ne
@@ -51,6 +52,9 @@ export function menuDe(c: Compte, nombres: { taches?: number } = {}): [string, E
       { href: "/parametrage/nomenclatures", libelle: "Listes des formulaires", court: "Listes", icone: "liste" },
       { href: "/parametrage/calendrier", libelle: "Jours fériés", court: "Fériés", icone: "soleil" },
     );
+  }
+  if (sectionsPermises(c).length) {
+    parametrage.push({ href: "/parametrage/transfert", libelle: "Export et import", court: "Transfert", icone: "telecharger" });
   }
   if (parametrage.length) groupes.push(["Paramétrage", parametrage]);
   const admin: Entree[] = [];

@@ -378,3 +378,34 @@ a.cherche{text-decoration:none}
 .rch-g{display:grid;gap:18px;margin-top:16px}
 @container (min-width:900px){.rch-g{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}}
 .rch-g .cal-h{display:flex;align-items:center;gap:8px}
+/* Export et import du paramétrage */
+.trf{display:grid;gap:14px}
+.trf-i{margin:-4px 0 14px}
+.trf-z{display:grid;justify-items:center;gap:6px;padding:22px 18px}
+.trf-e{margin:0}
+.trf-f{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:var(--line-2);flex-wrap:wrap}
+.trf-f>div{display:grid;gap:2px;flex:1 1 220px;min-width:0}
+.trf-f small{color:var(--ink-3);font-size:13px;overflow-wrap:anywhere}
+.trf-w{margin:-6px 0 0}
+.trf-s{list-style:none;margin:0;padding:0;display:grid;gap:0;border-top:1px solid var(--line-2)}
+.trf-s>li{padding:12px 2px;border-bottom:1px solid var(--line-2);display:grid;gap:6px}
+.trf-s>li.off .trf-h b{color:var(--ink-3)}
+.trf-h{display:flex;justify-content:space-between;align-items:center;gap:8px 14px;flex-wrap:wrap}
+.trf-h label{display:flex;align-items:center;gap:10px;cursor:pointer}
+.trf-h input{width:18px;height:18px;accent-color:var(--accent)}
+.trf-n{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.trf-g{padding-left:28px}
+.trf-d{padding-left:28px}
+.trf-d summary{cursor:pointer;font-size:13.5px;color:var(--accent);width:max-content;max-width:100%}
+.trf-d ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.trf-d li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start}
+.trf-d li>span:last-child{display:grid;gap:2px}
+.trf-d small{color:var(--ink-2);font-size:13px;overflow-wrap:anywhere}
+.trf-d small.trf-o{color:var(--warn,var(--ink-3))}
+.trf-a{display:flex;gap:10px;flex-wrap:wrap}
+.trf-c{display:grid;gap:10px;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--card)}
+.trf-c p{margin:0;font-size:14px}
+.trf-l{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:8px}
+.trf-l li{display:grid;gap:1px}
+.trf-l small{color:var(--ink-3);font-size:13px}
+.trf-b{margin-bottom:10px}

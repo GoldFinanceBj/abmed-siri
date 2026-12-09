@@ -107,7 +107,8 @@ app/
                                circuits (liste ; fiche /parametrage/circuits/[code] : parcours, brouillon,
                                panneaux ?vue=etape|suite|reglages, ?etape=, ?suite=de/action)
                                modèles de documents (liste ; fiche /parametrage/modeles/[code] : éditeur,
-                               aperçu rempli, versions, ?depuis=N, ?vue=reglages)
+                               aperçu rempli, versions, ?depuis=N, ?vue=reglages), export et import du paramétrage
+                               (/parametrage/transfert : téléchargement, aperçu puis import d'un fichier)
   (agents)/administration/     organigramme (/administration/directions : arbre, panneau ?d=code, ?vue=nouveau
                                &parent=), rôles et droits (liste ; fiche /administration/roles/[code] : droits par
                                familles, titulaires, circuits, retrait, ?vue=reglages), comptes des agents
@@ -133,6 +134,7 @@ app/
   api/pieces/versions/[id]     téléchargement : droits, antivirus, journal, URL signée 60 s
   api/documents/[id]           téléchargement d'un document produit : droits, journal, URL signée 60 s
   api/modeles/[code]/essai     PDF d'essai d'une version de modèle (dossier fictif, « SPÉCIMEN », rien d'enregistré)
+  api/parametrage/{export,import}   fichier siri-parametrage/1 (GET) ; aperçu ou import d'un fichier (POST multipart)
   api/recherche                recherche globale de la palette (?q=), selon les droits ; 404 hors agents
   api/taches                   cron (secret BJ_CRON_SECRET) : échéancier, antivirus, envois, documents, courriels
   styles/                      feuilles de la maquette (à l'identique) + produit.css
@@ -163,7 +165,8 @@ modules/
   recherche/                   recherche globale : dossiers lisibles, référentiels, comptes, par groupes
   parametrage/                 listes.ts : éléments des listes (retrait sans effacement), jours fériés ;
                                circuits.ts : brouillon, contrôle (rôles, modèles), publication, ordre du parcours
-                               modeles.ts : versions de modèles, usages dans les circuits, retrait, aperçu
+                               modeles.ts : versions de modèles, usages dans les circuits, retrait, aperçu ;
+                               transfert.ts : export et import du paramétrage (aperçu rejoué puis annulé)
   administration/              roles.ts : profils, droits par familles, usages dans les circuits, garde du
                                dernier administrateur des rôles ; directions.ts : arbre, déplacement sans
                                boucle, retrait d'une direction vide ; comptes.ts : ouverture, affectations
@@ -172,7 +175,8 @@ modules/
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « / »), cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
                                par ses champs (saisie refusée rendue telle quelle), référentiels/,
-                               parametrage/editeur-modele.tsx (texte, champs à insérer, aperçu A4 isolé)
+                               parametrage/editeur-modele.tsx (texte, champs à insérer, aperçu A4 isolé),
+                               parametrage/import-parametrage.tsx (fichier, sections à cocher, aperçu, confirmation)
 migrations/                    NNNN_nom.sql, jamais modifiées une fois appliquées
 scripts/                       migrer.ts, amorcer.ts, echeancier.ts, verifier-journal.ts, publier-modele.ts ;
                                chargeur.mjs (alias « @/ » et server-only pour les scripts)
@@ -508,3 +512,40 @@ qu'appeler les server actions).
   listes des référentiels et des comptes (« paracetamol » trouve
   « Paracétamol »). Ni journal (lecture de fiches déjà lisibles), ni
   historique des recherches conservé.
+- **09/12/2026** : export et import du paramétrage (lot 1, GBT SR02.02
+  « circuits exportables », OF-09 pour l'ANMAPS). Écran Paramétrage →
+  **Export et import** (`/parametrage/transfert`). Un fichier JSON ouvert,
+  `siri-parametrage/1` : listes, jours fériés, organigramme (parent par
+  code), rôles et droits, **dernière version** des modèles, **version en
+  vigueur** des circuits, pays et instance d'origine, date et auteur de
+  l'export, empreinte SHA-256 du contenu (JSON canonique). Jamais de compte,
+  d'affectation, d'adresse ni de dossier. **Pas de droit nouveau** : chacun
+  exporte et importe les seules sections qu'il paramètre (listes et jours
+  fériés : `parametrage.referentiels` ; organigramme et rôles :
+  `administration.roles` ; modèles, circuits : leur droit) ; sans aucune,
+  404. L'export est journalisé (`export`, entité `parametrage`, empreinte,
+  taille, sections). **Import** : le fichier reste dans le navigateur ; un
+  **aperçu** rejoue l'import dans une transaction annulée (rien d'écrit ni
+  de journalisé) et montre, section par section, nouveaux, modifiés,
+  identiques, écartés (avec la raison) et les éléments de la base absents du
+  fichier (gardés). Les sections se cochent ; les jours fériés d'un autre
+  pays ne sont pas cochés d'office. Un fichier dont l'empreinte ne
+  correspond plus est signalé « Modifié depuis l'export », pas refusé.
+  **Règles** : l'import ajoute ce qui manque et met à jour ce qui diffère,
+  **il ne retire rien** (un retrait garde ses contrôles à l'écran ; il est
+  signalé), sauf les éléments de listes (statut aligné) et les **droits
+  d'un rôle**, alignés sur le fichier sous la garde du dernier
+  administrateur des rôles (sinon tout l'import est refusé). Codes jamais
+  changés ; homonymes refusés comme à l'écran ; un rôle ne change pas
+  d'espace ; un modèle dont le texte diffère reçoit une version suivante ;
+  un circuit dont la définition diffère est **publié** en version suivante
+  (les dossiers en cours gardent la leur), après le contrôle de
+  publication (rôles et modèles cités, y compris ceux que l'import ajoute),
+  sauf s'il a un brouillon en cours ici, ou une autre fonction. Ordre :
+  listes, fériés, directions (parents d'abord, boucle refusée), rôles,
+  modèles, circuits ; chaque élément dans un point de reprise : un refus
+  l'écarte, le reste s'importe. Une seule importation à la fois (verrou).
+  Journal : un événement par élément changé, avec les opérations de
+  l'écran (`creation`, `reglages`, `droits`, `version`, `publication`,
+  `ajout`, `modification`, `reprise`) et `import` (empreinte courte), puis
+  un résumé (entité `import` : fichier, empreinte, conformité, bilan).

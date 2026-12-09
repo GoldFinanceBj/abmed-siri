@@ -441,7 +441,7 @@ export async function abandonnerBrouillon(sql: Sql, qui: Auteur, code: string): 
 type Ecarts = { ajoutees: string[]; retirees: string[]; modifiees: string[] };
 
 /** Forme canonique d'une valeur JSON (clés triées) : la base réordonne les clés d'un jsonb. */
-function canonique(x: unknown): string {
+export function canonique(x: unknown): string {
   if (Array.isArray(x)) return `[${x.map(canonique).join(",")}]`;
   if (x && typeof x === "object") {
     const o = x as Record<string, unknown>;
