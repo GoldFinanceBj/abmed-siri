@@ -1,0 +1,176 @@
+import { z } from "zod";
+import { GRAVITES, type Gravite } from "@/modules/inspection/regles";
+
+// Règles du relevé de terrain (migration 0014), pures : partagées par le
+// serveur et la tablette, testées seules. Ce que la tablette envoie est
+// contrôlé ici ; la décision devant deux saisies concurrentes d'un même point
+// aussi.
+
+export const JALONS = ["ouverture", "visite", "retour", "huis_clos", "cloture"] as const;
+export type Jalon = (typeof JALONS)[number];
+export const LIBELLES_JALON: Record<Jalon, string> = {
+  ouverture: "Ouverture",
+  visite: "Visite",
+  retour: "Retour du jour",
+  huis_clos: "Huis clos",
+  cloture: "Clôture",
+};
+
+export const STATUTS_CONSTAT = ["conforme", "ecart", "sans_objet"] as const;
+export type StatutConstat = (typeof STATUTS_CONSTAT)[number];
+
+/** Les cinq réponses proposées sur la tablette, dans l'ordre de la maquette. */
+export const REPONSES = [
+  { code: "conforme", libelle: "Conforme", statut: "conforme", gravite: null },
+  { code: "mineur", libelle: "Écart mineur", statut: "ecart", gravite: "mineur" },
+  { code: "majeur", libelle: "Écart majeur", statut: "ecart", gravite: "majeur" },
+  { code: "critique", libelle: "Écart critique", statut: "ecart", gravite: "critique" },
+  { code: "sans_objet", libelle: "Sans objet", statut: "sans_objet", gravite: null },
+] as const satisfies readonly { code: string; libelle: string; statut: StatutConstat; gravite: Gravite | null }[];
+
+export function libelleConstat(statut: StatutConstat, gravite: Gravite | null): string {
+  return REPONSES.find((r) => r.statut === statut && r.gravite === gravite)?.libelle ?? statut;
+}
+
+/** Photos : JPEG réencodé par la tablette. Signature : PNG dessiné sur l'écran. */
+export const TAILLE_MAX_PHOTO = 4 * 1024 * 1024;
+export const TAILLE_MAX_SIGNATURE = 512 * 1024;
+/** Côté le plus long d'une photo après réduction sur la tablette. */
+export const COTE_PHOTO = 1600;
+
+const commencePar = (o: Uint8Array, sig: number[]) => o.length >= sig.length && sig.every((b, i) => o[i] === b);
+export const estJpeg = (o: Uint8Array) => commencePar(o, [0xff, 0xd8, 0xff]);
+export const estPng = (o: Uint8Array) => commencePar(o, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+const uuid = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, "Identifiant invalide.");
+const code = z.string().regex(/^[a-z0-9][a-z0-9_]{0,40}$/);
+/** Heure de la tablette : on la garde telle quelle, à côté de l'heure de réception. */
+const heure = z.iso.datetime({ offset: true });
+
+export const schemaFichier = z.object({
+  id: uuid,
+  etablissement: uuid,
+  nature: z.enum(["photo", "signature"]),
+  point: code.nullable(),
+  pris_le: heure,
+  sha256: z.string().regex(/^[0-9a-f]{64}$/),
+});
+export type MetaFichier = z.infer<typeof schemaFichier>;
+
+const constat = z
+  .object({
+    etablissement: uuid,
+    point: code,
+    /** Révision du serveur sur laquelle la saisie a été faite (0 : aucune). */
+    base: z.number().int().min(0).max(100000),
+    statut: z.enum(STATUTS_CONSTAT),
+    gravite: z.enum(GRAVITES).nullable(),
+    commentaire: z.string().max(4000).transform((t) => t.trim()),
+    saisi_le: heure,
+    /** Après un conflit : garder sa saisie, ou celle du serveur (la sienne reste dans l'historique). */
+    resolution: z.enum(["mienne", "serveur"]).nullable().default(null),
+  })
+  .refine((c) => (c.statut === "ecart") === (c.gravite !== null), "Un écart a une gravité ; un autre constat n'en a pas.");
+
+const jalon = z
+  .object({
+    etablissement: uuid,
+    jalon: z.enum(JALONS),
+    fait_le: heure,
+    position: z
+      .object({ latitude: z.number().min(-90).max(90), longitude: z.number().min(-180).max(180), precision: z.number().min(0).max(100000) })
+      .nullable()
+      .default(null),
+    position_refusee: z.boolean().default(false),
+  })
+  .refine((j) => j.jalon === "ouverture" || (j.position === null && !j.position_refusee), "Seule l'ouverture porte une position.")
+  .refine((j) => !(j.position && j.position_refusee), "Position donnée et refusée à la fois.");
+
+const signature = z
+  .object({
+    id: uuid,
+    etablissement: uuid,
+    objet: z.enum(["cloture"]),
+    nom: z.string().trim().min(2, "Nom du signataire : 2 caractères au moins.").max(200),
+    qualite: z.string().trim().min(2, "Qualité du signataire : 2 caractères au moins.").max(200),
+    refus: z.boolean(),
+    motif_refus: z.string().trim().max(1000).nullable().default(null),
+    fichier: uuid.nullable(),
+    signee_le: heure,
+  })
+  .refine((s) => s.refus === (s.fichier === null), "Une signature a son image ; un refus n'en a pas.")
+  .refine((s) => s.refus || !s.motif_refus, "Un motif de refus va avec un refus.");
+
+export const schemaSynchronisation = z.object({
+  jalons: z.array(jalon).max(500).default([]),
+  constats: z.array(constat).max(5000).default([]),
+  signatures: z.array(signature).max(200).default([]),
+});
+export type Synchronisation = z.output<typeof schemaSynchronisation>;
+export type SaisieConstat = Synchronisation["constats"][number];
+
+export type ContenuConstat = { statut: StatutConstat; gravite: Gravite | null; commentaire: string };
+export type Courant = ContenuConstat & { revision: number };
+
+export const memeContenu = (a: ContenuConstat, b: ContenuConstat) =>
+  a.statut === b.statut && a.gravite === b.gravite && (a.commentaire ?? "").trim() === (b.commentaire ?? "").trim();
+
+export type Decision =
+  /** Nouvelle révision retenue. */
+  | { quoi: "enregistrer"; revision: number }
+  /** Rien à écrire : le serveur a déjà ce contenu. */
+  | { quoi: "identique"; revision: number }
+  /** La saisie est gardée dans l'historique, écartée au profit de celle du serveur. */
+  | { quoi: "ecarter"; revision: number }
+  /** Deux saisies concurrentes : à trancher sur la tablette. */
+  | { quoi: "conflit"; revision: number };
+
+/**
+ * Une saisie faite sur la révision `base`, devant la révision courante du
+ * serveur. Même base : elle devient la révision suivante. Base dépassée
+ * (un autre inspecteur a synchronisé entre-temps) : conflit, sauf contenu
+ * identique ; l'inspecteur tranche, et renvoie sa saisie sur la révision
+ * qu'il a vue (« garder la mienne ») ou l'écarte (« garder celle du
+ * serveur »). Une base plus récente que le serveur est refusée.
+ */
+export function decider(saisie: ContenuConstat & { base: number; resolution: "mienne" | "serveur" | null }, courant: Courant | null): Decision | { quoi: "refus"; message: string } {
+  const r = courant?.revision ?? 0;
+  if (saisie.base > r) return { quoi: "refus", message: "La tablette annonce une version que SIRI n'a pas : préchargez la mission de nouveau." };
+  if (courant && memeContenu(saisie, courant)) return { quoi: "identique", revision: r };
+  if (saisie.resolution === "serveur") {
+    // On n'écarte que ce qu'on a vu : sinon, une saisie plus récente est arrivée.
+    return saisie.base === r ? { quoi: "ecarter", revision: r } : { quoi: "conflit", revision: r };
+  }
+  if (saisie.base === r) return { quoi: "enregistrer", revision: r + 1 };
+  return { quoi: "conflit", revision: r };
+}
+
+/** Statut d'un produit vérifié hors connexion (INS-05), d'après sa dernière AMM. */
+export type StatutProduit = "homologue" | "suspendu" | "retire" | "expire" | "non_autorise";
+export const LIBELLES_STATUT_PRODUIT: Record<StatutProduit, string> = {
+  homologue: "Homologué",
+  suspendu: "AMM suspendue",
+  retire: "AMM retirée",
+  expire: "AMM expirée : renouvellement à vérifier",
+  non_autorise: "Non autorisé",
+};
+export const NIVEAU_STATUT_PRODUIT: Record<StatutProduit, "fait" | "warn" | "crit"> = {
+  homologue: "fait",
+  suspendu: "crit",
+  retire: "crit",
+  expire: "warn",
+  non_autorise: "crit",
+};
+
+export function statutProduit(amm: { statut: string; expire_le: string | null } | null, jour: string): StatutProduit {
+  if (!amm) return "non_autorise";
+  if (amm.statut === "suspendue") return "suspendu";
+  if (amm.statut === "retiree" || amm.statut === "refusee") return "retire";
+  if (amm.statut === "expiree" || (amm.expire_le !== null && amm.expire_le < jour)) return "expire";
+  return "homologue";
+}
+
+/** Recherche tolérante (casse, accents) dans le nom et les substances. */
+export function normaliser(t: string): string {
+  return t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+}

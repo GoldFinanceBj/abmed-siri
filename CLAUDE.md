@@ -121,7 +121,8 @@ app/
                                prévus par trimestre, calendrier du mois avec fériés, volet du jour ou « À programmer »),
                                missions (liste ?f=a_valider|toutes ; fiche /inspection/missions/2027-T1-04 : validation,
                                établissements, équipe, préparation ; /inspection/missions/programmer en trois étapes,
-                               ?mission= pour corriger, ?etablissement= pour préremplir)
+                               ?mission= pour corriger, ?etablissement= pour préremplir ; carte « Relevé de terrain »)
+  terrain/                     relevé hors connexion sur tablette (/terrain, hors coquille, installable)
   (agents)/recherche/          recherche globale, page complète (?q=) : 20 résultats par groupe
   (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
   verifier/                    page publique « Vérifier un document » (code ou QR code), sans compte
@@ -147,6 +148,8 @@ app/
   api/modeles/[code]/essai     PDF d'essai d'une version de modèle (dossier fictif, « SPÉCIMEN », rien d'enregistré)
   api/parametrage/{export,import}   fichier siri-parametrage/1 (GET) ; aperçu ou import d'un fichier (POST multipart)
   api/recherche                recherche globale de la palette (?q=), selon les droits ; 404 hors agents
+  api/terrain/                 tablette : moi, missions (à précharger), missions/[mission] (paquet),
+                               missions/[mission]/fichiers (photo ou signature), missions/[mission]/synchroniser
   api/taches                   cron (secret BJ_CRON_SECRET) : échéancier, antivirus, envois, documents, courriels
   styles/                      feuilles de la maquette (à l'identique) + produit.css
 lib/
@@ -190,7 +193,10 @@ modules/
                                programmation.ts (pur : référence, validation requise, équipe, préparation,
                                établissements à programmer, grille d'un mois), programme.ts (programme annuel
                                versionné), missions.ts (programmation, validation qui ouvre le dossier, renvoi,
-                               correction, annulation, préparation ; lectures pour les écrans)
+                               correction, annulation, préparation ; lectures pour les écrans),
+                               releve-regles.ts (pur, partagé avec la tablette : réponses, contrôle de l'envoi,
+                               décision sur un conflit, statut d'un produit), releve.ts (paquet, fichiers,
+                               synchronisation, lecture pour la fiche mission)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « / »), cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
                                par ses champs (saisie refusée rendue telle quelle), référentiels/,
@@ -198,7 +204,10 @@ composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « /
                                parametrage/import-parametrage.tsx (fichier, sections à cocher, aperçu, confirmation),
                                parametrage/editeur-inspection.tsx (grilles, conclusion, arbre, délais, préparation),
                                inspection/ (programmer.tsx : les trois étapes ; gestes.tsx : motif, format ;
-                               commun.tsx : période, avancement d'une mission)
+                               commun.tsx : période, avancement d'une mission ; releve.tsx : relevé synchronisé),
+                               terrain/ (tablette : coffre.ts IndexedDB chiffré, etat.ts état local pur,
+                               terrain.tsx écrans et synchronisation, mission.tsx relevé, signature.tsx)
+public/sw.js, app/manifest.ts  service worker (portée /terrain) et manifeste de l'application installable
 migrations/                    NNNN_nom.sql, jamais modifiées une fois appliquées
 scripts/                       migrer.ts, amorcer.ts, echeancier.ts, verifier-journal.ts, publier-modele.ts ;
                                chargeur.mjs (alias « @/ » et server-only pour les scripts)
@@ -637,3 +646,34 @@ qu'appeler les server actions).
   `programme_inspection` et `mission`. Le stockage S3 local plafonne ses
   volumes à 64 Mo (`-master.volumeSizeLimitMB`) : SeaweedFS en
   préallouait 1 Go chacun et remplissait le disque de la session.
+- **09/12/2026** : relevé de terrain hors connexion (lot 2, INS-03, OF-08,
+  TEC-09). **Application installable** `/terrain` (manifeste, service
+  worker de portée `/terrain` : page en réseau d'abord, gardée pour
+  s'ouvrir sans réseau, et sans aucune donnée ; statiques en cache d'abord ;
+  jamais d'API en cache). **Coffre** IndexedDB chiffré (AES-GCM 256, clé
+  PBKDF2-SHA256 310 000 itérations) par un code de déverrouillage que SIRI
+  ne connaît pas ; dix essais puis effacement ; verrouillage après 15 min
+  sans geste ; un coffre appartient à un compte, la synchronisation est
+  refusée sous un autre. **Préchargement** (`paquetMission`, journal
+  `prechargement`) : fiches, autorisations, historique, grille, relevé déjà
+  reçu, référentiel des produits (20 000 au plus) pour le statut d'un
+  produit sans réseau. **Relevé** (migration 0014) : jalons ouverture →
+  visite → retour du jour → huis clos → clôture (le premier reçu fait foi ;
+  position prise à l'ouverture seulement, refus noté), constats par point de
+  la grille, photos JPEG réduites (1 600 px, `photos_max` par point),
+  signature de clôture sur la liste des écarts lue au responsable, ou refus
+  de signer motivé. Tout est en **ajout seul** (triggers) : une saisie
+  corrigée crée une révision. **Conflit** : la tablette envoie la révision
+  sur laquelle elle a saisi ; si le serveur en a une plus récente, rien
+  n'est écrasé, l'inspecteur choisit sur la tablette (« ma saisie » devient
+  une révision de plus ; « déjà sur le serveur » garde la mienne en version
+  écartée, `revision` nulle, `arbitrage='serveur'`). Fichiers : identifiant
+  venu de la tablette (envoi rejouable), SHA-256 vérifié, antivirus comme
+  les pièces ; effacés de la tablette dès leur réception. **Effacement**
+  automatique de la mission sur la tablette quand tout est reçu, sans
+  conflit, et chaque établissement clos. Droit : `peutReleverMission`
+  (espace agents, `inspection.inspecter`, membre de l'équipe) sur une
+  mission validée, sinon 404. Journal : `prechargement`, `synchronisation`
+  (action `inspection`), `depot_fichier`. Repoussés au lot suivant : niveau
+  de risque saisi au huis clos, procès-verbaux, mesures conservatoires,
+  photos dans le rapport.

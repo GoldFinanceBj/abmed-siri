@@ -5,12 +5,14 @@ import { Coquille } from "@/composants/coquille";
 import { BoutonAction } from "@/composants/formulaire";
 import { Icone } from "@/composants/icones";
 import { AvancementMission, periode } from "@/composants/inspection/commun";
+import { ReleveTerrain } from "@/composants/inspection/releve";
 import { ChoixFormat, GesteMotif } from "@/composants/inspection/gestes";
-import { exigerCompte, peut, peutAnnulerMission, peutPreparerMission, peutVoirInspection } from "@/lib/autorisation";
+import { exigerCompte, peut, peutAnnulerMission, peutPreparerMission, peutReleverMission, peutVoirInspection } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { formatHorodatage, pluriel } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { ficheMission, preparation } from "@/modules/inspection/missions";
+import { releveDeMission } from "@/modules/inspection/releve";
 import { controlerEquipe, FORMATS, LIBELLES_FORMAT, referenceDeSlug, slugMission } from "@/modules/inspection/programmation";
 import { libelle, nomenclatures } from "@/modules/referentiels/referentiels";
 
@@ -41,6 +43,8 @@ export default async function Mission({ params, searchParams }: { params: Promis
   const preparer = m.statut !== "annulee" && peutPreparerMission(compte, m.equipe.map((x) => x.id));
   const cache = { reference: m.reference };
   const slug = slugMission(m.reference);
+  const releve = m.statut === "validee" ? await releveDeMission(sql, m.id) : null;
+  const relever = m.statut === "validee" && peutReleverMission(compte, m.equipe.map((x) => x.id));
 
   return (
     <Coquille compte={compte} pays={infos} actif="/inspection/missions" groupe="Inspection" titre={m.reference}>
@@ -138,6 +142,8 @@ export default async function Mission({ params, searchParams }: { params: Promis
           {regle ? <p className="frm-e">{regle.message}</p> : null}
         </section>
       </div>
+
+      {releve ? <ReleveTerrain etablissements={m.etablissements} grilles={m.parametre.parametre.grilles} releve={releve} fuseau={infos.fuseau} relever={relever} /> : null}
 
       <section className="v-card par-s">
         <div className="mis-ph">

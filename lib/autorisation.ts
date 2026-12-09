@@ -109,6 +109,15 @@ export function peutPreparerMission(c: Compte, equipe: readonly string[]): boole
   return peut(c, "inspection.programmer") || peut(c, "inspection.valider") || (peut(c, "inspection.inspecter") && equipe.includes(c.id));
 }
 
+/**
+ * Relever sur le terrain (précharger la mission sur la tablette, déposer les
+ * constats, photos et signatures) : les seuls inspecteurs de l'équipe. Le
+ * directeur et qui programme lisent le relevé sur la fiche de la mission.
+ */
+export function peutReleverMission(c: Compte, equipe: readonly string[]): boolean {
+  return c.espace === "agents" && peut(c, "inspection.inspecter") && equipe.includes(c.id);
+}
+
 /** Annuler une mission pas encore validée : qui programme, ou le directeur. */
 export function peutAnnulerMission(c: Compte): boolean {
   return c.espace === "agents" && (peut(c, "inspection.programmer") || peut(c, "inspection.valider"));

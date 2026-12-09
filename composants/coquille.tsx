@@ -36,6 +36,9 @@ export function menuDe(c: Compte, nombres: { taches?: number } = {}): [string, E
       [
         { href: "/inspection/programme", libelle: "Programme annuel", court: "Programme", icone: "seance" },
         { href: "/inspection/missions", libelle: "Missions", icone: "camion" },
+        ...(c.espace === "agents" && peut(c, "inspection.inspecter")
+          ? [{ href: "/terrain", libelle: "Relevé de terrain", court: "Terrain", icone: "tablette" as const }]
+          : []),
       ],
     ]);
   }
