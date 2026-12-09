@@ -44,7 +44,7 @@ export default async function Connexion({ searchParams }: { searchParams: Promis
             </span>
           </a>
         </div>
-        <p className="v-help">La connexion passe par le service d&apos;identité de l&apos;agence (mot de passe et double facteur).</p>
+        <p className="v-help">Pas de mot de passe : vous recevez un lien de connexion par courriel. Le service d&apos;identité de l&apos;agence peut demander en plus un code à usage unique.</p>
       </div>
     </main>
   );

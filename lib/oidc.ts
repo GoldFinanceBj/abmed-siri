@@ -4,8 +4,9 @@ import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 import { z } from "zod";
 
 // Client OpenID Connect (code d'autorisation + PKCE), face au Keycloak du pays
-// (TEC-05). Keycloak porte l'identité : mot de passe, double facteur,
-// verrouillage, révocation. SIRI ne voit jamais un mot de passe ; il reçoit
+// (TEC-05). Keycloak porte l'identité : connexion par lien envoyé par courriel
+// (extension SIRI, infra/keycloak/lien-magique), double facteur, verrouillage,
+// révocation. SIRI ne voit jamais de secret d'authentification ; il reçoit
 // un jeton d'identité signé, qu'il vérifie (émetteur, audience, nonce,
 // signature par les clés publiées), puis ouvre sa propre session.
 

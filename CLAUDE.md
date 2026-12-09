@@ -129,6 +129,8 @@ migrations/                    NNNN_nom.sql, jamais modifiées une fois appliqu�
 scripts/                       migrer.ts, amorcer.ts, echeancier.ts, verifier-journal.ts ;
                                chargeur.mjs (alias « @/ » et server-only pour les scripts)
 infra/                         services de développement (Keycloak, S3, Postgres)
+infra/keycloak/lien-magique/   extension Keycloak : connexion par lien magique (Java, Apache 2.0)
+infra/keycloak/Dockerfile      image Keycloak d'un pays, avec l'extension (voir LISEZ-MOI.md)
 tests/                         unitaires et intégration (bases d'essai recréées)
 docs/                          plan, exigences, profils, acteurs
 ```
@@ -136,7 +138,8 @@ docs/                          plan, exigences, profils, acteurs
 ## 5. Commandes
 
 ```bash
-docker compose up -d                     # Postgres, Keycloak, S3, Gotenberg (développement)
+pnpm run keycloak:extension              # extension Keycloak (Java 21, Maven), avant le premier compose up
+docker compose up -d                     # Postgres, Keycloak, S3, Gotenberg, Mailpit (développement)
 docker compose --profile antivirus up -d antivirus   # ClamAV (premier démarrage : quelques minutes)
 cp .env.exemple .env.local               # puis poser BJ_SESSION_SECRET
 pnpm migrer -- --pays bj                 # migrations (--essai pour lister sans appliquer)
@@ -147,7 +150,8 @@ pnpm journal:verifier -- --pays bj       # chaîne du journal intacte ?
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
 
-Comptes Keycloak de développement (fictifs) : `infra/keycloak/*.json`.
+Comptes Keycloak de développement (fictifs) : `infra/keycloak/*.json`. Pas de
+mot de passe : connexion par lien, lu dans Mailpit (http://127.0.0.1:8025).
 
 Composants : `composants/coquille.tsx` (coque), `composants/dossier/` (fiche
 dossier : rendue sur le serveur ; `gestes.tsx`, seul composant client, ne fait
@@ -224,3 +228,11 @@ qu'appeler les server actions).
   dans `fermeture_session` (0007) et refusée à la requête suivante, même si
   le jeton est encore valable. En développement, Keycloak joint SIRI par
   `host.docker.internal` ; les comptes d'essai ont des identifiants fixes.
+- **09/12/2026** (utilisateur : « la connexion n'est pas par mot de passe,
+  c'est par magic link ») : plus de mot de passe. Lien à usage unique (10 min)
+  envoyé par courriel, confirmé par un bouton (un antivirus de messagerie qui
+  ouvre le lien ne connecte personne) ; la page d'origine poursuit seule, le
+  lien peut donc s'ouvrir sur le téléphone. Extension Keycloak écrite pour
+  SIRI (`infra/keycloak/lien-magique`, Apache 2.0) : celle de Phase Two est
+  sous ELv2, non libre. Usagers : compte créé à la confirmation. Double
+  facteur après le lien pour qui l'a configuré. Mailpit en développement.

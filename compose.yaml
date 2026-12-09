@@ -21,7 +21,7 @@ services:
       retries: 30
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.4
+    image: quay.io/keycloak/keycloak:26.4.7 # même version que infra/keycloak/lien-magique/pom.xml
     command: ["start-dev", "--import-realm", "--http-port=8180"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
@@ -33,6 +33,15 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ./infra/keycloak:/opt/keycloak/data/import:ro
+      # Connexion par lien magique : extension SIRI, construite par `pnpm run keycloak:extension`.
+      - ./infra/keycloak/lien-magique/target/siri-lien-magique.jar:/opt/keycloak/providers/siri-lien-magique.jar:ro
+    depends_on: [mailpit]
+
+  # Courriels de développement (liens de connexion, notifications) : rien ne part,
+  # tout se lit sur http://127.0.0.1:8025.
+  mailpit:
+    image: ghcr.io/axllent/mailpit:v1.27.11
+    ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
 
   # minFreeSpace : en développement, le disque de la session est petit ; SeaweedFS
   # passerait en lecture seule sous 1 % de libre (valeur par défaut).

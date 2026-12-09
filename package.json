@@ -17,7 +17,8 @@
     "migrer": "node --env-file-if-exists=.env.local scripts/migrer.ts",
     "journal:verifier": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/verifier-journal.ts",
     "echeancier": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/echeancier.ts",
-    "amorcer": "node --env-file-if-exists=.env.local scripts/amorcer.ts"
+    "amorcer": "node --env-file-if-exists=.env.local scripts/amorcer.ts",
+    "keycloak:extension": "mvn -B -q -f infra/keycloak/lien-magique/pom.xml package"
   },
   "dependencies": {
     "aws4fetch": "1.0.20",
@@ -27,6 +28,7 @@
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "^0.0.1",
+    "uqr": "0.1.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
