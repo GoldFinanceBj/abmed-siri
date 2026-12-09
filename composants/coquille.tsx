@@ -8,6 +8,7 @@ import { peut, peutSignerCourrierInspection, peutSignerDecisionInspection, peutS
 import { base } from "@/lib/base";
 import type { Pays } from "@/lib/pays";
 import { actionsEnAttente } from "@/modules/inspection/mesures";
+import { importsAProgrammer } from "@/modules/inspection/importations";
 import { signalementsAQualifier } from "@/modules/inspection/signalements";
 import { aSignerParapheur } from "@/modules/inspection/parapheur";
 import { resumeNotifications } from "@/modules/notifications/notifications";
@@ -20,9 +21,17 @@ import { sectionsPermises } from "@/modules/parametrage/transfert";
 
 type Entree = EntreeMenu;
 
-export function menuDe(c: Compte, nombres: { taches?: number; parapheur?: number; urgences?: number; signalements?: number } = {}): [string, Entree[]][] {
+export function menuDe(c: Compte, nombres: { taches?: number; parapheur?: number; urgences?: number; signalements?: number; importations?: number } = {}): [string, Entree[]][] {
   if (c.espace === "usagers") {
-    return [["Mon espace", [{ href: "/mon-espace", libelle: "Mes dossiers", court: "Dossiers", icone: "dossiers" }]]];
+    return [
+      [
+        "Mon espace",
+        [
+          { href: "/mon-espace", libelle: "Mes dossiers", court: "Dossiers", icone: "dossiers" },
+          { href: "/mon-espace/importations", libelle: "Mes importations", court: "Importations", icone: "boite" },
+        ],
+      ],
+    ];
   }
   const groupes: [string, Entree[]][] = [
     [
@@ -43,6 +52,7 @@ export function menuDe(c: Compte, nombres: { taches?: number; parapheur?: number
         { href: "/inspection/programme", libelle: "Programme annuel", court: "Programme", icone: "seance" },
         { href: "/inspection/missions", libelle: "Missions", icone: "camion" },
         { href: "/inspection/signalements", libelle: "Signalements", icone: "drapeau", nombre: nombres.signalements },
+        { href: "/inspection/importations", libelle: "Importations", icone: "boite", nombre: nombres.importations },
         { href: "/inspection/decisions", libelle: "Décisions et suites", court: "Décisions", icone: "tampon", nombre: nombres.urgences },
         ...(c.espace === "agents" && peut(c, "inspection.inspecter")
           ? [{ href: "/terrain", libelle: "Relevé de terrain", court: "Terrain", icone: "tablette" as const }]
@@ -118,15 +128,19 @@ export async function Coquille({
 }) {
   const nomComplet = [compte.prenom, compte.nom].filter(Boolean).join(" ");
   const inspection = compte.espace === "agents" && peutVoirInspection(compte);
-  const [notifications, parapheur, urgences, signalements] = await Promise.all([
+  const [notifications, parapheur, urgences, signalements, importations] = await Promise.all([
     resumeNotifications(base(compte.pays), compte.id),
     compte.espace === "agents" ? aSignerParapheur(base(compte.pays), compte) : 0,
     // Alertes à évaluer et mesures conservatoires en vigueur.
     inspection ? actionsEnAttente(base(compte.pays)).then((x) => x.alertes + x.mesures) : 0,
     // Signalements dont la recevabilité reste à dire.
     inspection ? signalementsAQualifier(base(compte.pays)) : 0,
+    // Demandes de contrôle à l'importation à programmer.
+    inspection ? importsAProgrammer(base(compte.pays)) : 0,
   ]);
-  const groupes = menuDe(compte, { ...nombres, parapheur: parapheur || undefined, urgences: urgences || undefined, signalements: signalements || undefined });
+  const groupes = menuDe(compte, { ...nombres, parapheur: parapheur || undefined, urgences: urgences || undefined, signalements: signalements || undefined,
+    importations: importations || undefined,
+  });
   const role = compte.espace === "agents" ? compte.roles.join(", ") || "Aucun rôle actif" : "Usager";
   return (
     <div className="coque">

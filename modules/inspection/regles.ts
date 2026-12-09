@@ -205,6 +205,23 @@ export const schemaParametre = z.object({
   mesure_decision_jours: entier(1, 365),
   /** Signalements (IP-POS-0001) : recevabilité dite sous n heures ; résultats transmis sous n heures après la cotation. */
   signalement: z.object({ recevabilite_heures: entier(1, 240), transmission_heures: entier(1, 720) }).default({ recevabilite_heures: 24, transmission_heures: 72 }),
+  /**
+   * Contrôle technique à l'importation (IP-POS-0002) : préavis exigé avant l'arrivée déclarée,
+   * marge de péremption (six mois ; deux tiers de la durée de vie pour un produit à homologuer),
+   * nombre d'inspecteurs (un seul admis, par dérogation à l'équipe d'une mission).
+   */
+  importation: z
+    .object({
+      preavis_heures: entier(1, 720),
+      marge_mois: entier(0, 60),
+      fraction_numerateur: entier(1, 9),
+      fraction_denominateur: entier(1, 10),
+      inspecteurs_min: entier(1, 3),
+      inspecteurs_max: entier(1, 3),
+    })
+    .refine((x) => x.fraction_numerateur <= x.fraction_denominateur, "La fraction de la durée de vie ne peut pas dépasser 1.")
+    .refine((x) => x.inspecteurs_min <= x.inspecteurs_max, "Le nombre minimal d'inspecteurs dépasse le nombre maximal.")
+    .default({ preavis_heures: 72, marge_mois: 6, fraction_numerateur: 2, fraction_denominateur: 3, inspecteurs_min: 1, inspecteurs_max: 3 }),
   certificat_validite_mois: entier(1, 120),
   /** Bibliothèque des suites d'une décision et suites qui ne se cumulent pas (sanction financière et poursuites pénales…). */
   suites: schemaSuites.prefault(() => structuredClone(SUITES_DEFAUT)),
@@ -419,6 +436,7 @@ export function rubriquesModifiees(avant: Parametre | null, apres: Parametre): s
     ["alerte", "Alertes"],
     ["mesure_decision_jours", "Mesures conservatoires"],
     ["signalement", "Signalements"],
+    ["importation", "Contrôle à l'importation"],
     ["certificat_validite_mois", "Certificat de conformité"],
     ["suites", "Décisions et suites"],
     ["rapport", "Circuit du rapport"],

@@ -161,6 +161,7 @@ export const PARAMETRE_EXEMPLE: Parametre = {
   alerte: { evaluation_heures: 24, information_dg_heures: 48 },
   mesure_decision_jours: 8,
   signalement: { recevabilite_heures: 24, transmission_heures: 72 },
+  importation: { preavis_heures: 72, marge_mois: 6, fraction_numerateur: 2, fraction_denominateur: 3, inspecteurs_min: 1, inspecteurs_max: 3 },
   certificat_validite_mois: 36,
   suites: suitesParDefaut(),
   rapport: { relecture: true, diffusion: "restreinte" },

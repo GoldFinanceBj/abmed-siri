@@ -852,6 +852,17 @@ export function EditeurInspection({
           {ligne("Information de la direction générale sous", <Nombre valeur={p.alerte.information_dg_heures} min={1} max={480} label="Heures pour informer" off={off} changer={(v) => maj((x) => void (x.alerte.information_dg_heures = v ?? 1))} />, "h")}
           {ligne("Signalement : recevabilité sous", <Nombre valeur={p.signalement.recevabilite_heures} min={1} max={240} label="Heures pour la recevabilité" off={off} changer={(v) => maj((x) => void (x.signalement.recevabilite_heures = v ?? 1))} />, "h")}
           {ligne("Résultats d'un signalement transmis sous", <Nombre valeur={p.signalement.transmission_heures} min={1} max={720} label="Heures pour transmettre" off={off} changer={(v) => maj((x) => void (x.signalement.transmission_heures = v ?? 1))} />, "h après la cotation")}
+          {ligne("Importation : préavis de l'importateur", <Nombre valeur={p.importation.preavis_heures} min={1} max={720} label="Heures de préavis" off={off} changer={(v) => maj((x) => void (x.importation.preavis_heures = v ?? 1))} />, "h avant l'arrivée")}
+          {ligne("Marge de péremption à l'arrivée", <Nombre valeur={p.importation.marge_mois} min={0} max={60} label="Mois de validité restants" off={off} changer={(v) => maj((x) => void (x.importation.marge_mois = v ?? 0))} />, "mois au moins")}
+          {ligne(
+            "Produit à homologuer : part de la durée de vie",
+            <>
+              <Nombre valeur={p.importation.fraction_numerateur} min={1} max={9} label="Numérateur" off={off} changer={(v) => maj((x) => void (x.importation.fraction_numerateur = v ?? 1))} />
+              <Nombre valeur={p.importation.fraction_denominateur} min={1} max={10} label="Dénominateur" off={off} changer={(v) => maj((x) => void (x.importation.fraction_denominateur = v ?? 1))} />
+            </>,
+            "(2 et 3 : deux tiers)",
+          )}
+          {ligne("Inspecteurs pour un contrôle à l'importation", <Nombre valeur={p.importation.inspecteurs_min} min={1} max={3} label="Au moins" off={off} changer={(v) => maj((x) => void (x.importation.inspecteurs_min = v ?? 1))} />, "au moins (un seul admis par dérogation)")}
           {ligne("Mesure conservatoire : décision sous", <Nombre valeur={p.mesure_decision_jours} min={1} max={365} label="Jours pour décider" off={off} changer={(v) => maj((x) => void (x.mesure_decision_jours = v ?? 1))} />, "jours")}
           {ligne("Certificat de conformité valable", <Nombre valeur={p.certificat_validite_mois} min={1} max={120} label="Mois de validité" off={off} changer={(v) => maj((x) => void (x.certificat_validite_mois = v ?? 1))} />, "mois")}
         </Carte>

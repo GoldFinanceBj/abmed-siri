@@ -23,8 +23,10 @@ const NIVEAUX: Record<string, Niveau> = {
   piece_bloquee: "crit",
   document_echec: "crit",
   signalement_retard: "crit",
+  importation_retard: "crit",
   relance: "warn",
   signalement: "warn",
+  importation: "warn",
   action_demandeur: "warn",
 };
 

@@ -7,6 +7,8 @@ import { aujourdhui, formatDate, formatHorodatage } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { verifierDocument } from "@/modules/documents/documents";
 import { normaliserCode } from "@/modules/documents/gabarit";
+import { verifierDecisionImport, type VerificationImport } from "@/modules/inspection/importations";
+import { LIBELLES_DECISION_IMPORT } from "@/modules/inspection/importations-regles";
 
 // Résultat public d'une vérification : ce que le document porte lui-même
 // (numéro, titre, date), son état (valable ou annulé) et son empreinte, pour
@@ -20,6 +22,9 @@ export default async function Resultat({ params }: { params: Promise<{ code: str
   const code = normaliserCode(saisi);
   if (!code) notFound();
   const v = await verifierDocument(base(pays), code);
+  // Pas de document : le code peut être celui d'une décision de contrôle à l'importation (la douane le vérifie avant l'enlèvement).
+  const imp = v ? null : await verifierDecisionImport(base(pays), code);
+  if (imp) return <DecisionImport imp={imp} code={code} agence={infos.agence} nomAgence={infos.nomAgence} nom={infos.nom} fuseau={infos.fuseau} />;
   return (
     <main className="connexion verif">
       <div className="v-card">
@@ -86,6 +91,61 @@ export default async function Resultat({ params }: { params: Promise<{ code: str
         {v?.sha256 ? <ComparaisonEmpreinte attendue={v.sha256} /> : null}
         <p className="v-help">
           Consulté le {formatDate(aujourdhui(new Date(), infos.fuseau))}. <Link href="/verifier">Vérifier un autre document</Link>
+        </p>
+      </div>
+    </main>
+  );
+}
+
+/** Une décision de contrôle à l'importation : l'issue, les lots consignés, rien des constats ni des personnes. */
+function DecisionImport({ imp, code, agence, nomAgence, nom, fuseau }: { imp: VerificationImport; code: string; agence: string; nomAgence: string; nom: string; fuseau: string }) {
+  const tout = imp.decision === "mainlevee";
+  return (
+    <main className="connexion verif">
+      <div className="v-card">
+        <div>
+          <div className="v-kicker">
+            {agence} · {nom} · vérification d&apos;une décision
+          </div>
+          <h1 className="titre">Contrôle à l&apos;importation {imp.numero}</h1>
+        </div>
+        <div className={`verif-r ${imp.decision === "refoulement" ? "ko" : "ok"}`} role="status">
+          <Icone n={imp.decision === "refoulement" ? "croix" : "check"} s={22} w={2} />
+          <div>
+            <b>{LIBELLES_DECISION_IMPORT[imp.decision]}.</b>
+            <p>
+              {tout
+                ? `Décision authentique : les ${imp.lots} lots déclarés peuvent être enlevés.`
+                : imp.decision === "consignation"
+                  ? `Décision authentique : les lots ci-dessous restent consignés ; les ${imp.lots - imp.consignes.length} autres lots déclarés peuvent être enlevés.`
+                  : "Décision authentique : l'envoi ne peut pas être enlevé ; il doit être réexporté."}
+            </p>
+          </div>
+        </div>
+        <dl className="verif-d">
+          <dt>Importateur</dt>
+          <dd>{imp.importateur}</dd>
+          <dt>Décision du</dt>
+          <dd>{formatHorodatage(imp.decideLe, fuseau)}</dd>
+          <dt>Émetteur</dt>
+          <dd>{nomAgence}</dd>
+          <dt>Code</dt>
+          <dd className="verif-c">{code}</dd>
+          {imp.consignes.length ? (
+            <>
+              <dt>Lots consignés</dt>
+              <dd>
+                {imp.consignes.map((l) => (
+                  <div key={`${l.produit}-${l.lot}`}>
+                    {l.produit} · lot {l.lot}
+                  </div>
+                ))}
+              </dd>
+            </>
+          ) : null}
+        </dl>
+        <p className="v-help">
+          Consulté le {formatDate(aujourdhui(new Date(), fuseau))}. <Link href="/verifier">Vérifier un autre code</Link>
         </p>
       </div>
     </main>

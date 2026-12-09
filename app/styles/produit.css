@@ -793,3 +793,12 @@ a.cherche{text-decoration:none}
 .sgn-d{margin:14px 0 0;padding:12px 14px;border-radius:12px;background:var(--bg);font-size:14.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
 .sgn-g{display:grid;gap:12px}
 .dec-c{white-space:pre-wrap}
+/* Contrôle à l'importation (IP-POS-0002) */
+.imx-ls{grid-column:1/-1;list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.imx-l{padding:14px 16px;display:grid;gap:12px;animation:monte .35s var(--ease-o) backwards}
+.imx-lh{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.imx-lh>b{font-weight:500}
+.imx-lh>.v-btn{margin-left:auto}
+.imx-pr{align-content:end;justify-items:start}
+.imx-r{margin:12px 0 0;padding-left:18px;display:grid;gap:4px;font-size:14px;color:var(--ink-2)}
+.imx-v{font-size:14.5px!important}

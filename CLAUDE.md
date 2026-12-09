@@ -935,3 +935,50 @@ qu'appeler les server actions).
   **À faire dans chaque instance** : donner `inspection.signalements` aux
   rôles qui instruisent (en dev : inspecteur et directeur de
   l'inspection).
+- **09/12/2026** : contrôle technique à l'importation (lot 2, migration
+  0022, IP-POS-0002, étapes C3.1 à C3.6). Tables dédiées
+  (`controle_import`, `controle_import_lot`, `controle_import_inspecteur`),
+  pas de dossier de circuit. **Demande** : l'importateur la dépose depuis
+  son espace (Mon espace → Mes importations), ou un agent de l'inspection
+  enregistre celle reçue par courriel, courrier ou à l'agence. Numéro
+  **IMP AAAA-nnnn** par pays. Établissement actif du référentiel ;
+  autorisation d'importation facultative, rattachée si le référentiel la
+  connaît et refusée si elle est délivrée à un autre. Arrivée déclarée
+  (jour et heure du pays) : **préavis** calculé au dépôt
+  (`importation.preavis_heures`, 72 h) ; hors délai, la demande est reçue
+  mais signalée. **Lots** (jusqu'à 60) : produit du référentiel (son AMM
+  est vérifiée à l'arrivée, échéance comprise) ou hors référentiel,
+  péremption au mois, **marge** à l'arrivée calculée et figée au dépôt :
+  `importation.marge_mois` (6 mois) pour un produit homologué,
+  `fraction_numerateur/denominateur` (2/3) de la durée de vie pour un
+  produit à homologuer. **Priorité proposée** par le risque, raisons
+  dites en clair (antécédents de consignation ou de refoulement sur douze
+  mois, lots sous la marge, chaîne du froid, produits à homologuer,
+  préavis) ; élevée d'office si une AMM ou l'autorisation n'est pas
+  valable. La liste se trie par priorité puis arrivée, pas par l'ordre de
+  dépôt. **Programmation** par la direction de l'inspection
+  (`inspection.valider` ou `inspection.programmer`) : priorité retenue,
+  date, `inspecteurs_min` à `inspecteurs_max` inspecteurs habilités ; se
+  refait tant que le contrôle n'est pas inscrit. **Contrôle sur site** par
+  un inspecteur désigné (nouveau droit `inspection.importations`) :
+  documentaire et physique, lots non conformes cochés (ceux sans AMM
+  valable proposés cochés), un lot sous la marge est non conforme
+  d'office, constats. **Décision** par `inspection.valider` : mainlevée
+  (refusée s'il reste un lot non conforme), consignation des lots non
+  conformes avec mainlevée du reste (refusée s'il n'y en a aucun) ou
+  refoulement, motivée sauf mainlevée ; un **code de vérification** que
+  la douane lit sur `/verifier/<code>` (issue et lots consignés, rien des
+  constats ni des personnes). L'importateur lit l'état, ses lots, la
+  décision et le code, jamais la priorité, les constats ni les noms des
+  inspecteurs. Notifications avec lien ; compteur du menu : demandes à
+  programmer. L'échéancier (`escaladerImports`) prévient la direction,
+  une fois, d'une arrivée passée sans contrôle programmé. **Immuabilité**
+  par triggers : demande et lots figés au dépôt, contrôle, résultat de
+  chaque lot, décision et escalade inscrits une fois, désignation figée
+  une fois le contrôle inscrit, pas d'effacement ni de troncature.
+  Journal : action `importation` (`depot`, `programmation`, `controle`,
+  `decision`) et `escalade`. **Limites** : pas encore d'avis en PDF ni de
+  pièces jointes (GED) ; le lien entre le compte de l'importateur et son
+  établissement n'est pas vérifié avant ACC-07 (comptes d'établissement).
+  **À faire dans chaque instance** : donner `inspection.importations` aux
+  rôles qui contrôlent (en dev : inspecteur).

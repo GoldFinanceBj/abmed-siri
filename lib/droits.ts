@@ -24,6 +24,7 @@ export const DROITS = {
   "inspection.valider": "Viser le programme annuel ; valider, renvoyer ou annuler les missions d'inspection ; approuver les rapports",
   "inspection.signer": "Signer le programme annuel, les lettres, certificats et décisions de l'inspection (directeur général)",
   "inspection.signalements": "Recevoir et instruire les signalements : recevabilité, cotation du risque, investigation, transmission des résultats",
+  "inspection.importations": "Contrôler sur site les lots importés (contrôle technique à l'importation, marges de péremption)",
   "inspection.penal": "Proposer et consulter les suites pénales d'une inspection, et les pièces transmises (accès restreint)",
   "pilotage.lire": "Tableaux de pilotage et indicateurs",
 } as const;

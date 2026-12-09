@@ -28,6 +28,7 @@ export type Action =
   | "parametrage"
   | "inspection"
   | "signalement"
+  | "importation"
   | "export";
 
 export const LIBELLES_ACTION: Record<string, string> = {
@@ -56,6 +57,7 @@ export const LIBELLES_ACTION: Record<string, string> = {
   parametrage: "Paramétrage",
   inspection: "Inspection (programme, missions)",
   signalement: "Signalement",
+  importation: "Contrôle à l'importation",
   export: "Export",
 };
 

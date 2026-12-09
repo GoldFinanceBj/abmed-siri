@@ -230,6 +230,32 @@ export function peutInstruireSignalement(c: Compte, designe: string | null): boo
   return peut(c, "inspection.valider") || (peut(c, "inspection.signalements") && (designe === null || designe === c.id));
 }
 
+/**
+ * Contrôle technique à l'importation (IP-POS-0002) : l'inspection voit les
+ * demandes et saisit celles reçues hors ligne ; la direction de l'inspection
+ * (ou qui programme les missions) programme par le risque ; l'inspecteur
+ * désigné contrôle sur site ; la direction de l'inspection décide.
+ * L'importateur dépose depuis son espace et ne lit que ses demandes.
+ */
+export function peutEnregistrerImport(c: Compte): boolean {
+  return peutVoirInspection(c);
+}
+export function peutProgrammerImport(c: Compte): boolean {
+  return c.espace === "agents" && (peut(c, "inspection.valider") || peut(c, "inspection.programmer"));
+}
+export function peutControlerImport(c: Compte, designes: readonly string[]): boolean {
+  return c.espace === "agents" && peut(c, "inspection.importations") && designes.some((d) => d === c.id || c.supplee.includes(d));
+}
+export function peutDeciderImport(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "inspection.valider");
+}
+export function peutDemanderControleImport(c: Compte): boolean {
+  return c.espace === "usagers";
+}
+export function peutLireImport(c: Compte, demandeurId: string | null): boolean {
+  return peutVoirInspection(c) || (c.espace === "usagers" && demandeurId !== null && demandeurId === c.id);
+}
+
 /** Annuler une mission pas encore validée : qui programme, ou le directeur. */
 export function peutAnnulerMission(c: Compte): boolean {
   return c.espace === "agents" && (peut(c, "inspection.programmer") || peut(c, "inspection.valider"));
