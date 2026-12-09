@@ -53,9 +53,9 @@ describe("contrôle des saisies", () => {
   });
 
   it("renvoie une phrase qui dit quoi corriger", () => {
-    expect(() => valider(schemaOrganisation, { ...ORG, types: [] })).toThrow(/Cocher au moins un type/);
+    expect(() => valider(schemaOrganisation, { ...ORG, types: [] })).toThrow(/Cocher au moins un rôle/);
     expect(() => valider(schemaOrganisation, { ...ORG, pays: "Bénin" })).toThrow(/deux lettres/);
-    expect(() => valider(schemaOrganisation, { ...ORG, types: ["inconnu"] })).toThrow(/Choisir un type/);
+    expect(() => valider(schemaOrganisation, { ...ORG, types: ["inconnu"] })).toThrow(/Choisir un rôle/);
     expect(() => valider(schemaOrganisation, { ...ORG, courriel: "pas une adresse" })).toThrow(/courriel/);
     expect(valider(schemaOrganisation, { ...ORG, courriel: " Contact@Exemple.BJ " })).toMatchObject({ pays: "BJ", courriel: "contact@exemple.bj", sigle: null });
 

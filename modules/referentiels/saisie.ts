@@ -40,7 +40,7 @@ const cle = <T extends Record<string, string>>(o: T, quoi: string) =>
 export const schemaOrganisation = z.object({
   raison_sociale: requis(300, "la raison sociale"),
   sigle: texte(40),
-  types: z.array(cle(TYPES_ORGANISATION, "un type")).min(1, "Cocher au moins un type (titulaire, fabricant…)."),
+  types: z.array(cle(TYPES_ORGANISATION, "un rôle")).min(1, "Cocher au moins un rôle (titulaire, fabricant…)."),
   pays: z
     .string()
     .trim()
