@@ -53,7 +53,12 @@ export function menuDe(c: Compte, nombres: { taches?: number } = {}): [string, E
   }
   if (parametrage.length) groupes.push(["Paramétrage", parametrage]);
   const admin: Entree[] = [];
-  if (peut(c, "administration.roles")) admin.push({ href: "/administration/roles", libelle: "Rôles et droits", court: "Rôles", icone: "cle" });
+  if (peut(c, "administration.roles")) {
+    admin.push(
+      { href: "/administration/directions", libelle: "Organigramme", court: "Directions", icone: "couches" },
+      { href: "/administration/roles", libelle: "Rôles et droits", court: "Rôles", icone: "cle" },
+    );
+  }
   if (peut(c, "journal.lire")) admin.push({ href: "/administration/journal", libelle: "Journal d'audit", court: "Journal", icone: "verrou" });
   if (admin.length) groupes.push(["Administration", admin]);
   return groupes;

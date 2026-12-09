@@ -341,3 +341,19 @@ table.t tr[aria-current] td{background:var(--accent-l)}
 .rol-p .frm-cs{display:grid;gap:6px}
 .rol-p .frm-cc{border-radius:12px;align-items:flex-start;line-height:1.35}
 .rol-p .frm-cc input{margin-top:1px}
+
+/* ── Administration : organigramme (classes .org-a/.oa/.ou de la maquette) ── */
+.dir-c{--t:var(--accent);padding:18px}
+.ou.dir-r{opacity:.62}
+.ou-b>svg:last-child{color:var(--ink-3)}
+.dir-b{display:grid;gap:8px;padding:14px 0;border-top:1px solid var(--line-2)}
+.dir-b:first-of-type{border-top:0}
+.dir-b .cal-h{margin-bottom:2px;font-size:17px}
+@container (max-width:640px){
+  .dir-c{padding:10px}
+  .dir-c .oa-l{padding-left:16px}
+  .dir-c .oa-l::before{left:5px}
+  .dir-c .oa-l>li::before{left:-11px;width:10px}
+  .dir-c .ou-b{gap:10px;padding:9px 10px}
+  .dir-c .ou-s{min-width:40px;padding:4px 6px}
+}

@@ -108,7 +108,8 @@ app/
                                panneaux ?vue=etape|suite|reglages, ?etape=, ?suite=de/action)
                                modèles de documents (liste ; fiche /parametrage/modeles/[code] : éditeur,
                                aperçu rempli, versions, ?depuis=N, ?vue=reglages)
-  (agents)/administration/     rôles et droits (liste ; fiche /administration/roles/[code] : droits par
+  (agents)/administration/     organigramme (/administration/directions : arbre, panneau ?d=code, ?vue=nouveau
+                               &parent=), rôles et droits (liste ; fiche /administration/roles/[code] : droits par
                                familles, titulaires, circuits, retrait, ?vue=reglages), journal d'audit
                                (chaîne vérifiée), comptes…
   (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
@@ -121,6 +122,7 @@ app/
   actions/circuits.ts          brouillon d'un circuit, étapes, suites, publication (droit parametrage.circuits)
   actions/modeles.ts           modèles de documents : création, version, réglages, retrait, aperçu (parametrage.modeles)
   actions/roles.ts             rôles : création, réglages, droits, retrait (administration.roles)
+  actions/directions.ts        organigramme : création, nom et rattachement, retrait (administration.roles)
   api/auth/{connexion,retour,deconnexion,fermeture/[espace]}/   OpenID Connect (fermeture : appelée par Keycloak)
   api/envois/                  dépôt d'une pièce par morceaux (ouvrir, morceaux/[n], fin)
   api/pieces/versions/[id]     téléchargement : droits, antivirus, journal, URL signée 60 s
@@ -154,7 +156,8 @@ modules/
                                circuits.ts : brouillon, contrôle (rôles, modèles), publication, ordre du parcours
                                modeles.ts : versions de modèles, usages dans les circuits, retrait, aperçu
   administration/              roles.ts : profils, droits par familles, usages dans les circuits, garde du
-                               dernier administrateur des rôles
+                               dernier administrateur des rôles ; directions.ts : arbre, déplacement sans
+                               boucle, retrait d'une direction vide
   echeancier/                  tâches de fond d'un pays (cron et pnpm echeancier)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
@@ -424,3 +427,20 @@ qu'appeler les server actions).
   relit les rôles à chaque requête). Journal : action `parametrage`,
   entité `role`, opérations creation, reglages (`changements`), droits
   (`ajoutes`, `retires`), retrait, reprise.
+- **09/12/2026** : organigramme (lot 1), même droit `administration.roles`
+  (« Rôles, directions et droits »), entrée « Organigramme » du groupe
+  Administration, avant « Rôles et droits ». Arbre des directions et
+  services (classes `.org-a/.oa/.ou` de la maquette), sigle tiré du code
+  (ou des initiales du nom si le code est long), agents affectés du jour et
+  nombre de services ; panneau d'une direction (`?d=code`) : agents, services,
+  nom et rattachement, retrait. Code tiré des initiales du nom (« Direction
+  de la pharmacie et du médicament » → `dpm`), figé ensuite. Un même nom est
+  permis à deux endroits (un « Secrétariat » par direction), pas sous le même
+  parent. **Pas de boucle** : une direction ne se rattache ni à elle-même ni
+  à l'un de ses services (contrôle en base, table verrouillée pendant le
+  déplacement) ; un service se déplace avec les siens. **Retrait d'une
+  direction vide** seulement : ni service en activité, ni agent affecté
+  aujourd'hui ou plus tard ; la reprise suppose un parent en activité, et
+  l'on ne crée rien sous une direction retirée. Journal : action
+  `parametrage`, entité `direction`, opérations creation, reglages
+  (`changements` du nom et du parent, par code), retrait, reprise.
