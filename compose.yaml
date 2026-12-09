@@ -47,7 +47,7 @@ services:
   # passerait en lecture seule sous 1 % de libre (valeur par défaut).
   stockage:
     image: chrislusf/seaweedfs:3.97
-    command: ["server", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data", "-volume.max=0", "-volume.minFreeSpace=200MiB"]
+    command: ["server", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data", "-volume.max=0", "-volume.minFreeSpace=200MiB", "-master.volumeSizeLimitMB=64"]
     ports: ["127.0.0.1:8333:8333"]
     volumes:
       - ./infra/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro

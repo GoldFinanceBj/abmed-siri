@@ -117,6 +117,11 @@ app/
                                (liste ?q=&etat=, ?vue=nouveau ; fiche /administration/comptes/[id] :
                                affectations, suppléances, connexion, désactivation, panneaux
                                ?vue=identite|affectation|terminer&a=|suppleance), journal d'audit (chaîne vérifiée)
+  (agents)/inspection/         programme annuel (/inspection/programme ?annee=&mois=&jour= : version et jalons,
+                               prévus par trimestre, calendrier du mois avec fériés, volet du jour ou « À programmer »),
+                               missions (liste ?f=a_valider|toutes ; fiche /inspection/missions/2027-T1-04 : validation,
+                               établissements, équipe, préparation ; /inspection/missions/programmer en trois étapes,
+                               ?mission= pour corriger, ?etablissement= pour préremplir)
   (agents)/recherche/          recherche globale, page complète (?q=) : 20 résultats par groupe
   (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
   verifier/                    page publique « Vérifier un document » (code ou QR code), sans compte
@@ -129,6 +134,8 @@ app/
   actions/modeles.ts           modèles de documents : création, version, réglages, retrait, aperçu (parametrage.modeles)
   actions/inspection-parametrage.ts  réglages de l'inspection : brouillon, enregistrement, abandon, publication
                                (parametrage.inspection)
+  actions/inspection.ts        programme annuel (ouvrir, enregistrer, soumettre, viser, signer, renvoyer, abandonner)
+                               et missions (programmer ou corriger, valider, renvoyer, annuler, format, préparation)
   actions/roles.ts             rôles : création, réglages, droits, retrait (administration.roles)
   actions/directions.ts        organigramme : création, nom et rattachement, retrait (administration.roles)
   actions/comptes.ts           comptes des agents : ouverture, nom, affectations, suppléances, désactivation,
@@ -179,13 +186,19 @@ modules/
   inspection/                  regles.ts (pur : forme zod du réglage, cohérence, conclusion calculée, gravité
                                proposée, délais, note de risque, rubriques modifiées), exemple.ts (valeurs
                                fictives de la maquette, point de départ d'une première version),
-                               parametrage.ts (versions : brouillon, contrôle en base, publication)
+                               parametrage.ts (versions : brouillon, contrôle en base, publication),
+                               programmation.ts (pur : référence, validation requise, équipe, préparation,
+                               établissements à programmer, grille d'un mois), programme.ts (programme annuel
+                               versionné), missions.ts (programmation, validation qui ouvre le dossier, renvoi,
+                               correction, annulation, préparation ; lectures pour les écrans)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « / »), cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
                                par ses champs (saisie refusée rendue telle quelle), référentiels/,
                                parametrage/editeur-modele.tsx (texte, champs à insérer, aperçu A4 isolé),
                                parametrage/import-parametrage.tsx (fichier, sections à cocher, aperçu, confirmation),
-                               parametrage/editeur-inspection.tsx (grilles, conclusion, arbre, délais, préparation)
+                               parametrage/editeur-inspection.tsx (grilles, conclusion, arbre, délais, préparation),
+                               inspection/ (programmer.tsx : les trois étapes ; gestes.tsx : motif, format ;
+                               commun.tsx : période, avancement d'une mission)
 migrations/                    NNNN_nom.sql, jamais modifiées une fois appliquées
 scripts/                       migrer.ts, amorcer.ts, echeancier.ts, verifier-journal.ts, publier-modele.ts ;
                                chargeur.mjs (alias « @/ » et server-only pour les scripts)
@@ -591,3 +604,36 @@ qu'appeler les server actions).
   modifiées, avertissements), entité `inspection`. **Export et import** :
   septième section, la version en vigueur, publiée en version suivante à
   l'import si elle diffère (même contrôle), sauf brouillon en cours ici.
+- **09/12/2026** : programme annuel et missions d'inspection (lot 2, INS-01 ;
+  socle de INS-02 et 03 : ordre de mission et départ sur tablette). Menu **Inspection** (droits nouveaux `inspection.lire`,
+  `.programmer`, `.inspecter`, `.valider`, `.signer`, famille « Inspection »).
+  **Programme annuel versionné** (migration 0013, `programme_inspection`) :
+  projet → soumis au directeur de l'inspection → visé → signé par le
+  directeur général, renvoi motivé à chaque stade ; une version signée ne
+  change plus (trigger), une révision ouvre une version suivante qui la
+  remplace une fois signée. **Mission** = N établissements (un rapport par
+  établissement, au lot suivant), équipe (le premier est principal), dates,
+  type ; référence `MIS AAAA-Tn-NN` tenue au trimestre du début ; garde la
+  version des réglages sous laquelle elle a été programmée. Elle attend la
+  validation du directeur de l'inspection, **sauf** les types dispensés par
+  le réglage `types_sans_validation` (arbitrage devenu réglage, « Routine »
+  par défaut) quand le programme de l'année est signé ; on peut la soumettre
+  quand même. **La validation ouvre le dossier** (fonction `ri`, circuit des
+  réglages, `preparerDossier`), dans la même transaction, journal en
+  dernier. Renvoyée : motif, correction dans le même trimestre, nouvelle
+  soumission ; non validée : annulation motivée, jamais effacée. Contrôles
+  serveur : réglages en vigueur, dates (pas dans le passé, 60 jours au
+  plus), type actif, établissements actifs avec grille, inspecteurs (droit
+  `inspection.inspecter` au jour dit), règle d'équipe (bloquante ou non),
+  recouvrement avec une autre mission. **Préparation** : points des réglages,
+  horodatés, en ajout seul (trigger) ; le format (sur site, à distance,
+  documentaire) compte comme point ; « Départ bloqué » tant qu'un point
+  bloquant manque (le blocage du départ à l'étape du circuit viendra avec le
+  relevé). `etablissement.niveau_risque` (faible, moyen, élevé ; saisie avec
+  la fiche établissement, au lot suivant) nourrit la liste « À programmer »
+  (note de risque, réinspection due, mois sans inspection). L'ordre de
+  mission sera un modèle de document (`dossier.donnees` : mission, équipe,
+  établissements, dates). Journal : action `inspection`, entités
+  `programme_inspection` et `mission`. Le stockage S3 local plafonne ses
+  volumes à 64 Mo (`-master.volumeSizeLimitMB`) : SeaweedFS en
+  préallouait 1 Go chacun et remplissait le disque de la session.

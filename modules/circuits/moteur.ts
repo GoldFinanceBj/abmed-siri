@@ -104,41 +104,55 @@ export type OuvertureDossier = {
 
 export async function ouvrirDossier(sql: Sql, p: OuvertureDossier): Promise<{ id: string; numero: string }> {
   return sql.begin(async (tx) => {
-    const [v] = await tx<{ id: string; definition: unknown; fonction: string }[]>`
-      select cv.id, cv.definition, c.fonction
-      from circuit_version cv join circuit c on c.id = cv.circuit_id
-      where c.code = ${p.circuitCode} and cv.statut = 'publiee'`;
-    if (!v) throw new ErreurMetier("Ce circuit n'a pas de version en vigueur : le publier d'abord (Paramétrage → Circuits).");
-    const def = schemaDefinition.parse(v.definition);
-    const annee = Number(p.dateDepot.slice(0, 4));
-    const [cpt] = await tx<{ dernier: number }[]>`
-      insert into compteur_dossier (fonction, annee, dernier) values (${v.fonction}, ${annee}, 1)
-      on conflict (fonction, annee) do update set dernier = compteur_dossier.dernier + 1
-      returning dernier`;
-    const numero = `${v.fonction.toUpperCase()}-${annee}-${String(cpt!.dernier).padStart(5, "0")}`;
-    const feries = await lireFeries(tx);
-    const initiale = etapeDe(def, def.initiale);
-    const [d] = await tx<{ id: string }[]>`
-      insert into dossier (numero, fonction, circuit_version_id, etape_code, objet, donnees, demandeur_id,
-                           organisation_id, produit_id, etablissement_id, date_depot, delai_global_jours,
-                           echeance_globale, cree_par)
-      values (${numero}, ${v.fonction}, ${v.id}, ${initiale.code}, ${p.objet},
-              ${tx.json((p.donnees ?? {}) as postgres.JSONValue)}, ${p.demandeurId ?? null},
-              ${p.organisationId ?? null}, ${p.produitId ?? null}, ${p.etablissementId ?? null}, ${p.dateDepot},
-              ${def.delai_global?.jours ?? null},
-              ${def.delai_global ? echeance(p.dateDepot, def.delai_global, feries) : null}, ${p.compteId})
-      returning id`;
-    await entrerEtape(tx, d!.id, initiale, p.dateDepot, feries, p.compteId);
-    await journaliser(tx, {
+    const d = await preparerDossier(tx, p);
+    await journaliser(tx, d.evenement);
+    return { id: d.id, numero: d.numero };
+  });
+}
+
+/**
+ * Ouvre le dossier dans une transaction en cours, sans journaliser : l'appelant
+ * écrit l'événement rendu avec les siens, en dernier (une mission validée, par
+ * exemple, ouvre son dossier dans la même transaction).
+ */
+export async function preparerDossier(tx: Tx, p: OuvertureDossier): Promise<{ id: string; numero: string; evenement: Evenement }> {
+  const [v] = await tx<{ id: string; definition: unknown; fonction: string }[]>`
+    select cv.id, cv.definition, c.fonction
+    from circuit_version cv join circuit c on c.id = cv.circuit_id
+    where c.code = ${p.circuitCode} and cv.statut = 'publiee'`;
+  if (!v) throw new ErreurMetier("Ce circuit n'a pas de version en vigueur : le publier d'abord (Paramétrage → Circuits).");
+  const def = schemaDefinition.parse(v.definition);
+  const annee = Number(p.dateDepot.slice(0, 4));
+  const [cpt] = await tx<{ dernier: number }[]>`
+    insert into compteur_dossier (fonction, annee, dernier) values (${v.fonction}, ${annee}, 1)
+    on conflict (fonction, annee) do update set dernier = compteur_dossier.dernier + 1
+    returning dernier`;
+  const numero = `${v.fonction.toUpperCase()}-${annee}-${String(cpt!.dernier).padStart(5, "0")}`;
+  const feries = await lireFeries(tx);
+  const initiale = etapeDe(def, def.initiale);
+  const [d] = await tx<{ id: string }[]>`
+    insert into dossier (numero, fonction, circuit_version_id, etape_code, objet, donnees, demandeur_id,
+                         organisation_id, produit_id, etablissement_id, date_depot, delai_global_jours,
+                         echeance_globale, cree_par)
+    values (${numero}, ${v.fonction}, ${v.id}, ${initiale.code}, ${p.objet},
+            ${tx.json((p.donnees ?? {}) as postgres.JSONValue)}, ${p.demandeurId ?? null},
+            ${p.organisationId ?? null}, ${p.produitId ?? null}, ${p.etablissementId ?? null}, ${p.dateDepot},
+            ${def.delai_global?.jours ?? null},
+            ${def.delai_global ? echeance(p.dateDepot, def.delai_global, feries) : null}, ${p.compteId})
+    returning id`;
+  await entrerEtape(tx, d!.id, initiale, p.dateDepot, feries, p.compteId);
+  return {
+    id: d!.id,
+    numero,
+    evenement: {
       action: "creation",
       compteId: p.compteId,
       entite: "dossier",
       entiteId: d!.id,
       adresseIp: p.adresseIp,
       details: { numero, circuit: p.circuitCode, etape: initiale.code },
-    });
-    return { id: d!.id, numero };
-  });
+    },
+  };
 }
 
 export type EtatDossier = {

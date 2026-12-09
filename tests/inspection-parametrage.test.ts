@@ -192,7 +192,10 @@ describe.skipIf(!ESSAI_PG_URL)("réglages de l'inspection en base", () => {
   it("une version publiée ne se modifie ni ne s'efface ; un nouveau brouillon la remplace", async () => {
     await expect(sql`update parametre_inspection set contenu = '{}'::jsonb where numero = 1`).rejects.toThrow("ne se modifie pas");
     await expect(sql`delete from parametre_inspection where numero = 1`).rejects.toThrow("ne s'efface pas");
-    await expect(sql`truncate parametre_inspection`).rejects.toThrow("ne s'effacent pas");
+    // Depuis 0013, les missions désignent leurs réglages : un truncate simple bute
+    // sur la clé étrangère, un truncate en cascade sur les déclencheurs.
+    await expect(sql`truncate parametre_inspection`).rejects.toThrow("foreign key");
+    await expect(sql`truncate parametre_inspection cascade`).rejects.toThrow("ne s'effacent pas");
 
     expect(await ouvrirBrouillon(sql, qui)).toBe(2);
     const e = await etatParametrage(sql);

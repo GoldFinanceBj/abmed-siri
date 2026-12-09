@@ -139,6 +139,9 @@ export async function controlerBrouillon(sql: Executeur, brut: unknown): Promise
   for (const d of p.delais) {
     if (d.type !== null && !types.has(d.type)) erreurs.push(`Délais : type d'inspection « ${d.type} » inconnu (Paramétrage → Nomenclatures).`);
   }
+  for (const t of p.types_sans_validation) {
+    if (!types.has(t)) erreurs.push(`Validation des missions : type d'inspection « ${t} » inconnu (Paramétrage → Nomenclatures).`);
+  }
   if (p.circuit === null) {
     avertissements.push("Aucun circuit des missions : les missions ne pourront pas être programmées.");
   } else {

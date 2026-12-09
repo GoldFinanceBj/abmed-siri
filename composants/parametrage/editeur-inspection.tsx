@@ -726,6 +726,23 @@ export function EditeurInspection({
             <input type="checkbox" checked={p.equipe.bloquant} disabled={off} onChange={(e) => maj((x) => void (x.equipe.bloquant = e.target.checked))} />
             Bloquer une mission hors de ces bornes (sinon : simple avertissement)
           </label>
+          <fieldset className="ins-sv">
+            <legend>Sans validation du directeur, une fois le programme de l&apos;année signé</legend>
+            {types.map((t) => (
+              <label key={t.code} className="ins-case">
+                <input
+                  type="checkbox"
+                  checked={p.types_sans_validation.includes(t.code)}
+                  disabled={off}
+                  onChange={(e) =>
+                    maj((x) => void (x.types_sans_validation = e.target.checked ? [...x.types_sans_validation, t.code] : x.types_sans_validation.filter((c) => c !== t.code)))
+                  }
+                />
+                {t.libelle}
+              </label>
+            ))}
+            <p className="v-help">Les autres types, et toute mission tant que le programme n&apos;est pas signé, attendent la validation du directeur de l&apos;inspection.</p>
+          </fieldset>
           {ligne("Photos par point ou par écart", <Nombre valeur={p.photos_max} min={1} max={50} label="Photos au plus" off={off} changer={(v) => maj((x) => void (x.photos_max = v ?? 1))} />, "au plus")}
           {ligne("Risque immédiat : évaluation sous", <Nombre valeur={p.alerte.evaluation_heures} min={1} max={240} label="Heures pour évaluer" off={off} changer={(v) => maj((x) => void (x.alerte.evaluation_heures = v ?? 1))} />, "h")}
           {ligne("Information de la direction générale sous", <Nombre valeur={p.alerte.information_dg_heures} min={1} max={480} label="Heures pour informer" off={off} changer={(v) => maj((x) => void (x.alerte.information_dg_heures = v ?? 1))} />, "h")}

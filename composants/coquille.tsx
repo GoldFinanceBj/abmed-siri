@@ -4,7 +4,7 @@ import { Cloche } from "@/composants/cloche";
 import { Icone } from "@/composants/icones";
 import { Palette } from "@/composants/palette";
 import type { Compte } from "@/lib/autorisation";
-import { peut } from "@/lib/autorisation";
+import { peut, peutVoirInspection } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import type { Pays } from "@/lib/pays";
 import { resumeNotifications } from "@/modules/notifications/notifications";
@@ -30,6 +30,15 @@ export function menuDe(c: Compte, nombres: { taches?: number } = {}): [string, E
       ],
     ],
   ];
+  if (peutVoirInspection(c)) {
+    groupes.push([
+      "Inspection",
+      [
+        { href: "/inspection/programme", libelle: "Programme annuel", court: "Programme", icone: "seance" },
+        { href: "/inspection/missions", libelle: "Missions", icone: "camion" },
+      ],
+    ]);
+  }
   if (peut(c, "referentiels.lire")) {
     groupes.push([
       "Référentiels",

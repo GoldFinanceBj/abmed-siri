@@ -95,6 +95,25 @@ export function peut(c: Compte, droit: Droit): boolean {
   return c.droits.has(droit);
 }
 
+/** Programme et missions d'inspection : visibles de quiconque tient un droit de l'inspection. */
+export function peutVoirInspection(c: Compte): boolean {
+  return (
+    c.espace === "agents" &&
+    (["inspection.lire", "inspection.programmer", "inspection.inspecter", "inspection.valider", "inspection.signer"] as const).some((d) => peut(c, d))
+  );
+}
+
+/** Préparer une mission (format, points de préparation) : l'inspection qui programme, le directeur, ou un membre de l'équipe. */
+export function peutPreparerMission(c: Compte, equipe: readonly string[]): boolean {
+  if (c.espace !== "agents") return false;
+  return peut(c, "inspection.programmer") || peut(c, "inspection.valider") || (peut(c, "inspection.inspecter") && equipe.includes(c.id));
+}
+
+/** Annuler une mission pas encore validée : qui programme, ou le directeur. */
+export function peutAnnulerMission(c: Compte): boolean {
+  return c.espace === "agents" && (peut(c, "inspection.programmer") || peut(c, "inspection.valider"));
+}
+
 /** Ce qu'il faut savoir d'un document produit pour décider qui le voit. */
 export type PorteeDocument = { visibilite: "dossier" | "interne"; etat: "en_preparation" | "pret" | "echec"; annule: boolean };
 

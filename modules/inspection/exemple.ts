@@ -149,6 +149,7 @@ export const PARAMETRE_EXEMPLE: Parametre = {
     { code: "agenda", libelle: "Agenda", detail: "Durée au barème de la catégorie d'établissement.", bloquant: false },
   ],
   equipe: { min: 2, max: 3, bloquant: false },
+  types_sans_validation: ["ROUTINE"],
   photos_max: 10,
   alerte: { evaluation_heures: 24, information_dg_heures: 48 },
   mesure_decision_jours: 8,

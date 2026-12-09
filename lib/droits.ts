@@ -17,6 +17,11 @@ export const DROITS = {
   "dossiers.attribuer": "Attribuer une étape à un agent",
   "documents.produire": "Produire un document depuis un modèle, hors des étapes du circuit",
   "documents.annuler": "Annuler un document émis (la vérification publique l'indique)",
+  "inspection.lire": "Programme annuel et missions d'inspection, en lecture",
+  "inspection.programmer": "Préparer le programme annuel, programmer et préparer les missions d'inspection",
+  "inspection.inspecter": "Être désigné dans l'équipe d'une mission d'inspection",
+  "inspection.valider": "Viser le programme annuel ; valider, renvoyer ou annuler les missions d'inspection",
+  "inspection.signer": "Signer le programme annuel d'inspection",
   "pilotage.lire": "Tableaux de pilotage et indicateurs",
 } as const;
 

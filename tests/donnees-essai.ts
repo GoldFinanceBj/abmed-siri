@@ -21,3 +21,30 @@ export const CIRCUIT_ESSAI: Definition = {
     { de: "decision", vers: "rejete", action: "rejeter", libelle: "Rejeter", motif: "obligatoire", documents: [] },
   ],
 };
+
+// Circuit fictif d'une mission d'inspection (neuf étapes de la maquette, IP-PC-0001).
+export const CIRCUIT_MISSION_ESSAI: Definition = {
+  initiale: "preparation",
+  etapes: [
+    { code: "preparation", libelle: "Préparation", acteur: "agence", role: "inspecteur", relances: [], finale: false },
+    { code: "site", libelle: "Inspection sur site", acteur: "agence", role: "inspecteur", relances: [], finale: false },
+    { code: "preliminaire", libelle: "Rapport préliminaire", acteur: "agence", role: "inspecteur", delai: { jours: 3, unite: "ouvres" }, relances: [1], finale: false },
+    { code: "conformite", libelle: "Statut de conformité", acteur: "agence", role: "inspecteur", relances: [], finale: false },
+    { code: "rapport", libelle: "Rapport d'inspection", acteur: "agence", role: "inspecteur", delai: { jours: 15, unite: "ouvres" }, relances: [3], finale: false },
+    { code: "plan", libelle: "Plan d'actions", acteur: "agence", role: "inspecteur", delai: { jours: 15, unite: "calendaires" }, relances: [], finale: false },
+    { code: "evaluation", libelle: "Évaluation du plan", acteur: "agence", role: "inspecteur", delai: { jours: 10, unite: "ouvres" }, relances: [], finale: false },
+    { code: "cloture", libelle: "Clôture", acteur: "agence", role: "directeur_inspection", relances: [], finale: false },
+    { code: "close", libelle: "Mission close", acteur: "systeme", relances: [], finale: true },
+  ],
+  transitions: [
+    { de: "preparation", vers: "site", action: "partir", libelle: "Partir sur site", motif: "interdit", documents: [] },
+    { de: "site", vers: "preliminaire", action: "terminer_visite", libelle: "Terminer la visite", motif: "interdit", documents: [] },
+    { de: "preliminaire", vers: "conformite", action: "transmettre", libelle: "Transmettre le rapport préliminaire", motif: "interdit", documents: [] },
+    { de: "conformite", vers: "rapport", action: "conclure", libelle: "Conclure", motif: "facultatif", documents: [] },
+    { de: "rapport", vers: "plan", action: "diffuser", libelle: "Diffuser le rapport", motif: "interdit", documents: [] },
+    { de: "plan", vers: "evaluation", action: "recevoir_plan", libelle: "Plan reçu", motif: "interdit", documents: [] },
+    { de: "evaluation", vers: "plan", action: "reprendre", libelle: "Plan à reprendre", motif: "obligatoire", documents: [] },
+    { de: "evaluation", vers: "cloture", action: "accepter", libelle: "Plan acceptable", motif: "interdit", documents: [] },
+    { de: "cloture", vers: "close", action: "clore", libelle: "Clore la mission", motif: "facultatif", documents: [] },
+  ],
+};

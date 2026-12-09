@@ -133,6 +133,8 @@ export const schemaParametre = z.object({
   }),
   preparation: z.array(etapePreparation).max(20),
   equipe: z.object({ min: entier(1, 10), max: entier(1, 20), bloquant: z.boolean() }),
+  /** Types d'inspection qui partent sans validation du directeur quand le programme de l'année est signé. */
+  types_sans_validation: z.array(z.string().regex(/^[A-Za-z0-9_.-]{1,40}$/)).max(20).default(["ROUTINE"]),
   photos_max: entier(1, 50),
   alerte: z.object({ evaluation_heures: entier(1, 240), information_dg_heures: entier(1, 480) }),
   mesure_decision_jours: entier(1, 365),
@@ -319,6 +321,7 @@ export function rubriquesModifiees(avant: Parametre | null, apres: Parametre): s
     ["risque", "Risque et périodicité"],
     ["preparation", "Préparation"],
     ["equipe", "Équipe"],
+    ["types_sans_validation", "Validation des missions"],
     ["photos_max", "Photos"],
     ["alerte", "Alertes"],
     ["mesure_decision_jours", "Mesures conservatoires"],

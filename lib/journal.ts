@@ -26,6 +26,7 @@ export type Action =
   | "document_annule"
   | "notification_courriel"
   | "parametrage"
+  | "inspection"
   | "export";
 
 export const LIBELLES_ACTION: Record<string, string> = {
@@ -52,6 +53,7 @@ export const LIBELLES_ACTION: Record<string, string> = {
   document_annule: "Document annulé",
   notification_courriel: "Notifications envoyées par courriel",
   parametrage: "Paramétrage",
+  inspection: "Inspection (programme, missions)",
   export: "Export",
 };
 
