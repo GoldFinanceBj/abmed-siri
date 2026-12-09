@@ -58,6 +58,11 @@ const schemaPays = z.object({
   }),
   sessionSecret: z.string().min(32, "Le secret de session doit faire au moins 32 caractères."),
   oidc: z.object({ agents: schemaOidc, usagers: schemaOidc }),
+  /** Antivirus du pays (clamd), « tcp://hôte:port ». Sans lui, les pièces restent en attente d'analyse. */
+  antivirus: z
+    .string()
+    .regex(/^tcp:\/\/[a-z0-9.-]+:\d{1,5}$/i, "Adresse de l'antivirus attendue : tcp://hôte:port.")
+    .optional(),
 });
 
 export type ConfigPays = z.infer<typeof schemaPays>;
@@ -83,6 +88,7 @@ export function lireConfigPays(code: CodePays, source: Record<string, string | u
     },
     sessionSecret: v("SESSION_SECRET"),
     oidc: { agents: oidc("AGENTS"), usagers: oidc("USAGERS") },
+    antivirus: v("ANTIVIRUS") || undefined,
   };
   const r = schemaPays.safeParse(brut);
   if (!r.success) {

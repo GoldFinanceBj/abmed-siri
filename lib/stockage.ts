@@ -12,12 +12,25 @@ export type Stockage = {
   urlLecture(cle: string, options: { nom: string; type?: string; duree?: number }): Promise<string>;
   /** URL de dépôt signée, à usage du navigateur pour un seul objet. */
   urlDepot(cle: string, options: { type: string; duree?: number }): Promise<string>;
-  ecrire(cle: string, corps: Uint8Array, type: string): Promise<void>;
+  /** `nom` : nom proposé au téléchargement, enregistré avec l'objet (tous les stockages ne lisent pas celui de l'URL signée). */
+  ecrire(cle: string, corps: Uint8Array, type: string, nom?: string): Promise<void>;
   lire(cle: string): Promise<Uint8Array | null>;
   entete(cle: string): Promise<{ taille: number; type: string } | null>;
+  /** Lecture en flux, pour les gros fichiers (empreinte, antivirus) : rien n'est gardé en mémoire. */
+  lireFlux(cle: string): Promise<ReadableStream<Uint8Array> | null>;
+  /** Écriture d'un gros objet en plusieurs parties (5 Mio au moins chacune, sauf la dernière). */
+  ecrireEnParties(cle: string, type: string, nom?: string): Promise<EcritureEnParties>;
   copier(source: string, destination: string): Promise<void>;
   supprimer(cle: string): Promise<void>;
 };
+
+export type EcritureEnParties = {
+  partie(numero: number, corps: Uint8Array): Promise<void>;
+  terminer(): Promise<void>;
+  abandonner(): Promise<void>;
+};
+
+const echapperXml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export type ConfigS3 = { endpoint: string; region: string; bucket: string; cle: string; secret: string };
 
@@ -63,8 +76,10 @@ export function creerStockage(c: ConfigS3): Stockage {
     async urlDepot(cle, { type, duree = 300 }) {
       return signer(url(cle), "PUT", duree, { "content-type": type });
     },
-    async ecrire(cle, corps, type) {
-      const r = await client.fetch(url(cle), { method: "PUT", body: new Blob([corps as Uint8Array<ArrayBuffer>]), headers: { "content-type": type } });
+    async ecrire(cle, corps, type, nom) {
+      const headers: Record<string, string> = { "content-type": type };
+      if (nom) headers["content-disposition"] = disposition(nom);
+      const r = await client.fetch(url(cle), { method: "PUT", body: new Blob([corps as Uint8Array<ArrayBuffer>]), headers });
       await verifier(r, "écriture");
     },
     async lire(cle) {
@@ -78,6 +93,50 @@ export function creerStockage(c: ConfigS3): Stockage {
       if (r.status === 404) return null;
       await verifier(r, "consultation");
       return { taille: Number(r.headers.get("content-length") ?? 0), type: r.headers.get("content-type") ?? "" };
+    },
+    async lireFlux(cle) {
+      const r = await client.fetch(url(cle), { method: "GET" });
+      if (r.status === 404) return null;
+      await verifier(r, "lecture");
+      if (!r.body) throw new Error("Stockage : lecture sans contenu.");
+      return r.body;
+    },
+    async ecrireEnParties(cle, type, nom) {
+      const cible = url(cle);
+      const headers: Record<string, string> = { "content-type": type };
+      if (nom) headers["content-disposition"] = disposition(nom);
+      const debut = await client.fetch(`${cible}?uploads`, { method: "POST", headers });
+      await verifier(debut, "ouverture d'un envoi en parties");
+      const id = (await debut.text()).match(/<UploadId>([^<]+)<\/UploadId>/)?.[1];
+      if (!id) throw new Error("Stockage : identifiant d'envoi en parties absent.");
+      const q = (extra: string) => `${cible}?${extra}uploadId=${encodeURIComponent(id)}`;
+      const parties: { numero: number; etag: string }[] = [];
+      return {
+        async partie(numero, corps) {
+          const r = await client.fetch(q(`partNumber=${numero}&`), { method: "PUT", body: new Blob([corps as Uint8Array<ArrayBuffer>]) });
+          await verifier(r, `écriture de la partie ${numero}`);
+          const etag = r.headers.get("etag");
+          if (!etag) throw new Error(`Stockage : partie ${numero} sans ETag.`);
+          parties.push({ numero, etag });
+        },
+        async terminer() {
+          const corps =
+            "<CompleteMultipartUpload>" +
+            parties
+              .sort((a, b) => a.numero - b.numero)
+              .map((p) => `<Part><PartNumber>${p.numero}</PartNumber><ETag>${echapperXml(p.etag)}</ETag></Part>`)
+              .join("") +
+            "</CompleteMultipartUpload>";
+          const r = await client.fetch(q(""), { method: "POST", body: corps, headers: { "content-type": "application/xml" } });
+          await verifier(r, "fin d'un envoi en parties");
+          // S3 peut répondre 200 avec une erreur dans le corps.
+          if ((await r.text()).includes("<Error>")) throw new Error("Stockage : fin d'un envoi en parties refusée.");
+        },
+        async abandonner() {
+          const r = await client.fetch(q(""), { method: "DELETE" });
+          if (r.status !== 404) await verifier(r, "abandon d'un envoi en parties");
+        },
+      };
     },
     async copier(source, destination) {
       const src = `/${c.bucket}/${controlerCle(source).split("/").map(encodeURIComponent).join("/")}`;

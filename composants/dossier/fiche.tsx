@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { Avatar } from "@/composants/avatar";
 import { AttributionEtape, FormulaireMessage, IssuesEtape } from "@/composants/dossier/gestes";
+import { PiecesDossier } from "@/composants/dossier/pieces";
 import { Icone } from "@/composants/icones";
 import { peut, peutAgirSurEtape, peutEcrireSurDossier, type Compte } from "@/lib/autorisation";
 import { formatDate, formatHorodatage } from "@/lib/format";
@@ -12,6 +13,7 @@ import { situation, type Niveau } from "@/modules/circuits/corbeille";
 import { joursOuvresEntre } from "@/modules/circuits/jours-ouvres";
 import type { EtapeOuverte } from "@/modules/circuits/moteur";
 import type { Fiche, LigneEtape, LigneJournal, Message } from "@/modules/dossiers/fiche";
+import type { Piece } from "@/modules/ged/pieces";
 
 // La fiche d'un dossier, d'après l'écran « Dossier » de la maquette validée :
 // bandeau d'étape (où il en est, chez qui, ce que l'on peut faire), puis le
@@ -20,6 +22,7 @@ import type { Fiche, LigneEtape, LigneJournal, Message } from "@/modules/dossier
 // demandeur ne voit ni le nom des agents, ni leurs motifs internes, ni le journal.
 
 export type Vue = "agent" | "usager";
+export type Onglet = "processus" | "pieces" | "journal";
 
 export type ProprietesFiche = {
   compte: Compte;
@@ -28,13 +31,15 @@ export type ProprietesFiche = {
   jour: string;
   feries: ReadonlySet<string>;
   vue: Vue;
-  onglet: "processus" | "journal";
+  onglet: Onglet;
   /** Adresse de la fiche, pour les onglets. */
   adresse: string;
   messages: Message[];
   journal: LigneJournal[];
   /** Agents qui tiennent le rôle de l'étape ouverte (attribution). */
   porteurs: { id: string; nom: string }[];
+  pieces: Piece[];
+  peutDeposer: boolean;
 };
 
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -376,6 +381,18 @@ function phrase(j: LigneJournal, f: Fiche): string {
       return d.a ? `a attribué l'étape « ${lib(d.etape)} »` : `a rendu l'étape « ${lib(d.etape)} » à l'équipe`;
     case "message":
       return "a écrit un message";
+    case "depot_fichier":
+      return `a déposé « ${String(d.nom)} » (version ${String(d.version_numero)})`;
+    case "telechargement":
+      return `a téléchargé « ${String(d.nom)} » (version ${String(d.version_numero)})`;
+    case "analyse_antivirus":
+      return d.resultat === "saine"
+        ? "a analysé un fichier déposé : aucun virus"
+        : d.resultat === "infectee"
+          ? `a bloqué un fichier déposé : ${String(d.detail ?? "virus détecté")}`
+          : d.resultat === "non_analysee"
+            ? "n'a pas analysé un fichier déposé (antivirus absent)"
+            : `n'a pas pu analyser un fichier après ${String(d.essais)} essais`;
     case "relance":
       return `a relancé : échéance de « ${lib(d.etape)} » le ${formatDate(d.echeance as string)}`;
     case "depassement":
@@ -497,27 +514,38 @@ function Informations({ p }: { p: ProprietesFiche }) {
 }
 
 export function FicheDossier(p: ProprietesFiche) {
-  const onglet = p.vue === "agent" ? p.onglet : "processus";
+  // Le demandeur n'a pas de journal : l'onglet le ramène au processus.
+  const onglet: Onglet = p.vue === "usager" && p.onglet === "journal" ? "processus" : p.onglet;
   return (
     <>
       <Bandeau p={p} />
       <div className="dos-g">
         <div className="dos-c">
           <Informations p={p} />
-          {p.vue === "agent" ? (
-            <div className="onglets" role="tablist">
-              <Link role="tab" href={p.adresse} aria-selected={onglet === "processus"} scroll={false}>
-                <Icone n="activite" s={16} />
-                Processus
-              </Link>
+          <div className="onglets" role="tablist">
+            <Link role="tab" href={p.adresse} aria-selected={onglet === "processus"} scroll={false}>
+              <Icone n="activite" s={16} />
+              Processus
+            </Link>
+            <Link role="tab" href={`${p.adresse}?o=pieces`} aria-selected={onglet === "pieces"} scroll={false}>
+              <Icone n="trombone" s={16} />
+              Pièces<span className="o-n">{p.pieces.length}</span>
+            </Link>
+            {p.vue === "agent" ? (
               <Link role="tab" href={`${p.adresse}?o=journal`} aria-selected={onglet === "journal"} scroll={false}>
                 <Icone n="historique" s={16} />
                 Journal<span className="o-n">{p.journal.length}</span>
               </Link>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
           <div className="ong-c" key={onglet}>
-            {onglet === "journal" ? <Journal p={p} /> : <Chrono p={p} />}
+            {onglet === "journal" ? (
+              <Journal p={p} />
+            ) : onglet === "pieces" ? (
+              <PiecesDossier numero={p.fiche.numero} pieces={p.pieces} peutDeposer={p.peutDeposer} vue={p.vue} pays={p.pays} />
+            ) : (
+              <Chrono p={p} />
+            )}
           </div>
         </div>
         <aside className="dos-e" aria-label="Échanges">

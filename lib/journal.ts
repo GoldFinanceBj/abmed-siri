@@ -20,6 +20,7 @@ export type Action =
   | "depassement"
   | "depot_fichier"
   | "telechargement"
+  | "analyse_antivirus"
   | "document_genere"
   | "parametrage"
   | "export";
@@ -42,6 +43,7 @@ export const LIBELLES_ACTION: Record<string, string> = {
   depassement: "Délai dépassé",
   depot_fichier: "Dépôt de fichier",
   telechargement: "Téléchargement",
+  analyse_antivirus: "Analyse antivirus",
   document_genere: "Document produit",
   parametrage: "Paramétrage",
   export: "Export",

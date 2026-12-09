@@ -4,7 +4,13 @@ export async function generateMetadata({ params }: { params: Promise<{ numero: s
   return { title: `${(await params).numero} · SIRI` };
 }
 
-export default async function MonDossier({ params }: { params: Promise<{ numero: string }> }) {
-  const { numero } = await params;
-  return <PageDossier vue="usager" numero={numero} />;
+export default async function MonDossier({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ numero: string }>;
+  searchParams: Promise<{ o?: string }>;
+}) {
+  const [{ numero }, { o }] = await Promise.all([params, searchParams]);
+  return <PageDossier vue="usager" numero={numero} onglet={o} />;
 }

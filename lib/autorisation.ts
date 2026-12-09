@@ -80,6 +80,7 @@ export function peut(c: Compte, droit: Droit): boolean {
 /** Ce qu'il faut savoir d'un dossier pour décider qui le voit. */
 export type PorteeDossier = {
   demandeur_id: string | null;
+  statut: "en_cours" | "clos" | "abandonne";
   /** Rôles qui agissent dans son circuit (étapes et escalades). */
   rolesCircuit: ReadonlySet<string>;
   /** Comptes qui ont agi sur le dossier ou à qui une étape a été attribuée. */
@@ -129,4 +130,39 @@ export function peutAgirSurEtape(c: Compte, d: Pick<EtatDossier, "demandeur_id">
   if (e.acteur === "demandeur") return c.espace === "usagers" && d.demandeur_id === c.id;
   if (c.espace !== "agents" || !e.role || !c.roles.includes(e.role)) return false;
   return o.attribue_a === null || o.attribue_a === c.id || c.supplee.includes(o.attribue_a);
+}
+
+/** Ce qu'il faut savoir d'une pièce pour décider qui la voit et qui la complète. */
+export type PorteePiece = {
+  origine: "agents" | "usagers";
+  visibilite: "dossier" | "interne";
+  retiree: boolean;
+};
+
+/** Déposer sur un dossier en cours : son demandeur, ou un agent qui y intervient. */
+export function peutDeposerSurDossier(c: Compte, d: PorteeDossier): boolean {
+  if (d.statut !== "en_cours") return false;
+  if (c.espace === "usagers") return d.demandeur_id !== null && d.demandeur_id === c.id;
+  return intervient(c, d);
+}
+
+/** Voir une pièce : lire le dossier ; une pièce interne n'existe pas pour le demandeur. */
+export function peutVoirPiece(c: Compte, d: PorteeDossier, p: PorteePiece): boolean {
+  if (!peutLireDossier(c, d)) return false;
+  return c.espace === "agents" || p.visibilite === "dossier";
+}
+
+/** Nouvelle version d'une pièce : seul le côté qui l'a déposée la complète, tant qu'elle n'est pas retirée. */
+export function peutVersionnerPiece(c: Compte, d: PorteeDossier, p: PorteePiece): boolean {
+  return !p.retiree && p.origine === c.espace && peutDeposerSurDossier(c, d) && peutVoirPiece(c, d, p);
+}
+
+/** Télécharger une version : la voir, et l'antivirus l'a déclarée saine (ou absent, en développement). */
+export function peutTelechargerVersion(
+  c: Compte,
+  d: PorteeDossier,
+  p: PorteePiece,
+  analyse: "en_attente" | "saine" | "infectee" | "non_analysee",
+): boolean {
+  return peutVoirPiece(c, d, p) && (analyse === "saine" || analyse === "non_analysee");
 }

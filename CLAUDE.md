@@ -104,6 +104,9 @@ app/
   (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
   actions/dossier.ts           gestes sur un dossier (franchir, attribuer, écrire), server actions
   api/auth/{connexion,retour,deconnexion}/   OpenID Connect
+  api/envois/                  dépôt d'une pièce par morceaux (ouvrir, morceaux/[n], fin)
+  api/pieces/versions/[id]     téléchargement : droits, antivirus, journal, URL signée 60 s
+  api/taches                   cron (secret BJ_CRON_SECRET) : échéancier, antivirus, envois
   styles/                      feuilles de la maquette (à l'identique) + produit.css
 lib/
   pays.ts                      pays, configuration par pays, cloisonnement, hôtes
@@ -114,12 +117,17 @@ lib/
   autorisation.ts              le point unique de contrôle des droits
   droits.ts                    les droits que l'on donne à un rôle
   journal.ts                   journal chaîné
+  api.ts                       contexte des routes d'API (pays, compte, origine), erreurs JSON
 modules/
   circuits/                    moteur : définition (zod), jours ouvrés, moteur, corbeille
   dossiers/                    fiche 360° (lecture), liste, échanges avec le demandeur
+  ged/                         pièces : règles (types, signatures), envoi par morceaux, assemblage,
+                               versions, téléchargement ; antivirus (clamd) ; analyse en tâche de fond
+  echeancier/                  tâches de fond d'un pays (cron et pnpm echeancier)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 migrations/                    NNNN_nom.sql, jamais modifiées une fois appliquées
-scripts/                       migrer.ts, amorcer.ts
+scripts/                       migrer.ts, amorcer.ts, echeancier.ts, verifier-journal.ts ;
+                               chargeur.mjs (alias « @/ » et server-only pour les scripts)
 infra/                         services de développement (Keycloak, S3, Postgres)
 tests/                         unitaires et intégration (bases d'essai recréées)
 docs/                          plan, exigences, profils, acteurs
@@ -129,10 +137,13 @@ docs/                          plan, exigences, profils, acteurs
 
 ```bash
 docker compose up -d                     # Postgres, Keycloak, S3, Gotenberg (développement)
+docker compose --profile antivirus up -d antivirus   # ClamAV (premier démarrage : quelques minutes)
 cp .env.exemple .env.local               # puis poser BJ_SESSION_SECRET
 pnpm migrer -- --pays bj                 # migrations (--essai pour lister sans appliquer)
 pnpm amorcer -- --pays bj --courriel admin.essai@siri.invalid --nom Essai --prenom Ada
 pnpm dev                                 # http://localhost:3000
+pnpm echeancier -- --pays bj             # relances, analyses en attente, envois abandonnés
+pnpm journal:verifier -- --pays bj       # chaîne du journal intacte ?
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
 
@@ -159,6 +170,22 @@ qu'appeler les server actions).
   ni leurs motifs internes, ni le journal du dossier.
 - Un message ne se modifie ni ne s'efface ; la notification et le journal ne
   reprennent jamais son texte.
+- Pièces : le navigateur envoie le fichier **à SIRI** par morceaux de 4 Mio
+  (empreinte SHA-256 de chacun, début du fichier contrôlé contre son
+  extension), jamais directement au stockage ; un envoi coupé se reprend
+  (48 h). SIRI relit et assemble les morceaux, calcule l'empreinte du fichier
+  entier et crée une version `en_attente` ; seul `saine` (ou `non_analysee`,
+  développement seulement, `SIRI_SANS_ANTIVIRUS=1`) se télécharge. Une
+  version ne change plus (triggers) ; seul le côté qui a déposé une pièce en
+  ajoute une version ; une pièce `interne` n'existe pas pour le demandeur.
+  Chaque téléchargement est journalisé. Le nom du fichier finit la clé de
+  stockage (minuscules, sans accents) : certains stockages S3 ignorent le
+  nom demandé dans l'URL signée.
+- `analyse` est un mot réservé de Postgres : colonne `etat_analyse`.
+- Scripts : `node --import ./scripts/chargeur.mjs` (Node lit le TypeScript
+  tel quel). Un module atteint par un script n'importe pas
+  `lib/autorisation.ts` (React, Next) et n'utilise pas de syntaxe TypeScript
+  non effaçable (propriétés de paramètre, enum).
 - La preuve d'un changement : des checks verts (CI) et la recette sur la
   préproduction.
 
@@ -175,3 +202,11 @@ qu'appeler les server actions).
   suppléances), connexion Keycloak (agents et usagers), « Mes tâches »,
   journal d'audit, espace usager. Dépendances ajoutées : `postgres` 3.4.10
   (la 4.x venait de sortir), `aws4fetch` 1.0.20 (signature S3 sans SDK).
+- **09/12/2026** (utilisateur : « crée main et continue le lot 1 ») : `main`
+  créée. Fiche dossier 360° (0005, échanges), puis pièces (0006) : envoi par
+  morceaux via SIRI plutôt que par URL de dépôt signée (règle 5 respectée
+  telle quelle ; les liens directs vers le stockage national de l'OF-03
+  restent une option une fois hébergé dans le pays). ClamAV par le
+  protocole clamd (sans dépendance), après la réponse (`after`) et repris
+  par la cron. Assemblage d'un gros fichier par le serveur : `maxDuration`
+  300 s sur Vercel (1 Gio au plus).

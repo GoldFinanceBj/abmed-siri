@@ -8,7 +8,7 @@ import { paysDeLHote } from "@/lib/pays";
 //  2. sans session valable pour ce pays, renvoi vers la connexion ;
 //  3. la session glisse (8 h), dans la limite de 12 h depuis la connexion.
 
-const PUBLIQUES = ["/connexion", "/api/auth"];
+const PUBLIQUES = ["/connexion", "/api/auth", "/api/taches"];
 
 export async function proxy(requete: NextRequest) {
   const p = paysDeLHote(requete.headers.get("host"));

@@ -2,12 +2,13 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { Coquille } from "@/composants/coquille";
 import { FicheDossier, type Vue } from "@/composants/dossier/fiche";
-import { exigerCompte } from "@/lib/autorisation";
+import { exigerCompte, peutDeposerSurDossier } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { aujourdhui } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { feriesDuPays } from "@/modules/circuits/corbeille";
 import { ficheLisible, journalDuDossier, messagesDuDossier, porteursDuRole } from "@/modules/dossiers/fiche";
+import { piecesDuDossier } from "@/modules/ged/pieces";
 
 // La page d'un dossier, pour un agent (/dossiers/…) ou pour son demandeur
 // (/mon-espace/…). Hors de ses droits, le dossier n'existe pas : 404.
@@ -23,11 +24,12 @@ export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: s
   if (!fiche) notFound();
   const jour = aujourdhui(new Date(), infos.fuseau);
   const o = fiche.ouverte;
-  const [feries, messages, journal, porteurs] = await Promise.all([
+  const [feries, messages, journal, porteurs, pieces] = await Promise.all([
     feriesDuPays(sql),
     messagesDuDossier(sql, fiche.id),
     vue === "agent" ? journalDuDossier(sql, fiche.id) : Promise.resolve([]),
     vue === "agent" && o?.etape.role && compte.droits.has("dossiers.attribuer") ? porteursDuRole(sql, o.etape.role, jour) : Promise.resolve([]),
+    piecesDuDossier(sql, compte, fiche),
   ]);
   const adresse = vue === "agent" ? `/dossiers/${fiche.numero}` : `/mon-espace/${fiche.numero}`;
   return (
@@ -45,11 +47,13 @@ export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: s
         jour={jour}
         feries={feries}
         vue={vue}
-        onglet={onglet === "journal" ? "journal" : "processus"}
+        onglet={onglet === "journal" || onglet === "pieces" ? onglet : "processus"}
         adresse={adresse}
         messages={messages}
         journal={journal}
         porteurs={porteurs}
+        pieces={pieces}
+        peutDeposer={peutDeposerSurDossier(compte, fiche.portee)}
       />
     </Coquille>
   );

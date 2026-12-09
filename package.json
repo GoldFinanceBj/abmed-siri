@@ -15,8 +15,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "migrer": "node --env-file-if-exists=.env.local scripts/migrer.ts",
-    "journal:verifier": "node --env-file-if-exists=.env.local scripts/verifier-journal.ts",
-    "echeancier": "node --env-file-if-exists=.env.local scripts/echeancier.ts",
+    "journal:verifier": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/verifier-journal.ts",
+    "echeancier": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/echeancier.ts",
     "amorcer": "node --env-file-if-exists=.env.local scripts/amorcer.ts"
   },
   "dependencies": {

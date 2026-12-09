@@ -26,7 +26,8 @@ export function formatHorodatage(horodatage: string | Date, fuseau = FUSEAU_DEFA
 /** 350 Ko, 1,2 Mo */
 export function formatTaille(octets: number): string {
   if (octets < 1024 * 1024) return `${Math.max(1, Math.round(octets / 1024))} Ko`;
-  return `${(octets / (1024 * 1024)).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo`;
+  if (octets < 1024 ** 3) return `${(octets / (1024 * 1024)).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Mo`;
+  return `${(octets / 1024 ** 3).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} Go`;
 }
 
 /** « jeudi 1 octobre » (en-tête de la page Aujourd'hui). */

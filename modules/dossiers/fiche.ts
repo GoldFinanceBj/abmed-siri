@@ -178,7 +178,7 @@ export async function chargerFiche(sql: Sql, numero: string): Promise<Fiche | nu
     etapes,
     ouverte,
     suite: ouverte ? suitePrevue(definition, ouverte.ligne.code) : [],
-    portee: { demandeur_id: d.demandeur_id, rolesCircuit, intervenants },
+    portee: { demandeur_id: d.demandeur_id, statut: d.statut, rolesCircuit, intervenants },
   };
 }
 
