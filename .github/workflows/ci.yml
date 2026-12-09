@@ -1,0 +1,46 @@
+# Vérifications de SIRI, sur chaque PR et sur main : audit des dépendances,
+# lint, types, build, tests. Les tests d'intégration tournent contre un
+# Postgres 16 et un stockage S3 (SeaweedFS) lancés pour l'occasion ; sur un
+# runner sans Docker, ils sont sautés (ESSAI_PG_URL absent), sans échec.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verifier:
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --prod --audit-level high
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm build
+        env:
+          SIRI_HOTES: http://localhost:3000=bj
+      - name: Services d'essai (Postgres, S3)
+        if: runner.os == 'Linux'
+        run: |
+          docker run -d --name pg -e POSTGRES_PASSWORD=postgres -p 54329:5432 postgres:16
+          docker run -d --name s3 -p 8333:8333 -v "$PWD/infra/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro" \
+            chrislusf/seaweedfs:3.97 server -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json -dir=/data -volume.max=0
+          for i in $(seq 1 60); do docker exec pg pg_isready -U postgres >/dev/null 2>&1 && curl -s -o /dev/null http://127.0.0.1:8333 && break; sleep 2; done
+          echo "ESSAI_PG_URL=postgres://postgres:postgres@127.0.0.1:54329/postgres" >> "$GITHUB_ENV"
+          echo "ESSAI_S3_ENDPOINT=http://127.0.0.1:8333" >> "$GITHUB_ENV"
+      - name: Tests
+        run: pnpm test

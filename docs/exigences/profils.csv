@@ -1,0 +1,12 @@
+﻿profil;libellé;accès;ce qu'il voit
+AGT;Agent de l'ABMed;Compte nominatif de l'ABMed (Keycloak), rôles par direction et par service, suppléances;Dossiers de ses services et tâches qui lui sont affectées
+SIG;Signataire;Compte d'agent, double facteur obligatoire (SEC-04), délégation de signature datée;Parapheur : actes à viser ou à signer, avec le dossier
+INS;Membre d'instance;"Compte nominatif rattaché à l'instance, mandat daté ; connexion par code reçu par courriel";Séances où il est convoqué, dossiers inscrits à l'ordre du jour
+EXP;Expert externe ou observateur;Compte nominatif à durée limitée, ouvert à l'affectation, fermé au rendu;Dossiers ou missions qui lui sont affectés
+ORG;Organisme partenaire;Compte d'organisme dont le référent désigne les membres, ou échange par API;Demandes qui lui sont adressées, ses réponses et ses pièces
+USA;Usager professionnel;"Compte d'organisation à plusieurs utilisateurs ; mandats";Ses dossiers, produits, établissements, échanges et paiements
+DCL;Déclarant;Sans compte (numéro de suivi), compte facultatif;Ses déclarations et leurs suites
+TER;Intervenant de terrain sans compte;Signature sur la tablette de l'inspecteur;Copie du procès-verbal qu'il a signé
+PUB;Public;Sans compte;Répertoires publiés : produits, décisions, alertes, établissements
+TUT;Tutelle et suivi;Compte nominatif en lecture;Tableaux de pilotage agrégés
+ADM;Administration de SIRI;Compte d'agent, double facteur;"Paramétrage, comptes, journal ; pas le contenu des dossiers sans rôle métier"

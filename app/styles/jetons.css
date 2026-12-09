@@ -1,0 +1,76 @@
+/* SIRI Design System — generated from tokens.json */
+:root, [data-theme="clair"] {
+  --bg: #f3f5f2;
+  --bg-2: #e9edea;
+  --card: #ffffff;
+  --glass: rgba(255,255,255,.72);
+  --ink: #0e1b20;
+  --ink-2: #4a5c63;
+  --ink-3: #7d8d92;
+  --line: rgba(14,27,32,.09);
+  --line-2: rgba(14,27,32,.05);
+  --accent: #12505e;
+  --accent-2: #0b3843;
+  --accent-l: #e3eef0;
+  --brass: #a07a22;
+  --brass-l: #f5eedc;
+  --ok: #2f7a5c;
+  --ok-l: #e6f2ec;
+  --warn: #b8741c;
+  --warn-l: #faf0e1;
+  --crit: #a8352b;
+  --crit-l: #fbedeb;
+  --ext: #54538c;
+  --accent-texte: #12505e;
+  --shadow: 0 1px 2px rgba(14,27,32,.04),0 8px 24px -12px rgba(14,27,32,.12);
+}
+[data-theme="sombre"] {
+  --bg: #071a1f;
+  --bg-2: #0b242a;
+  --card: #0f2a31;
+  --glass: rgba(15,42,49,.7);
+  --ink: #e8f0f0;
+  --ink-2: #a9bcbf;
+  --ink-3: #71898d;
+  --line: rgba(232,240,240,.1);
+  --line-2: rgba(232,240,240,.05);
+  --accent-l: rgba(92,170,186,.14);
+  --brass-l: rgba(200,160,70,.14);
+  --ok-l: rgba(80,170,130,.14);
+  --warn-l: rgba(220,150,60,.14);
+  --crit-l: rgba(220,90,80,.14);
+  --accent-texte: #7cc3d1;
+  --shadow: 0 1px 2px rgba(0,0,0,.2),0 12px 32px -14px rgba(0,0,0,.5);
+}
+:root {
+  --espace-4: 4px;
+  --espace-6: 6px;
+  --espace-10: 10px;
+  --espace-12: 12px;
+  --espace-14: 14px;
+  --espace-18: 18px;
+  --espace-22: 22px;
+  --espace-28: 28px;
+  --espace-40: 40px;
+  --r: 18px;
+  --r-s: 12px;
+  --r-pilule: 21px;
+  --r-panneau: 26px;
+  --font-sans: "Plex", system-ui, sans-serif;
+  --font-serif: "PlexSerif", Georgia, serif;
+}
+.titre-page { font-family: var(--font-serif); font-size: 68px; line-height: 1.02; font-weight: 500; letter-spacing: -0.035em }
+.titre-section { font-family: var(--font-serif); font-size: 26px; line-height: 1.15; font-weight: 500; letter-spacing: -0.02em }
+.titre-carte { font-family: var(--font-serif); font-size: 18px; line-height: 1.2; font-weight: 500; letter-spacing: -0.02em }
+.chapeau { font-family: var(--font-sans); font-size: 18px; line-height: 1.5; font-weight: 400 }
+.corps { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; font-weight: 400 }
+.libelle { font-family: var(--font-sans); font-size: 14px; line-height: 1.4; font-weight: 500 }
+.aide { font-family: var(--font-sans); font-size: 13px; line-height: 1.45; font-weight: 400 }
+.etiquette { font-family: var(--font-sans); font-size: 12px; line-height: 1.3; font-weight: 500 }
+.surtitre { font-family: var(--font-sans); font-size: 11.5px; line-height: 1.3; font-weight: 500; letter-spacing: 0.09em }
+@font-face { font-family: "Plex"; src: url("/polices/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Plex"; src: url("/polices/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Plex"; src: url("/polices/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "PlexSerif"; src: url("/polices/ibm-plex-serif-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "PlexSerif"; src: url("/polices/ibm-plex-serif-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "PlexSerif"; src: url("/polices/ibm-plex-serif-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }

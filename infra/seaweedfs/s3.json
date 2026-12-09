@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "siri-dev",
+      "credentials": [{ "accessKey": "siri-dev", "secretKey": "siri-dev-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+# Services de développement : tout ce dont SIRI a besoin, en local, avec les
+# mêmes briques libres qu'en production dans le pays. Rien ici ne sert en
+# production (mots de passe d'essai, Keycloak en mode développement).
+#
+#   docker compose up -d          puis   pnpm migrer -- --pays bj
+#
+# Deux pays fictifs (bj, ga) : de quoi éprouver le cloisonnement.
+name: siri-dev
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports: ["127.0.0.1:54329:5432"]
+    volumes:
+      - ./infra/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+      retries: 30
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    command: ["start-dev", "--import-realm", "--http-port=8180"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+    ports: ["127.0.0.1:8180:8180"]
+    volumes:
+      - ./infra/keycloak:/opt/keycloak/data/import:ro
+
+  stockage:
+    image: chrislusf/seaweedfs:3.97
+    command: ["server", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data", "-volume.max=0"]
+    ports: ["127.0.0.1:8333:8333"]
+    volumes:
+      - ./infra/seaweedfs/s3.json:/etc/seaweedfs/s3.json:ro
+
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    command: ["gotenberg", "--api-timeout=60s", "--chromium-deny-list=^(?!file:///tmp/).*"]
+    ports: ["127.0.0.1:3001:3000"]
+
+  antivirus:
+    image: clamav/clamav:1.4
+    ports: ["127.0.0.1:3310:3310"]
+    profiles: ["antivirus"]

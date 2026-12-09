@@ -1,0 +1,6 @@
+allowBuilds:
+  unrs-resolver: false
+
+# Avis de sécurité (pnpm audit) : source-map-js < 1.2.2, tiré par postcss au build.
+overrides:
+  source-map-js: ">=1.2.2"

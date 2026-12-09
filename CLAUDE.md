@@ -1,0 +1,163 @@
+# SIRI ABMed — Système d'information de régulation intégré
+
+Contexte permanent du produit. À lire au début de chaque session, avant toute
+modification. Contexte du marché, décisions et calendrier : `context.md`.
+Plan complet : `docs/plan.md`. Exigences : `docs/exigences.md` et
+`docs/exigences/*.csv`.
+
+---
+
+## 1. Ce que c'est
+
+La plateforme de régulation pharmaceutique de l'**Agence Béninoise du
+Médicament (ABMed)** — marché REG-PHARMA phase 2 (Expertise France, DAJ_M003,
+conduit par A M Conseil). Une plateforme unique pour les **neuf fonctions GBT**
+(homologation, inspection, vigilances, puis LI, MC, LT, CT, LR, NRS), où
+travaille **toute personne qui intervient dans une procédure** : agents,
+signataires, membres d'instance, experts, partenaires, déposants, déclarants,
+public, tutelle. L'ANMAPS (Gabon) viendra ensuite, comme **second paramétrage
+du même code** (pays `ga`).
+
+Produit **distinct** du SIRI de la mission (`siri-reg-pharma`) : rien de ses
+modules (demandes, livrables, cartographie) n'est repris ici ; seul le socle
+technique et la charte l'ont été.
+
+La **maquette validée** (artifact « Maquette SIRI ABMed », charte « SIRI Design
+System ») fait foi pour l'interface : ses feuilles de style sont reprises à
+l'identique dans `app/styles/` (`jetons.css`, `systeme.css`, `ecrans.css`) ;
+les réglages propres au produit vont dans `produit.css`. Un écran se construit
+d'après son équivalent dans la maquette, avec les mêmes classes.
+
+## 2. Contraintes non négociables
+
+1. **Un code, des pays ; une base, un stockage, un Keycloak et un secret de
+   session par pays.** Le nom d'hôte de la requête désigne le pays
+   (`SIRI_HOTES`, `lib/pays.ts`). Un hôte inconnu : 404, aucune donnée atteinte.
+   `base(pays)` (`lib/base.ts`) et `stockage(pays)` (`lib/stockage.ts`) sont les
+   **seules** portes vers les données. Aucun code ne reçoit deux pays à la fois.
+   Deux pays ne partagent jamais base, bucket, secret ni fournisseur
+   d'identité (`verifierCloisonnement`, testé).
+2. **Portabilité** : Postgres standard en SQL direct (pilote `postgres`),
+   stockage par l'API S3 standard (`aws4fetch`). Pas de bibliothèque Supabase :
+   le même code tourne sur Supabase (départ) ou sur l'infrastructure du pays
+   (MinIO/SeaweedFS, Postgres), par simple restauration (TEC-02).
+3. **Identité dans Keycloak, droits dans SIRI** (TEC-05). Keycloak du pays,
+   deux royaumes (`agents`, `usagers`), OpenID Connect code + PKCE (`lib/oidc.ts`).
+   SIRI vérifie le jeton d'identité (émetteur, audience, nonce, signature,
+   adresse vérifiée, `acr` si exigé), puis ouvre **sa** session (cookie signé
+   par le secret du pays, 8 h glissantes, 12 h au plus). Un agent doit avoir été
+   ouvert dans SIRI (même adresse) ; un usager naît à sa première connexion.
+4. **`lib/autorisation.ts` est le point de passage obligé.** Aucune page,
+   aucune route ne lit la base sans y être passée. Le compte est relu à chaque
+   requête. Hors de ses droits, rien n'existe : 404, jamais 403. Les droits
+   d'étape (rôle, attribution, suppléance, demandeur) s'évaluent **sous le
+   verrou du dossier** (rappel `autoriser` de `franchir`).
+5. **Le navigateur ne parle qu'à SIRI.** Aucune clé, aucun client de base ou
+   de stockage côté navigateur ; aucune variable `NEXT_PUBLIC_` (refusée au
+   démarrage). Fichiers en bucket privé, lus par URL signée de 60 s après
+   contrôle des droits. Exception à venir (dépôt de gros fichiers) : URL de
+   dépôt signée à usage unique, décidée et documentée avant d'être codée.
+6. **RLS activée sur toutes les tables, sans policy** ; `anon` et
+   `authenticated` (Supabase) n'ont accès à rien.
+7. **Journal en ajout seul et chaîné** (`evenement`, migration 0001) : numéro,
+   heure et empreintes posés par la base ; ni modification ni effacement
+   (sauf l'adresse IP à douze mois, hors empreinte) ; `verifier_journal()`
+   décèle toute retouche. Écrire le journal **en dernier** dans une transaction
+   (le verrou de la chaîne est tenu jusqu'à la validation), en isolation
+   `read committed`. Chaque lecture de fichier confidentiel est journalisée.
+8. **Immuabilité** : une version de circuit publiée, une étape franchie, une
+   décision, une version de document ne se modifient plus — la base le refuse
+   (triggers), même avec la clé du serveur. On corrige par une nouvelle version.
+9. **Pas de suppression physique** des objets métier : `actif`, `fin`,
+   `statut`. Un dossier doit rester reconstituable.
+10. **Rien n'est tranché par défaut dans le code** quand un arbitrage est
+    ouvert avec l'agence (conclusions d'inspection, seuils, signature
+    électronique…) : ce qui reste ouvert devient **paramétrable**.
+11. **Interface entièrement en français**, dates `JJ/MM/AAAA`, heures dans le
+    fuseau du pays (`PAYS[pays].fuseau`), `timestamptz` en base ; dates saisies
+    en `date`, lues comme chaînes `AAAA-MM-JJ` (type `dateSeule`). Délais
+    réglementaires en **jours ouvrés** (calendrier des fériés du pays).
+12. **Noms de tables et de colonnes en français.**
+13. **Données réelles** : aucune donnée de l'agence avant le cadrage, et
+    jamais dans le dépôt. Comptes et données d'essai : fictifs, adresses en
+    `.invalid`.
+
+## 3. Pile
+
+- **Next.js 16** (App Router, `proxy.ts` sous Node), React 19, TypeScript 5.9
+  strict. Lire `node_modules/next/dist/docs/` avant d'écrire du code Next.
+- **Postgres 16** (pilote `postgres` 3.4), **S3** (`aws4fetch`), **Keycloak 26**,
+  **Gotenberg 8** (documents PDF), **ClamAV** (antivirus des dépôts).
+- `zod`, `jose`, `server-only`. Toute autre dépendance : justification écrite
+  dans la PR. pnpm refuse les paquets publiés il y a moins de 24 h.
+- Outillage : ESLint 9, Vitest (unitaires + intégration sur base réelle).
+
+## 4. Organisation du dépôt
+
+```
+proxy.ts                       hôte → pays, session glissante (confort, pas contrôle)
+app/
+  connexion/                   choix agent / usager → Keycloak du pays
+  (agents)/aujourdhui/         « Mes tâches » : la corbeille, par étape
+  (agents)/administration/     journal d'audit (chaîne vérifiée), comptes…
+  (usagers)/mon-espace/        dossiers du demandeur
+  api/auth/{connexion,retour,deconnexion}/   OpenID Connect
+  styles/                      feuilles de la maquette (à l'identique) + produit.css
+lib/
+  pays.ts                      pays, configuration par pays, cloisonnement, hôtes
+  base.ts, stockage.ts         les seules portes vers les données d'un pays
+  oidc.ts, flux-connexion.ts   client OpenID Connect
+  jeton.ts, session.ts         session SIRI (par pays)
+  comptes.ts                   rattachement identité Keycloak ↔ compte SIRI
+  autorisation.ts              le point unique de contrôle des droits
+  droits.ts                    les droits que l'on donne à un rôle
+  journal.ts                   journal chaîné
+modules/
+  circuits/                    moteur : définition (zod), jours ouvrés, moteur, corbeille
+  <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
+migrations/                    NNNN_nom.sql, jamais modifiées une fois appliquées
+scripts/                       migrer.ts, amorcer.ts
+infra/                         services de développement (Keycloak, S3, Postgres)
+tests/                         unitaires et intégration (bases d'essai recréées)
+docs/                          plan, exigences, profils, acteurs
+```
+
+## 5. Commandes
+
+```bash
+docker compose up -d                     # Postgres, Keycloak, S3, Gotenberg (développement)
+cp .env.exemple .env.local               # puis poser BJ_SESSION_SECRET
+pnpm migrer -- --pays bj                 # migrations (--essai pour lister sans appliquer)
+pnpm amorcer -- --pays bj --courriel admin.essai@siri.invalid --nom Essai --prenom Ada
+pnpm dev                                 # http://localhost:3000
+pnpm lint && pnpm typecheck && pnpm test && pnpm build
+```
+
+Comptes Keycloak de développement (fictifs) : `infra/keycloak/*.json`.
+
+## 6. Conventions
+
+- Une migration par changement de schéma, numérotée ; `migrer` refuse une
+  migration modifiée après application. Corriger = nouvelle migration.
+- Identifiants `uuid` générés par la base. Codes métier en minuscules.
+- Messages à l'utilisateur : une phrase, en français, qui dit quoi faire
+  (`ErreurMetier`) ; `Introuvable` → 404.
+- Un circuit se paramètre sans code (`modules/circuits/definition.ts`,
+  contrôlé : étapes atteignables, issue vers une fin, rôles, délais). Un
+  dossier reste attaché à la version sous laquelle il a été ouvert.
+- La preuve d'un changement : des checks verts (CI) et la recette sur la
+  préproduction.
+
+## 7. Décisions
+
+- **08/12/2026** (utilisateur) : produit distinct, Next.js 16 + Postgres/S3
+  standard, Keycloak par pays, Gotenberg, une base par pays ; périmètre :
+  toutes les fonctions, lots ultérieurs compris. Voir `context.md`.
+- **09/12/2026** (utilisateur : « construire la plateforme ») : amorçage du
+  dépôt et lot 1 commencés sans attendre la fin du plan de mise en œuvre.
+  Faits : configuration par pays et cloisonnement, migrations 0001–0004
+  (socle, référentiels, circuits, notifications), journal chaîné, moteur de
+  circuits (jours ouvrés, arrêt d'horloge, relances, dépassements, escalades,
+  suppléances), connexion Keycloak (agents et usagers), « Mes tâches »,
+  journal d'audit, espace usager. Dépendances ajoutées : `postgres` 3.4.10
+  (la 4.x venait de sortir), `aws4fetch` 1.0.20 (signature S3 sans SDK).

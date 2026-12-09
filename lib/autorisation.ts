@@ -1,0 +1,90 @@
+import "server-only";
+import { cache } from "react";
+import { redirect } from "next/navigation";
+import { base, type Sql } from "@/lib/base";
+import { estDroit, type Droit } from "@/lib/droits";
+import { aujourdhui } from "@/lib/format";
+import { PAYS, type CodePays, type Espace } from "@/lib/pays";
+import { lireSession } from "@/lib/session";
+import type { Etape } from "@/modules/circuits/definition";
+import type { EtapeOuverte, EtatDossier } from "@/modules/circuits/moteur";
+
+// Le point unique de contrôle des droits. Aucune route, aucune page ne lit la
+// base sans être passée par une fonction d'ici. Le compte est relu à chaque
+// requête : désactiver un compte ou retirer un rôle prend effet aussitôt.
+
+export type Compte = {
+  id: string;
+  pays: CodePays;
+  espace: Espace;
+  courriel: string;
+  nom: string;
+  prenom: string | null;
+  /** Rôles actifs aujourd'hui : les siens, et ceux des titulaires qu'il supplée. */
+  roles: string[];
+  /** Comptes dont il tient la place aujourd'hui (suppléance). */
+  supplee: string[];
+  droits: ReadonlySet<Droit>;
+  profils: ReadonlySet<string>;
+};
+
+export async function chargerCompte(sql: Sql, pays: CodePays, compteId: string, jour: string): Promise<Compte | null> {
+  const [c] = await sql<{ id: string; espace: Espace; courriel: string; nom: string; prenom: string | null; actif: boolean }[]>`
+    select id, espace, courriel, nom, prenom, actif from compte where id = ${compteId}`;
+  if (!c || !c.actif) return null;
+  const supplee = (
+    await sql<{ titulaire_id: string }[]>`
+      select titulaire_id from suppleance where suppleant_id = ${c.id} and debut <= ${jour} and fin >= ${jour}`
+  ).map((x) => x.titulaire_id);
+  const roles = await sql<{ code: string; profil: string; droits: string[] }[]>`
+    select distinct r.code, r.profil, coalesce(array_agg(rd.droit) filter (where rd.droit is not null), '{}') as droits
+    from affectation a
+    join role r on r.id = a.role_id and r.actif and r.espace = ${c.espace}
+    left join role_droit rd on rd.role_id = r.id
+    where a.compte_id in ${sql([c.id, ...supplee])} and a.debut <= ${jour} and (a.fin is null or a.fin >= ${jour})
+    group by r.code, r.profil`;
+  return {
+    id: c.id,
+    pays,
+    espace: c.espace,
+    courriel: c.courriel,
+    nom: c.nom,
+    prenom: c.prenom,
+    roles: roles.map((r) => r.code),
+    supplee,
+    droits: new Set(roles.flatMap((r) => r.droits).filter(estDroit)),
+    profils: new Set(roles.map((r) => r.profil)),
+  };
+}
+
+/** Le compte de la requête, ou null (pas de session, session d'un autre pays, compte désactivé). */
+export const compteCourant = cache(async (): Promise<Compte | null> => {
+  const s = await lireSession();
+  if (!s) return null;
+  const c = await chargerCompte(base(s.pays), s.pays, s.compteId, aujourdhui(new Date(), PAYS[s.pays].fuseau));
+  return c && c.espace === s.espace ? c : null;
+});
+
+/** Pour une page : le compte, ou retour à la connexion. */
+export async function exigerCompte(espace?: Espace): Promise<Compte> {
+  const c = await compteCourant();
+  if (!c) redirect("/connexion");
+  if (espace && c.espace !== espace) redirect(c.espace === "agents" ? "/aujourdhui" : "/mon-espace");
+  return c;
+}
+
+export function peut(c: Compte, droit: Droit): boolean {
+  return c.droits.has(droit);
+}
+
+/**
+ * Peut-il agir sur l'étape ouverte d'un dossier ? Étape de l'agence : il en a
+ * le rôle (ou le supplée), et elle lui est attribuée ou à personne. Étape du
+ * demandeur : il est le demandeur. Étape du système : personne.
+ */
+export function peutAgirSurEtape(c: Compte, d: Pick<EtatDossier, "demandeur_id">, e: Etape, o: EtapeOuverte): boolean {
+  if (e.acteur === "systeme") return false;
+  if (e.acteur === "demandeur") return c.espace === "usagers" && d.demandeur_id === c.id;
+  if (c.espace !== "agents" || !e.role || !c.roles.includes(e.role)) return false;
+  return o.attribue_a === null || o.attribue_a === c.id || c.supplee.includes(o.attribue_a);
+}

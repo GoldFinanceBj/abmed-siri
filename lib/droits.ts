@@ -1,0 +1,25 @@
+// Les droits que l'on peut donner à un rôle (Paramétrage → Rôles). Un droit
+// ouvre un écran ou une action ; l'accès à un dossier dépend en plus de
+// l'étape (rôle de l'étape, attribution, suppléance) : lib/autorisation.ts.
+
+export const DROITS = {
+  "administration.comptes": "Ouvrir, modifier et désactiver les comptes ; affectations et suppléances",
+  "administration.roles": "Rôles, directions et droits",
+  "parametrage.circuits": "Circuits, étapes, délais, relances et escalades",
+  "parametrage.referentiels": "Nomenclatures et calendrier des jours fériés",
+  "journal.lire": "Consulter le journal d'audit et vérifier sa chaîne",
+  "referentiels.lire": "Consulter produits, établissements, organisations et autorisations",
+  "referentiels.modifier": "Saisir et corriger les référentiels",
+  "dossiers.lire_tous": "Consulter tous les dossiers, hors de ses étapes",
+  "dossiers.ouvrir": "Ouvrir un dossier pour le compte d'un demandeur",
+  "dossiers.attribuer": "Attribuer une étape à un agent",
+  "pilotage.lire": "Tableaux de pilotage et indicateurs",
+} as const;
+
+export type Droit = keyof typeof DROITS;
+
+export const TOUS_LES_DROITS = Object.keys(DROITS) as Droit[];
+
+export function estDroit(x: string): x is Droit {
+  return Object.hasOwn(DROITS, x);
+}

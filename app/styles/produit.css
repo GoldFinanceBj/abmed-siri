@@ -1,0 +1,20 @@
+/* Réglages propres au produit, au-dessus de la feuille de la maquette : pas de
+   barre d'atelier (--at:0), et une coque qui tient sur téléphone. */
+.app{--at:0px}
+.app .nb{text-decoration:none}
+.connexion{min-height:100vh;display:grid;place-items:center;padding:32px max(5vw,16px)}
+.connexion .v-card{width:min(100%,520px);padding:32px clamp(20px,4vw,40px);display:grid;gap:18px}
+.connexion .choix{display:grid;gap:10px}
+.connexion .choix a{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-weight:500}
+.connexion .choix a:hover{border-color:var(--accent-texte)}
+.connexion .choix small{display:block;color:var(--ink-3);font-weight:400;font-size:13px}
+.connexion .erreur{padding:12px 14px;border-radius:12px;background:var(--crit-l);color:var(--crit);font-size:14px}
+.connexion .info{padding:12px 14px;border-radius:12px;background:var(--accent-l);color:var(--accent-texte);font-size:14px}
+@media (max-width:760px){
+  .coque{grid-template-columns:minmax(0,1fr);grid-template-areas:"haut" "page"}
+  .rail{display:none}
+  .haut{left:0}
+}
+.app a.nb{color:inherit}
+.alerte-c.ok{--c:var(--ok);--l:var(--ok-l)}
+.haut .deconnexion{height:40px}

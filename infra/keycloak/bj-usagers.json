@@ -1,0 +1,68 @@
+{
+  "realm": "bj-usagers",
+  "enabled": true,
+  "displayName": "SIRI ABMed — usagers",
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "resetPasswordAllowed": true,
+  "rememberMe": false,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "permanentLockout": false,
+  "sslRequired": "external",
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "fr"
+  ],
+  "defaultLocale": "fr",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 43200,
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "clients": [
+    {
+      "clientId": "siri",
+      "name": "SIRI",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "dev-bj-usagers-secret",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/api/auth/retour"
+      ],
+      "webOrigins": [],
+      "frontchannelLogout": false,
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:3000/connexion"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "usager.essai@siri.invalid",
+      "email": "usager.essai@siri.invalid",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Ursule",
+      "lastName": "Essai",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "essai-usager-2026",
+          "temporary": false
+        }
+      ]
+    }
+  ]
+}
