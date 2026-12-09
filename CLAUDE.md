@@ -87,7 +87,8 @@ d'après son équivalent dans la maquette, avec les mêmes classes.
 - **Next.js 16** (App Router, `proxy.ts` sous Node), React 19, TypeScript 5.9
   strict. Lire `node_modules/next/dist/docs/` avant d'écrire du code Next.
 - **Postgres 16** (pilote `postgres` 3.4), **S3** (`aws4fetch`), **Keycloak 26**,
-  **Gotenberg 8** (documents PDF), **ClamAV** (antivirus des dépôts).
+  **Gotenberg 8** (documents PDF), **ClamAV** (antivirus des dépôts), le
+  serveur **SMTP** du pays (courriels de notification, `nodemailer`).
 - `zod`, `jose`, `server-only`. Toute autre dépendance : justification écrite
   dans la PR. pnpm refuse les paquets publiés il y a moins de 24 h.
 - Outillage : ESLint 9, Vitest (unitaires + intégration sur base réelle).
@@ -103,12 +104,14 @@ app/
   (agents)/administration/     journal d'audit (chaîne vérifiée), comptes…
   (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
   verifier/                    page publique « Vérifier un document » (code ou QR code), sans compte
+  notifications/               toutes les notifications du compte (agents et usagers)
   actions/dossier.ts           gestes sur un dossier (franchir, attribuer, écrire, documents), server actions
+  actions/notifications.ts     ouvrir une notification (lue, puis le dossier), tout marquer comme lu
   api/auth/{connexion,retour,deconnexion,fermeture/[espace]}/   OpenID Connect (fermeture : appelée par Keycloak)
   api/envois/                  dépôt d'une pièce par morceaux (ouvrir, morceaux/[n], fin)
   api/pieces/versions/[id]     téléchargement : droits, antivirus, journal, URL signée 60 s
   api/documents/[id]           téléchargement d'un document produit : droits, journal, URL signée 60 s
-  api/taches                   cron (secret BJ_CRON_SECRET) : échéancier, antivirus, envois, documents
+  api/taches                   cron (secret BJ_CRON_SECRET) : échéancier, antivirus, envois, documents, courriels
   styles/                      feuilles de la maquette (à l'identique) + produit.css
 lib/
   pays.ts                      pays, configuration par pays, cloisonnement, hôtes
@@ -120,6 +123,7 @@ lib/
   droits.ts                    les droits que l'on donne à un rôle
   journal.ts                   journal chaîné
   api.ts                       contexte des routes d'API (pays, compte, origine), erreurs JSON
+  courriel.ts                  envoi SMTP du pays (TLS exigé hors relais local)
 modules/
   circuits/                    moteur : définition (zod), jours ouvrés, moteur, corbeille
   dossiers/                    fiche 360° (lecture), liste, échanges avec le demandeur
@@ -128,6 +132,7 @@ modules/
   documents/                   documents produits : gabarit (champs, contrôle, code, QR, mise en page A4),
                                gotenberg (PDF/A), documents (modèles, demande, production, vérification),
                                gestes (droits : production à la demande, annulation, téléchargement)
+  notifications/               cloche (résumé, liste, lecture) et courriel récapitulatif
   echeancier/                  tâches de fond d'un pays (cron et pnpm echeancier)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 migrations/                    NNNN_nom.sql, jamais modifiées une fois appliquées
@@ -273,3 +278,20 @@ qu'appeler les server actions).
   reformulés dans `messages/messages_fr.properties`. Domaines : `loginTheme`
   à `siri` (fichiers `bj-*.json` ; un domaine déjà importé se règle dans
   Keycloak ou par `kcadm.sh update realms/<domaine> -s loginTheme=siri`).
+- **09/12/2026** : notifications (lot 1). Cloche dans la barre du haut (non
+  lues, les huit plus récentes) et page `/notifications` (agents et usagers) ;
+  ouvrir une notification la marque lue et mène au dossier, qui refait ses
+  contrôles de droits. Une notification ne contient qu'un titre et un numéro
+  de dossier, jamais le contenu d'un message, d'une pièce ni l'issue d'une
+  décision (« Décision rendue », pas « Rejeté »). Nouveaux avis : au
+  demandeur quand le circuit attend une action de lui et à la clôture ; au
+  demandeur quand un document qui lui est adressé est prêt ; à l'agent dont
+  le document n'a pas pu être produit. Courriel : la cron envoie à chaque
+  compte actif un récapitulatif de ses notifications non lues et pas encore
+  envoyées (sept derniers jours), par le serveur SMTP du pays
+  (`BJ_SMTP_URL`, `BJ_COURRIEL_EXPEDITEUR` ; sans eux, rien ne part). Une
+  transaction par compte : marqué envoyé seulement si le serveur a accepté,
+  journalisé (`notification_courriel`), arrêt après trois refus de suite.
+  Dépendance `nodemailer` 10.6.4 (MIT-0, aucune dépendance) : client SMTP
+  complet (STARTTLS, authentification, délais) ; le réécrire serait plus
+  risqué que de l'ajouter. Mailpit reçoit les courriels en développement.

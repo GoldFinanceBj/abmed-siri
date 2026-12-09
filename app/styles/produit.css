@@ -128,3 +128,25 @@ details[open]>summary.ch-pl .ic{transform:rotate(90deg)}
 .verif-z small{display:block;color:var(--ink-3);font-size:12.5px}
 .verif-i{position:absolute;inset:0;opacity:0;cursor:pointer}
 @media (max-width:480px){.verif-d{grid-template-columns:minmax(0,1fr)}.verif-d dt{margin-top:4px}}
+/* Cloche : pied du panneau ; page des notifications. */
+.cm-vide{margin:0;padding:14px 16px;color:var(--ink-3);font-size:14px}
+.cm-pied{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 6px 0;padding:10px 10px 4px;border-top:1px solid var(--line-2)}
+.cm-pied a{color:var(--accent-texte);font-weight:600;font-size:14px;text-decoration:none}
+.cm-pied a:hover{text-decoration:underline}
+.cm-l .ic:last-child{color:var(--ink-3)}
+.nt-act{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.nt{list-style:none;margin:0;padding:6px 0}
+.nt li+li{border-top:1px solid var(--line-2)}
+.nt-l{grid-template-columns:32px minmax(0,1fr) auto}
+.nt-l.lue{color:var(--ink-2)}
+.nt-l.lue .cm-i{background:var(--line-2);color:var(--ink-3)}
+.nt-l.lue b{color:var(--ink-3);font-weight:500}
+.nt-d{display:inline-flex;align-items:center;gap:10px;color:var(--ink-3);font-size:13px;white-space:nowrap}
+.nt-pt{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.nt-pt.vu{visibility:hidden}
+@media (max-width:560px){
+  .nt-l{grid-template-columns:32px minmax(0,1fr);row-gap:4px}
+  .nt-d{grid-column:2;grid-row:2;gap:8px;white-space:normal;font-size:12.5px}
+  .nt-d .nt-pt{order:2}
+  .nt-d .ic{display:none}
+}

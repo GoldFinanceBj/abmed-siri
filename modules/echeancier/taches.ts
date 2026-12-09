@@ -1,18 +1,22 @@
 import "server-only";
 import { base } from "@/lib/base";
+import { expediteurDuPays } from "@/lib/courriel";
 import { aujourdhui } from "@/lib/format";
-import { configPays, PAYS, type CodePays } from "@/lib/pays";
+import { configPays, originePublique, PAYS, type CodePays } from "@/lib/pays";
 import { stockage } from "@/lib/stockage";
 import { traiterEcheancier } from "@/modules/circuits/moteur";
 import { produireEnAttente } from "@/modules/documents/documents";
 import { gotenberg } from "@/modules/documents/gotenberg";
 import { analyserEnAttente, nettoyerEnvois, reglageAntivirus } from "@/modules/ged/analyse";
+import { envoyerCourriels, type BilanCourriels } from "@/modules/notifications/notifications";
 
 // Les tâches de fond d'un pays, appelées par la cron (route /api/taches) ou
 // à la main (pnpm echeancier) : relances et dépassements de délais, analyses
 // antivirus restées en attente, envois abandonnés, documents restés en
-// préparation (Gotenberg arrêté ou trop lent au moment du geste). Rejouables sans effet de
-// bord : chaque tâche ne traite que ce qui reste à faire.
+// préparation (Gotenberg arrêté ou trop lent au moment du geste), courriels des
+// notifications non lues (en dernier : ils reprennent celles des tâches
+// précédentes). Rejouables sans effet de bord : chaque tâche ne traite que ce
+// qui reste à faire.
 
 export type Bilan = {
   pays: CodePays;
@@ -21,6 +25,7 @@ export type Bilan = {
   antivirus: Record<string, number>;
   envoisNettoyes: number;
   documents: { prets: number; echecs: number; restants: number };
+  courriels: BilanCourriels;
 };
 
 export async function executerTaches(pays: CodePays, maintenant = new Date()): Promise<Bilan> {
@@ -32,5 +37,10 @@ export async function executerTaches(pays: CodePays, maintenant = new Date()): P
   const envoisNettoyes = await nettoyerEnvois(sql, s3);
   const adresse = configPays(pays).gotenberg;
   const documents = await produireEnAttente(sql, s3, adresse ? gotenberg(adresse) : null, pays);
-  return { pays, jour, echeancier, antivirus, envoisNettoyes, documents };
+  const courriels = await envoyerCourriels(sql, expediteurDuPays(pays), {
+    agence: PAYS[pays].agence,
+    origine: originePublique(pays),
+    fuseau: PAYS[pays].fuseau,
+  });
+  return { pays, jour, echeancier, antivirus, envoisNettoyes, documents, courriels };
 }

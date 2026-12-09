@@ -24,6 +24,7 @@ export type Action =
   | "document_genere"
   | "document_echec"
   | "document_annule"
+  | "notification_courriel"
   | "parametrage"
   | "export";
 
@@ -49,6 +50,7 @@ export const LIBELLES_ACTION: Record<string, string> = {
   document_genere: "Document produit",
   document_echec: "Document non produit",
   document_annule: "Document annulé",
+  notification_courriel: "Notifications envoyées par courriel",
   parametrage: "Paramétrage",
   export: "Export",
 };

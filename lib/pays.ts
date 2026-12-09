@@ -65,6 +65,17 @@ const schemaPays = z.object({
     .string()
     .regex(/^tcp:\/\/[a-z0-9.-]+:\d{1,5}$/i, "Adresse de l'antivirus attendue : tcp://hôte:port.")
     .optional(),
+  /**
+   * Courriel sortant du pays (notifications) : serveur SMTP « smtp://hôte:port »
+   * (STARTTLS si le serveur le propose) ou « smtps://utilisateur:mot-de-passe@hôte:465 »,
+   * et adresse d'expédition. Sans lui, les notifications restent dans l'application.
+   */
+  smtp: z
+    .object({
+      url: z.string().regex(/^smtps?:\/\/\S+$/, "Serveur SMTP attendu : smtp://hôte:port ou smtps://…"),
+      expediteur: z.string().min(3),
+    })
+    .optional(),
 });
 
 export type ConfigPays = z.infer<typeof schemaPays>;
@@ -92,6 +103,7 @@ export function lireConfigPays(code: CodePays, source: Record<string, string | u
     oidc: { agents: oidc("AGENTS"), usagers: oidc("USAGERS") },
     antivirus: v("ANTIVIRUS") || undefined,
     gotenberg: v("GOTENBERG") || undefined,
+    smtp: v("SMTP_URL") ? { url: v("SMTP_URL"), expediteur: v("COURRIEL_EXPEDITEUR") } : undefined,
   };
   const r = schemaPays.safeParse(brut);
   if (!r.success) {

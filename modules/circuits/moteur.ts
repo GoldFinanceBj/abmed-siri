@@ -223,6 +223,20 @@ export async function franchir(sql: Sql, p: Franchissement): Promise<{ etape: st
         statut = ${statut}, clos_le = ${suivante.finale ? tx`now()` : null}
       where id = ${d.id}`;
     await entrerEtape(tx, d.id, suivante, p.jour, feries, p.compteId);
+    // Le demandeur est prévenu quand le dossier attend quelque chose de lui, ou quand il est clos
+    // (sans l'issue : un courriel ne dit pas si la décision accorde ou rejette).
+    if (d.demandeur_id && d.demandeur_id !== p.compteId) {
+      const avis = suivante.finale
+        ? { type: "decision", titre: `${suivante.issue ? "Dossier clos" : "Décision rendue"} · ${d.numero}` }
+        : suivante.acteur === "demandeur"
+          ? { type: "action_demandeur", titre: `Action attendue de votre part · ${d.numero}` }
+          : null;
+      if (avis) {
+        await tx`
+          insert into notification (compte_id, dossier_id, type, titre)
+          values (${d.demandeur_id}, ${d.id}, ${avis.type}, ${avis.titre})`;
+      }
+    }
     const documents: { id: string; evenement: Evenement }[] = [];
     if (t.documents.length && (!p.pays || !p.origine)) throw new Error("franchir : pays et origine requis pour produire des documents.");
     for (const code of t.documents) {

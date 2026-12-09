@@ -291,6 +291,10 @@ d("documents d'un dossier (base et stockage réels)", () => {
     expect(Number(doc!.taille)).toBe(PDF_FACTICE.length);
     expect(doc!.nom_fichier).toBe("Décision d'essai DOC-2027-00001.pdf");
     expect(sha((await s3.lire(doc!.cle_stockage))!)).toBe(sha(PDF_FACTICE));
+    // Le demandeur est prévenu une fois que le document est prêt, pas avant ni deux fois.
+    const avis = await sql<{ type: string; titre: string }[]>`
+      select type, titre from notification where compte_id = ${id.demandeur!} and type = 'document'`;
+    expect(avis).toEqual([{ type: "document", titre: `Nouveau document · ${numero}` }]);
   });
 
   it("un document produit ne se modifie ni ne s'efface, même avec un accès direct à la base", async () => {
@@ -330,6 +334,11 @@ d("documents d'un dossier (base et stockage réels)", () => {
     expect(await verifierDocument(sql, doc!.code_verification)).toBeNull();
     const [ev] = await sql<{ action: string }[]>`select action from evenement order by id desc limit 1`;
     expect(ev!.action).toBe("document_echec");
+    // L'agent qui l'a demandé est prévenu de l'échec ; une note interne ne notifie jamais le demandeur.
+    const echecs = await sql<{ compte_id: string }[]>`select compte_id from notification where type = 'document_echec'`;
+    expect(echecs.map((x) => x.compte_id)).toEqual([id.ev!]);
+    const [docs] = await sql<{ n: number }[]>`select count(*)::int as n from notification where compte_id = ${id.demandeur!} and type = 'document'`;
+    expect(docs!.n).toBe(1);
     // La note interne n'existe pas pour le demandeur.
     expect((await documentsVisibles(sql, c.demandeur!, await fiche())).map((x) => x.id)).toEqual([decisionId]);
     expect((await documentsVisibles(sql, c.ev!, await fiche())).map((x) => x.id)).toEqual([noteId, decisionId]);

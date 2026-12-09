@@ -1,12 +1,16 @@
 import Link from "next/link";
+import { Cloche } from "@/composants/cloche";
+import { Icone, type NomIcone } from "@/composants/icones";
 import type { Compte } from "@/lib/autorisation";
 import { peut } from "@/lib/autorisation";
+import { base } from "@/lib/base";
 import type { Pays } from "@/lib/pays";
-import { Icone, type NomIcone } from "@/composants/icones";
+import { resumeNotifications } from "@/modules/notifications/notifications";
 
 // La coque de la maquette validée : rail sombre à gauche (menu par groupes),
-// barre du haut (fil, titre), page. Rendue sur le serveur ; le menu ne montre
-// que ce que les droits du compte ouvrent.
+// barre du haut (fil, titre, cloche), page. Rendue sur le serveur ; le menu ne
+// montre que ce que les droits du compte ouvrent, la cloche que les
+// notifications du compte.
 
 type Entree = { href: string; libelle: string; icone: NomIcone; nombre?: number };
 
@@ -33,7 +37,7 @@ function initiales(nom: string): string {
   return nom.split(/\s+/).filter(Boolean).slice(0, 2).map((m) => m[0]!.toUpperCase()).join("");
 }
 
-export function Coquille({
+export async function Coquille({
   compte,
   pays,
   actif,
@@ -51,6 +55,7 @@ export function Coquille({
   children: React.ReactNode;
 }) {
   const nomComplet = [compte.prenom, compte.nom].filter(Boolean).join(" ");
+  const notifications = await resumeNotifications(base(compte.pays), compte.id);
   return (
     <div className="coque">
       <nav className="rail" aria-label="Menu SIRI">
@@ -91,6 +96,7 @@ export function Coquille({
           <div className="fil-t">{titre}</div>
         </div>
         <span className="esp" />
+        <Cloche nonLues={notifications.nonLues} dernieres={notifications.dernieres} />
         <form action="/api/auth/deconnexion" method="post">
           <button type="submit" className="v-btn ghost deconnexion">
             Se déconnecter

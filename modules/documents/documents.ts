@@ -294,6 +294,11 @@ export async function produireDocument(
         where id = ${l.id} and etat = 'en_preparation'
         returning essais, (select numero from dossier where id = ${l.objet_id}) as dossier`;
       if (r && r.essais >= ESSAIS_MAX) {
+        if (l.cree_par) {
+          await tx`
+            insert into notification (compte_id, dossier_id, type, titre)
+            values (${l.cree_par}, ${l.objet_id}, 'document_echec', ${`Document non produit · ${r.dossier}`})`;
+        }
         await journaliser(tx, {
           action: "document_echec",
           entite: "dossier",
@@ -306,11 +311,21 @@ export async function produireDocument(
     });
   }
   const sha256 = createHash("sha256").update(pdf).digest("hex");
-  const [fait] = await sql`
-    update document set etat = 'pret', cle_stockage = ${cle}, nom_fichier = ${nom}, taille = ${pdf.length}, sha256 = ${sha256},
-      produit_le = now(), erreur = null
-    where id = ${l.id} and etat = 'en_preparation'
-    returning id`;
+  const fait = await sql.begin(async (tx) => {
+    const [f] = await tx<{ visibilite: string }[]>`
+      update document set etat = 'pret', cle_stockage = ${cle}, nom_fichier = ${nom}, taille = ${pdf.length}, sha256 = ${sha256},
+        produit_le = now(), erreur = null
+      where id = ${l.id} and etat = 'en_preparation'
+      returning visibilite`;
+    // Un document adressé au demandeur le lui signale, une fois prêt.
+    if (f?.visibilite === "dossier") {
+      await tx`
+        insert into notification (compte_id, dossier_id, type, titre)
+        select d.demandeur_id, d.id, 'document', 'Nouveau document · ' || d.numero
+        from dossier d where d.id = ${l.objet_id} and d.demandeur_id is not null`;
+    }
+    return f;
+  });
   if (!fait) {
     await stockage.supprimer(cle).catch(() => undefined);
     return "deja";
