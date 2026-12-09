@@ -181,6 +181,11 @@ export function peutSignerDecisionInspection(c: Compte): boolean {
   return c.espace === "agents" && peut(c, "inspection.signer");
 }
 
+/** L'ordre de mission se signe par le directeur général (maquette : « ordre au parapheur du DG »). */
+export function peutSignerOrdreMission(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "inspection.signer");
+}
+
 export function peutVoirSuitesPenales(c: Compte): boolean {
   return c.espace === "agents" && peut(c, "inspection.penal");
 }

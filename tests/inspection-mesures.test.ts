@@ -14,7 +14,7 @@ import { PARAMETRE_EXEMPLE } from "@/modules/inspection/exemple";
 import { actionsEnAttente, actionsImmediates, evaluerAlerte, leverMesure, maintenirMesure, MODELE_PV, notifierMaintien, produireProcesVerbal, type ContexteMesures } from "@/modules/inspection/mesures";
 import { controlerLevee, controlerMaintien, controlerNotificationMesure, decisionAvant, echeancesAlerte, pvIncomplet } from "@/modules/inspection/mesures-regles";
 import { programmerMission, validerMission } from "@/modules/inspection/missions";
-import { deposerFichier, synchroniser, type Contexte } from "@/modules/inspection/releve";
+import { deposerFichier, paquetMission, releveDeMission, synchroniser, type Contexte } from "@/modules/inspection/releve";
 import { schemaSynchronisation } from "@/modules/inspection/releve-regles";
 import type { Parametre } from "@/modules/inspection/regles";
 import { baseEssai, ESSAI_PG_URL } from "@/tests/base-essai";
@@ -326,6 +326,9 @@ describe.skipIf(!ESSAI_PG_URL || !S3)("actions immédiates sur site (base et sto
       document: { etat: "en_preparation" },
     });
     expect(await actionsEnAttente(sql)).toEqual({ alertes: 0, mesures: 0 });
+    // Les signatures des procès-verbaux ne passent pas pour la signature de clôture.
+    expect((await releveDeMission(sql, missionId)).get(etab)?.signatures ?? []).toEqual([]);
+    expect((await paquetMission(terrain("koffi"), REF)).etablissements[0]!.releve.signatures).toBe(0);
     const operations = await sql<{ op: string }[]>`
       select coalesce(details->>'operation', details->>'geste') as op from evenement where entite = 'mission' and entite_id = ${missionId} order by id`;
     expect(operations.map((x) => x.op)).toEqual(

@@ -2,11 +2,12 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { notFound } from "next/navigation";
 import { signerDecisionAction } from "@/app/actions/decisions";
+import { signerOrdreMissionAction } from "@/app/actions/ordre-mission";
 import { attesterSignatureAction } from "@/app/actions/suites";
 import { Coquille } from "@/composants/coquille";
 import { Icone } from "@/composants/icones";
 import { Geste } from "@/composants/inspection/suites";
-import { exigerCompte, peutSignerCourrierInspection, peutSignerDecisionInspection } from "@/lib/autorisation";
+import { exigerCompte, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { aujourdhui, formatDate, formatHorodatage, pluriel } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
@@ -20,12 +21,13 @@ export const metadata = { title: "Parapheur · SIRI" };
 
 const FAITS: Record<string, string> = {
   signee: "Signature inscrite au journal : la pièce suit son cours (notification, envoi).",
+  ordre_signe: "Ordre de mission signé, inscrit au journal : l'équipe d'inspection est avisée.",
 };
 const ETATS_DOCUMENT: Record<string, string> = { en_preparation: "PDF en préparation", pret: "PDF prêt", echec: "échec de production du PDF", annule: "annulé" };
 
 export default async function Parapheur({ searchParams }: { searchParams: Promise<{ fait?: string }> }) {
   const compte = await exigerCompte("agents");
-  if (!peutSignerCourrierInspection(compte) && !peutSignerDecisionInspection(compte)) notFound();
+  if (!peutSignerCourrierInspection(compte) && !peutSignerDecisionInspection(compte) && !peutSignerOrdreMission(compte)) notFound();
   const { pays, infos } = await paysCourant();
   const jour = aujourdhui(new Date(), infos.fuseau);
   const pieces = await parapheur(base(pays), compte, jour);
@@ -57,7 +59,7 @@ export default async function Parapheur({ searchParams }: { searchParams: Promis
           <Icone n="signature" s={22} />
           <div>
             <b>Parapheur vide</b>
-            <div className="v-help">Les lettres, certificats et décisions de l&apos;inspection arrivent ici dès qu&apos;ils sont préparés.</div>
+            <div className="v-help">Les ordres de mission, lettres, certificats et décisions de l&apos;inspection arrivent ici dès qu&apos;ils sont préparés.</div>
           </div>
         </div>
       )}
@@ -80,7 +82,7 @@ function Pdf({ d, libelle }: { d: { id: string; numero: string; etat: string }; 
 function Carte({ x, i, jour, fuseau }: { x: PieceParapheur; i: number; jour: string; fuseau: string }) {
   const prepare = formatHorodatage(x.prepareLe, fuseau).slice(0, 10);
   const geste =
-    x.genre === "courrier" ? attesterSignatureAction : x.genre === "decision" ? signerDecisionAction : null;
+    x.genre === "ordre" ? signerOrdreMissionAction : x.genre === "courrier" ? attesterSignatureAction : x.genre === "decision" ? signerDecisionAction : null;
   return (
     <article className={`tc sig${x.signee ? " fait" : " warn"}`} style={{ "--i": Math.min(i, 12) } as CSSProperties}>
       <div className="tc-h">
@@ -89,7 +91,7 @@ function Carte({ x, i, jour, fuseau }: { x: PieceParapheur; i: number; jour: str
       </div>
       <div className="tc-o">{x.titre}</div>
       <div className="tc-d">
-        <Icone n={x.genre === "programme" ? "seance" : "etab"} s={14} />
+        <Icone n={x.genre === "programme" ? "seance" : x.genre === "ordre" ? "camion" : "etab"} s={14} />
         <span>
           {x.objet} · {x.genre === "programme" ? `année ${x.reference}` : x.reference}
         </span>
@@ -112,7 +114,7 @@ function Carte({ x, i, jour, fuseau }: { x: PieceParapheur; i: number; jour: str
           cache={x.cache}
           resume="J'ai signé cette pièce…"
           aide="Signature manuscrite : vous attestez l'avoir signée, à cette date."
-          champs={[{ t: "date", nom: "le", libelle: "Signée le", requis: true, min: prepare, max: jour, defaut: jour }]}
+          champs={[{ t: "date", nom: "le", libelle: "Signée le", requis: true, min: aujourdhui(x.prepareLe, fuseau), max: jour, defaut: jour }]}
           bouton="Inscrire la signature"
         />
       ) : null}

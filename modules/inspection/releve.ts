@@ -157,6 +157,8 @@ export type Paquet = {
   photosMax: number;
   /** Délais de l'alerte et de la décision sur une mesure, pour les dire sur place (absents d'un paquet ancien). */
   delais?: { evaluation_heures: number; information_dg_heures: number; mesure_decision_jours: number };
+  /** Ordre de mission signé, à présenter à l'ouverture (absent d'un paquet ancien ; nul s'il n'est pas encore signé). */
+  ordre?: { numero: string; code: string; signe_le: string; signe_par: string } | null;
   etablissements: EtablissementPaquet[];
   produits: ProduitPaquet[];
 };
@@ -217,7 +219,7 @@ export async function paquetMission(ctx: Contexte, reference: string): Promise<P
     select etablissement_id, point, count(*)::int as n from releve_fichier
     where mission_id = ${f.id} and nature = 'photo' group by etablissement_id, point`;
   const signatures = await sql<{ etablissement_id: string; n: number }[]>`
-    select etablissement_id, count(*)::int as n from visite_signature where mission_id = ${f.id} group by etablissement_id`;
+    select etablissement_id, count(*)::int as n from visite_signature where mission_id = ${f.id} and objet = 'cloture' group by etablissement_id`;
 
   const produits = await sql<{ id: string; nom: string; forme: string | null; substances: string | null; titulaire: string | null; numero: string | null; statut: string | null; expire_le: string | null }[]>`
     select p.id, p.nom, p.forme, coalesce(o.sigle, o.raison_sociale) as titulaire,
@@ -233,6 +235,10 @@ export async function paquetMission(ctx: Contexte, reference: string): Promise<P
     order by lower(p.nom)
     limit ${PRODUITS_MAX}`;
 
+  const [om] = await sql<{ numero: string; code: string; signe_le: string; signe_par: string }[]>`
+    select d.numero, d.code_verification as code, o.signe_le, concat_ws(' ', c.prenom, c.nom) as signe_par
+    from ordre_mission o join document d on d.id = o.document_id join compte c on c.id = o.signe_par
+    where o.mission_id = ${f.id} and o.statut = 'signe'`;
   const ordre = new Map(ids.map((id, i) => [id, i]));
   const paquet: Paquet = {
     format: 1,
@@ -251,6 +257,7 @@ export async function paquetMission(ctx: Contexte, reference: string): Promise<P
     },
     photosMax: f.parametre.parametre.photos_max,
     delais: { ...f.parametre.parametre.alerte, mesure_decision_jours: f.parametre.parametre.mesure_decision_jours },
+    ordre: om ?? null,
     etablissements: etabs
       .sort((a, b) => ordre.get(a.id)! - ordre.get(b.id)!)
       .map((e) => ({
@@ -579,7 +586,7 @@ export async function releveDeMission(sql: Sql, missionId: string): Promise<Map<
     from releve_fichier where mission_id = ${missionId} and nature = 'photo' group by etablissement_id, point`;
   const signatures = await sql<{ etablissement_id: string; nom: string; qualite: string; refus: boolean; motif_refus: string | null; signee_le: Date; par: string }[]>`
     select s.etablissement_id, s.nom, s.qualite, s.refus, s.motif_refus, s.signee_le, concat_ws(' ', c.prenom, c.nom) as par
-    from visite_signature s join compte c on c.id = s.recueillie_par where s.mission_id = ${missionId} order by s.signee_le`;
+    from visite_signature s join compte c on c.id = s.recueillie_par where s.mission_id = ${missionId} and s.objet = 'cloture' order by s.signee_le`;
 
   const r = new Map<string, ReleveEtablissement>();
   const de = (e: string) => {

@@ -49,7 +49,7 @@ export type ContexteInscription = { compte: Compte; jour: string; adresseIp?: st
 const nomDe = (c: Compte) => [c.prenom, c.nom].filter(Boolean).join(" ");
 
 /** Comptes actifs de l'espace agents qui tiennent l'un de ces droits ce jour, ou le suppléent. */
-async function comptesAyantDroit(sql: Executeur, droits: string[], jour: string): Promise<string[]> {
+export async function comptesAyantDroit(sql: Executeur, droits: string[], jour: string): Promise<string[]> {
   const l = await sql<{ id: string }[]>`
     with titulaires as (
       select distinct a.compte_id from affectation a

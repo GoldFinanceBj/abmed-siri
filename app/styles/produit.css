@@ -469,6 +469,10 @@ a.cherche{text-decoration:none}
 .mis-format .v-field span{font-size:12.5px;color:var(--ink-3)}
 .mis-format .v-input{height:36px;width:auto}
 .mis-fmt{margin:0 0 12px}
+.tr-om{margin:6px 0 0;max-width:72ch}
+.mis-o{display:grid;gap:6px;margin-top:6px}
+.mis-od{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.mis-om{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px 0;border-top:1px solid var(--line-2)}
 @container (max-width:560px){.mis-prep>li{grid-template-columns:24px minmax(0,1fr)}.mis-prep>li>:last-child{grid-column:2}}
 
 /* Inspection → programmer une mission (trois étapes) */

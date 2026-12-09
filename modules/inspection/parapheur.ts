@@ -1,19 +1,20 @@
 import "server-only";
-import { peutSignerCourrierInspection, peutSignerDecisionInspection, type Compte } from "@/lib/autorisation";
+import { peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, type Compte } from "@/lib/autorisation";
 import type { Sql } from "@/lib/base";
 import { LIBELLES_NATURE_DECISION, type NatureDecision } from "@/modules/inspection/decisions-regles";
 import { slugMission } from "@/modules/inspection/programmation";
 import { LIBELLES_COURRIER, type NatureCourrier } from "@/modules/inspection/suites-regles";
 
 // Parapheur du directeur général (maquette : E.parapheur) : ce qui attend sa
-// signature dans l'inspection — lettres des suites, certificats et décisions,
-// programme annuel visé — et ce qu'il a signé ces trente derniers jours.
+// signature dans l'inspection — ordres de mission, lettres des suites,
+// certificats et décisions, programme annuel visé — et ce qu'il a signé ces
+// trente derniers jours.
 // Chaque pièce ne figure que si le compte a le droit de la signer ; la
 // signature elle-même reste le geste de l'écran d'origine, relu par le
 // serveur.
 
 export type PieceParapheur = {
-  genre: "courrier" | "decision" | "programme";
+  genre: "ordre" | "courrier" | "decision" | "programme";
   id: string;
   titre: string;
   /** Établissement et mission, ou programme. */
@@ -37,6 +38,38 @@ const RECENTS_JOURS = 30;
 export async function parapheur(sql: Sql, compte: Compte, jour: string): Promise<PieceParapheur[]> {
   const depuis = new Date(Date.parse(`${jour}T00:00:00Z`) - RECENTS_JOURS * 86_400_000).toISOString().slice(0, 10);
   const pieces: PieceParapheur[] = [];
+  if (peutSignerOrdreMission(compte)) {
+    const l = await sql<{
+      id: string; reference: string; debut: string; fin: string; n: number; premier: string;
+      document_id: string; document_numero: string; document_etat: string; cree_le: Date; signe_le: string | null; signe_nom: string | null;
+    }[]>`
+      select o.id, m.reference, m.debut, m.fin,
+             (select count(*)::int from mission_etablissement x where x.mission_id = m.id) as n,
+             (select e.nom from mission_etablissement x join etablissement e on e.id = x.etablissement_id where x.mission_id = m.id order by x.ordre limit 1) as premier,
+             d.id as document_id, d.numero as document_numero, d.etat as document_etat,
+             o.cree_le, o.signe_le, nullif(concat_ws(' ', s.prenom, s.nom), '') as signe_nom
+      from ordre_mission o
+      join mission m on m.id = o.mission_id
+      join document d on d.id = o.document_id
+      left join compte s on s.id = o.signe_par
+      where o.statut = 'prepare' or (o.statut = 'signe' and o.signe_le >= ${depuis})
+      order by o.cree_le`;
+    for (const x of l) {
+      pieces.push({
+        genre: "ordre",
+        id: x.id,
+        titre: "Ordre de mission",
+        objet: x.n > 1 ? `${x.premier} et ${x.n - 1} autre${x.n > 2 ? "s" : ""}` : x.premier,
+        reference: x.reference,
+        document: { id: x.document_id, numero: x.document_numero, etat: x.document_etat },
+        jointe: null,
+        lien: `/inspection/missions/${slugMission(x.reference)}#ordre`,
+        prepareLe: x.cree_le,
+        signee: x.signe_le ? { le: x.signe_le, par: x.signe_nom ?? "—" } : null,
+        cache: { ordre: x.id, reference: x.reference, retour: "parapheur" },
+      });
+    }
+  }
   if (peutSignerCourrierInspection(compte)) {
     const l = await sql<{
       id: string; nature: NatureCourrier; reference: string; etablissement_id: string; etablissement: string;
@@ -134,9 +167,11 @@ export async function parapheur(sql: Sql, compte: Compte, jour: string): Promise
 export async function aSignerParapheur(sql: Sql, compte: Compte): Promise<number> {
   const courriers = peutSignerCourrierInspection(compte);
   const decisions = peutSignerDecisionInspection(compte);
-  if (!courriers && !decisions) return 0;
+  const ordres = peutSignerOrdreMission(compte);
+  if (!courriers && !decisions && !ordres) return 0;
   const [r] = await sql<{ n: number }[]>`
-    select (case when ${courriers} then (select count(*)::int from courrier_inspection l join document d on d.id = l.document_id
+    select (case when ${ordres} then (select count(*)::int from ordre_mission where statut = 'prepare') else 0 end)
+         + (case when ${courriers} then (select count(*)::int from courrier_inspection l join document d on d.id = l.document_id
                                          where l.signature_requise and l.signee_le is null and d.annule_le is null) else 0 end)
          + (case when ${decisions} then (select count(*)::int from decision_inspection where statut = 'preparee')
                                       + (select count(*)::int from programme_inspection where statut = 'vise') else 0 end) as n`;

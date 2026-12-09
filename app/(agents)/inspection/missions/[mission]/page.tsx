@@ -1,17 +1,20 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { annulerMissionAction, choisirFormatAction, cocherPreparationAction, renvoyerMissionAction, validerMissionAction } from "@/app/actions/inspection";
+import { genererOrdreMissionAction, retirerOrdreMissionAction, signerOrdreMissionAction } from "@/app/actions/ordre-mission";
 import { Coquille } from "@/composants/coquille";
 import { BoutonAction } from "@/composants/formulaire";
 import { Icone } from "@/composants/icones";
 import { AvancementMission, periode } from "@/composants/inspection/commun";
 import { ReleveTerrain } from "@/composants/inspection/releve";
 import { ChoixFormat, GesteMotif } from "@/composants/inspection/gestes";
-import { exigerCompte, peut, peutAnnulerMission, peutPreparerMission, peutReleverMission, peutVoirInspection } from "@/lib/autorisation";
+import { Geste } from "@/composants/inspection/suites";
+import { exigerCompte, peut, peutAnnulerMission, peutPreparerMission, peutReleverMission, peutSignerOrdreMission, peutVoirInspection } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { aujourdhui, formatDate, formatHorodatage, pluriel } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
-import { ficheMission, preparation } from "@/modules/inspection/missions";
+import { ficheMission, preparation, type FicheMission } from "@/modules/inspection/missions";
+import { ordreCourant, ordresDeMission, POINT_ORDRE, type OrdreLu } from "@/modules/inspection/ordre-mission";
 import { releveDeMission } from "@/modules/inspection/releve";
 import { resumeRapports } from "@/modules/inspection/rapport";
 import { LIBELLES_STATUT_RAPPORT } from "@/modules/inspection/rapport-regles";
@@ -30,7 +33,11 @@ const FAITS: Record<string, string> = {
   preparation: "Point de préparation enregistré, horodaté et inscrit au journal.",
   programmee: "Mission programmée, inscrite au journal.",
   corrigee: "Mission corrigée et soumise de nouveau au directeur de l'inspection.",
+  ordre_genere: "Ordre de mission généré, inscrit au journal : il part au parapheur du directeur général ; le PDF se prépare.",
+  ordre_signe: "Ordre de mission signé, inscrit au journal : le point de préparation est fait et l'équipe d'inspection est avisée.",
+  ordre_retire: "Ordre de mission retiré, avec votre motif : vous pouvez en générer un autre.",
 };
+const ETATS_DOCUMENT: Record<string, string> = { en_preparation: "PDF en préparation", pret: "PDF prêt", echec: "échec de production du PDF" };
 
 export default async function Mission({ params, searchParams }: { params: Promise<{ mission: string }>; searchParams: Promise<{ fait?: string }> }) {
   const compte = await exigerCompte("agents");
@@ -51,6 +58,9 @@ export default async function Mission({ params, searchParams }: { params: Promis
   const relever = m.statut === "validee" && peutReleverMission(compte, m.equipe.map((x) => x.id));
   const [rapports, suites] = m.statut === "validee" ? await Promise.all([resumeRapports(sql, m.id), resumeSuites(sql, m.id)]) : [null, null];
   const jour = aujourdhui(new Date(), infos.fuseau);
+  const ordres = m.statut === "validee" ? await ordresDeMission(sql, m.id) : [];
+  const droitsOrdre = { preparer, signer: peutSignerOrdreMission(compte) };
+  const pointOrdre = prep.points.some((x) => x.code === POINT_ORDRE);
   const conclusionDe = (code: string | null) => (code ? m.parametre.parametre.conclusions.find((c) => c.code === code)?.libelle ?? code : null);
 
   return (
@@ -190,7 +200,7 @@ export default async function Mission({ params, searchParams }: { params: Promis
         {!prep.prete ? <p className="v-help">Pas de départ sans : {prep.manquants.join(", ")}.</p> : null}
         <ul className="mis-prep">
           {prep.points.map((x) => (
-            <li key={x.code} className={x.fait ? "fait" : ""}>
+            <li key={x.code} className={x.fait ? "fait" : ""} id={x.code === POINT_ORDRE ? "ordre" : undefined}>
               <span className="mis-c" aria-hidden="true">
                 {x.fait ? <Icone n="check" s={14} w={2.4} /> : null}
               </span>
@@ -206,6 +216,7 @@ export default async function Mission({ params, searchParams }: { params: Promis
                     {x.faitPar ? ` par ${x.faitPar}` : ""}
                   </span>
                 ) : null}
+                {x.code === POINT_ORDRE ? <OrdreMission m={m} ordres={ordres} droits={droitsOrdre} jour={jour} fuseau={infos.fuseau} /> : null}
               </div>
               {x.code === "format" ? (
                 preparer ? (
@@ -213,6 +224,8 @@ export default async function Mission({ params, searchParams }: { params: Promis
                 ) : (
                   <span>{m.format ? LIBELLES_FORMAT[m.format] : "—"}</span>
                 )
+              ) : x.code === POINT_ORDRE ? (
+                <BoutonGenerer m={m} ordres={ordres} preparer={preparer} />
               ) : !x.fait && preparer ? (
                 <BoutonAction action={cocherPreparationAction} cache={{ ...cache, point: x.code }} libelle="Fait" titre={`Marquer « ${x.libelle} » comme fait`} />
               ) : null}
@@ -228,8 +241,108 @@ export default async function Mission({ params, searchParams }: { params: Promis
             )}
           </div>
         ) : null}
+        {!pointOrdre && m.statut === "validee" ? (
+          <div className="mis-om" id="ordre">
+            <div className="mis-pt">
+              <b>Ordre de mission</b>
+              <OrdreMission m={m} ordres={ordres} droits={droitsOrdre} jour={jour} fuseau={infos.fuseau} />
+            </div>
+            <BoutonGenerer m={m} ordres={ordres} preparer={preparer} />
+          </div>
+        ) : null}
         <p className="v-help">Chaque point fait est horodaté, inscrit au journal, et ne se défait pas.</p>
       </section>
     </Coquille>
+  );
+}
+
+/** « Générer » : une mission validée, sans ordre en cours, par qui la prépare. */
+function BoutonGenerer({ m, ordres, preparer }: { m: FicheMission; ordres: OrdreLu[]; preparer: boolean }) {
+  if (m.statut !== "validee" || !preparer || ordreCourant(ordres)) return null;
+  return (
+    <BoutonAction
+      action={genererOrdreMissionAction}
+      cache={{ reference: m.reference }}
+      libelle={ordres.length ? "Générer de nouveau" : "Générer"}
+      titre="Générer l'ordre de mission et l'envoyer au parapheur du directeur général"
+    />
+  );
+}
+
+function Pdf({ d }: { d: OrdreLu["document"] }) {
+  if (d.annule) return <>{d.numero} · annulé</>;
+  return d.etat === "pret" ? (
+    <a href={`/api/documents/${d.id}`} target="_blank" rel="noreferrer">
+      {d.numero}
+    </a>
+  ) : (
+    <>
+      {d.numero} · {ETATS_DOCUMENT[d.etat] ?? d.etat}
+    </>
+  );
+}
+
+/**
+ * L'ordre de mission dans la préparation (maquette : « Lettres et ordre de
+ * mission », Générer → parapheur du DG) : l'ordre en cours, ses gestes
+ * (signature au parapheur, retrait motivé), les ordres retirés.
+ */
+function OrdreMission({
+  m,
+  ordres,
+  droits,
+  jour,
+  fuseau,
+}: {
+  m: FicheMission;
+  ordres: OrdreLu[];
+  droits: { preparer: boolean; signer: boolean };
+  jour: string;
+  fuseau: string;
+}) {
+  if (m.statut !== "validee") return <span className="v-help">Se génère une fois la mission validée : son dossier est alors ouvert.</span>;
+  const o = ordreCourant(ordres);
+  const retires = ordres.filter((x) => x.statut === "retire");
+  return (
+    <div className="mis-o">
+      {o ? (
+        <div className="mis-od">
+          <span className={`v-tag ${o.statut === "signe" ? "t-fait" : "t-cours"}`}>{o.statut === "signe" ? `Signé le ${formatDate(o.signe!.le)}` : "Au parapheur du directeur général"}</span>
+          <span>
+            <Pdf d={o.document} />
+            {o.statut === "signe"
+              ? ` · signé par ${o.signe!.par} · code de vérification ${o.document.code}`
+              : ` · généré le ${formatHorodatage(o.creeLe, fuseau)} par ${o.creePar}`}
+          </span>
+        </div>
+      ) : (
+        <span className="v-help">Pas encore généré : il reprend la référence, les dates, le format, l&apos;équipe et les établissements de la mission.</span>
+      )}
+      {o?.statut === "prepare" && droits.signer ? (
+        <Geste
+          action={signerOrdreMissionAction}
+          cache={{ ordre: o.id, reference: m.reference }}
+          resume="J'ai signé l'ordre de mission…"
+          aide="Signature manuscrite : vous attestez l'avoir signé, à cette date. L'équipe d'inspection est alors avisée."
+          champs={[{ t: "date", nom: "le", libelle: "Signé le", requis: true, min: aujourdhui(o.creeLe, fuseau), max: jour, defaut: jour }]}
+          bouton="Inscrire la signature"
+        />
+      ) : null}
+      {o?.statut === "prepare" && (droits.preparer || droits.signer) ? (
+        <GesteMotif
+          action={retirerOrdreMissionAction}
+          cache={{ ordre: o.id, reference: m.reference }}
+          resume="Retirer l'ordre…"
+          aide="Une erreur, un refus de signature : l'ordre est retiré et son PDF annulé ; vous en générez un autre."
+          bouton="Retirer l'ordre de mission"
+          danger
+        />
+      ) : null}
+      {retires.map((x) => (
+        <span key={x.id} className="v-help">
+          {x.document.numero} retiré le {formatHorodatage(x.retrait!.le, fuseau)} par {x.retrait!.par} : {x.retrait!.motif}
+        </span>
+      ))}
+    </div>
   );
 }

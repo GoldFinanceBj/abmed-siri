@@ -4,7 +4,7 @@ import { Cloche } from "@/composants/cloche";
 import { Icone } from "@/composants/icones";
 import { Palette } from "@/composants/palette";
 import type { Compte } from "@/lib/autorisation";
-import { peut, peutSignerCourrierInspection, peutSignerDecisionInspection, peutVoirInspection } from "@/lib/autorisation";
+import { peut, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, peutVoirInspection } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import type { Pays } from "@/lib/pays";
 import { actionsEnAttente } from "@/modules/inspection/mesures";
@@ -29,7 +29,7 @@ export function menuDe(c: Compte, nombres: { taches?: number; parapheur?: number
       [
         { href: "/aujourdhui", libelle: "Mes tâches", court: "Tâches", icone: "taches", nombre: nombres.taches },
         { href: "/dossiers", libelle: "Dossiers", icone: "dossiers" },
-        ...(c.espace === "agents" && (peutSignerCourrierInspection(c) || peutSignerDecisionInspection(c))
+        ...(c.espace === "agents" && (peutSignerCourrierInspection(c) || peutSignerDecisionInspection(c) || peutSignerOrdreMission(c))
           ? [{ href: "/parapheur", libelle: "Parapheur", icone: "signature" as const, nombre: nombres.parapheur }]
           : []),
       ],

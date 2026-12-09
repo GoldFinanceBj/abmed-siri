@@ -143,6 +143,7 @@ app/
   actions/suites.ts            suites du rapport : lettres, réponse, avis, relance, délai, clôture (PDF après la réponse)
   actions/decisions.ts         décisions et suites d'une inspection close : préparer, signer, notifier, retirer,
                                transmettre, contrôler (PDF après la réponse)
+  actions/ordre-mission.ts     ordre de mission : générer, signer (parapheur), retirer (PDF après la réponse)
   api/inspection/photos/[id]   photo saine du relevé : droits, journal, URL signée de 60 s
   actions/inspection-parametrage.ts  réglages de l'inspection : brouillon, enregistrement, abandon, publication
                                (parametrage.inspection)
@@ -219,6 +220,8 @@ modules/
                                mesures-regles.ts (pur : types, signataires du PV, échéances, maintien,
                                levée), mesures.ts (alertes et mesures reçues de la tablette, PV, évaluation,
                                maintien, notification, levée ; lectures et compteur),
+                               ordre-mission.ts (génération après validation, signature du DG, point de
+                               préparation, avis aux inspecteurs, retrait ; lectures),
                                parapheur.ts (pièces à signer d'un compte, compteur du menu)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « / »), cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
@@ -851,5 +854,25 @@ qu'appeler les server actions).
   triggers : évaluation, maintien, notification et levée inscrits une
   fois ; pas d'effacement ni de troncature. Journal : `alerte_evaluee`,
   `mesure_maintenue`, `maintien_notifie`, `mesure_levee`, `pv_produit`,
-  et la synchronisation compte alertes et mesures. À suivre (#39c-3) :
-  ordre de mission en modèle de document, avis aux inspecteurs.
+  et la synchronisation compte alertes et mesures.
+- **09/12/2026** : ordre de mission (lot 2, migration 0019). Une fois la
+  mission **validée**, l'équipe (droit de préparer la mission) **génère**
+  l'ordre depuis la fiche mission, point « Lettres et ordre de mission » :
+  un document du dossier de la mission (modèle `inspection_ordre_mission`,
+  fictif, **à publier dans chaque instance** ; refus clair sinon), prérempli
+  (référence, type, dates, format, équipe avec l'inspecteur principal,
+  établissements avec catégorie et adresse). Il part au **parapheur** du
+  DG (`inspection.signer`), qui le signe (date ni future ni antérieure à la
+  préparation) : le point de préparation `ordre_mission` est alors fait à
+  son nom, et les inspecteurs de l'équipe sont **notifiés** (hors
+  signataire). Avant signature, il se **retire** avec un motif (document
+  annulé) et se génère de nouveau ; un seul ordre en cours par mission.
+  La **tablette** précharge l'ordre signé et l'affiche (numéro, date,
+  signataire, code de vérification à présenter à l'ouverture) ; sans
+  ordre signé, elle le signale. **Immuabilité** par triggers : ordre né
+  préparé après la validation, passage préparé → signé ou retiré
+  seulement, signature et retrait inscrits une fois, pas d'effacement.
+  Journal : `ordre_prepare`, `ordre_signe`, `ordre_retire`. Correction au
+  passage : les signatures du PV (#39c-2) étaient comptées comme
+  signatures de clôture du relevé (`objet = 'cloture'` manquait) ; test
+  de non-régression ajouté.

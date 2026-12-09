@@ -72,3 +72,18 @@ procès-verbal »).
 ```bash
 pnpm modele:publier -- --pays bj --code inspection_pv --fonction ri --libelle "Procès-verbal de mesure conservatoire" --fichier infra/modeles/inspection_pv.html
 ```
+
+## Ordre de mission
+
+Un code de plus (fonction `ri`, `modules/inspection/ordre-mission.ts`,
+`MODELE_ORDRE`) : l'ordre de mission d'une inspection validée, généré par
+l'équipe qui prépare la mission et signé par le directeur général au
+parapheur. Sans lui, la génération est refusée avec un message clair.
+
+| Code | Libellé proposé | Fichier |
+|---|---|---|
+| `inspection_ordre_mission` | Ordre de mission | `inspection_ordre_mission.html` |
+
+```bash
+pnpm modele:publier -- --pays bj --code inspection_ordre_mission --fonction ri --libelle "Ordre de mission" --fichier infra/modeles/inspection_ordre_mission.html
+```

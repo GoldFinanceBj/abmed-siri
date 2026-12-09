@@ -60,6 +60,16 @@ export function ReleveMission({ paquet, etat, moi, coffre, changer, signaler }: 
           {paquet.mission.reference} · {e.nom}
         </div>
         <h2 className="v-serif tr-t">Grille « {e.categorieLibelle} »</h2>
+        {paquet.ordre ? (
+          <p className="v-help tr-om">
+            Ordre de mission {paquet.ordre.numero}, signé le {date(paquet.ordre.signe_le)} par {paquet.ordre.signe_par} : à présenter à l&apos;ouverture ; l&apos;établissement
+            le vérifie sur la page « Vérifier un document » de SIRI avec le code {paquet.ordre.code}.
+          </p>
+        ) : paquet.ordre === null ? (
+          <p className="v-help tr-om">
+            <span className="v-tag t-warn">Ordre de mission non signé</span> au préchargement : emportez l&apos;ordre papier ou préchargez de nouveau une fois signé.
+          </p>
+        ) : null}
       </div>
       <Fiche e={e} />
       <Journee e={e} etat={etat} moi={moi} coffre={coffre} changer={changer} signaler={signaler} />
