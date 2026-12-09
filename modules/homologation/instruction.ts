@@ -59,7 +59,7 @@ import type { Parametre, TypeDemande } from "@/modules/homologation/regles";
 // l'échéance de la réponse ; au dernier passage permis, des insuffisances
 // persistantes rejettent la demande.
 
-type Tx = postgres.TransactionSql<{ dateSeule: string }>;
+export type Tx = postgres.TransactionSql<{ dateSeule: string }>;
 type Executeur = Sql | Tx;
 
 export type ContexteInstruction = {
@@ -159,12 +159,12 @@ export type EtatInstruction = {
   motifs: Option[];
 };
 
-type LigneHomologation = {
+export type LigneHomologation = {
   parametre_id: string; type_code: string; canal: "portail" | "hors_plateforme"; depose_le: string | null;
   organisation_id: string | null; demandeur_id: string | null;
 };
 
-async function ligneDemande(sql: Executeur, dossierId: string): Promise<LigneHomologation | null> {
+export async function ligneDemande(sql: Executeur, dossierId: string): Promise<LigneHomologation | null> {
   const [h] = await sql<LigneHomologation[]>`
     select h.parametre_id, h.type_code, h.canal, h.depose_le, d.organisation_id, d.demandeur_id
     from demande_homologation h join dossier d on d.id = h.dossier_id
@@ -172,7 +172,7 @@ async function ligneDemande(sql: Executeur, dossierId: string): Promise<LigneHom
   return h ?? null;
 }
 
-async function reglagesDe(sql: Executeur, h: LigneHomologation): Promise<{ parametre: Parametre; type: TypeDemande }> {
+export async function reglagesDe(sql: Executeur, h: LigneHomologation): Promise<{ parametre: Parametre; type: TypeDemande }> {
   const r = await parametreVersion(sql, h.parametre_id);
   if (!r) throw new Error("Demande d'homologation sans version de réglages lisible.");
   const type = r.parametre.types.find((x) => x.code === h.type_code);
@@ -190,7 +190,7 @@ async function versionsDesPieces(sql: Executeur, dossierId: string): Promise<Map
   return new Map(l.map((x) => [x.libelle, x.version]));
 }
 
-const nom = (prenom: string | null, n: string | null) => (n ? [prenom, n].filter(Boolean).join(" ") : null);
+export const nom = (prenom: string | null, n: string | null) => (n ? [prenom, n].filter(Boolean).join(" ") : null);
 
 async function examensDe(sql: Executeur, dossierId: string): Promise<ExamenLu[]> {
   const l = await sql<{
@@ -252,7 +252,7 @@ async function echantillonsDe(sql: Executeur, dossierId: string): Promise<Echant
   }));
 }
 
-async function expertisesDe(sql: Executeur, dossierId: string): Promise<ExpertiseLue[]> {
+export async function expertisesDe(sql: Executeur, dossierId: string): Promise<ExpertiseLue[]> {
   const l = await sql<{
     id: string; expert_id: string; ex_prenom: string | null; ex_nom: string; jour: string; echeance: string;
     de_prenom: string | null; de_nom: string; declare_le: Date | null; lien_interets: boolean | null; declaration: string | null;
@@ -390,7 +390,7 @@ export async function etatInstruction(sql: Sql, c: Compte, numero: string, jour:
 
 // ── Cadre commun des gestes ─────────────────────────────────────────────
 
-type Cadre = { f: Fiche; h: LigneHomologation; geste: Geste; parametre: Parametre; type: TypeDemande };
+export type Cadre = { f: Fiche; h: LigneHomologation; geste: Geste; parametre: Parametre; type: TypeDemande };
 
 const CHANGE = "Le dossier a changé d'étape entre-temps : rechargez la page avant d'agir.";
 
@@ -417,14 +417,14 @@ function exigerAgentDeLEtape(c: Compte, k: Cadre): void {
   if (c.espace !== "agents" || !peutAgirSurEtape(c, k.f.portee, k.f.ouverte!.etape, ouverteDe(k.f.ouverte!.ligne))) throw new Introuvable();
 }
 
-type Qui = { compteId: string; jour: string; adresseIp?: string | null; pays?: CodePays; origine?: string };
+export type Qui = { compteId: string; jour: string; adresseIp?: string | null; pays?: CodePays; origine?: string };
 
 /**
  * Fait franchir la suite de l'étape ouverte qui suit ce déclencheur, puis,
  * si le type n'attend pas d'échantillons, les étapes des échantillons. Rend
  * les événements à journaliser et les documents produits par les suites.
  */
-async function avancer(tx: Tx, k: Cadre, declencheur: string, qui: Qui, motif: string | null): Promise<{ evenements: Evenement[]; documents: string[] }> {
+export async function avancer(tx: Tx, k: Cadre, declencheur: string, qui: Qui, motif: string | null): Promise<{ evenements: Evenement[]; documents: string[] }> {
   const evenements: Evenement[] = [];
   const documents: string[] = [];
   let courant: string | null = declencheur;
@@ -458,7 +458,7 @@ async function avancer(tx: Tx, k: Cadre, declencheur: string, qui: Qui, motif: s
 }
 
 /** Prévient les représentants du titulaire (sauf le demandeur, que le moteur prévient déjà). */
-async function prevenirRepresentants(tx: Tx, k: Cadre, type: string, titre: string): Promise<void> {
+export async function prevenirRepresentants(tx: Tx, k: Cadre, type: string, titre: string): Promise<void> {
   const r = await representantsDuDossier(tx as unknown as Sql, k.f.id);
   for (const id of r ?? []) {
     if (id === k.h.demandeur_id) continue;
@@ -466,7 +466,7 @@ async function prevenirRepresentants(tx: Tx, k: Cadre, type: string, titre: stri
   }
 }
 
-const evenementInstruction = (qui: Qui, k: Cadre, details: Record<string, unknown>): Evenement => ({
+export const evenementInstruction = (qui: Qui, k: Cadre, details: Record<string, unknown>): Evenement => ({
   action: "homologation",
   compteId: qui.compteId,
   entite: "dossier",

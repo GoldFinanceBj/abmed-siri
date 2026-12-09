@@ -6,7 +6,8 @@ import type { Definition } from "@/modules/circuits/definition";
 // génériques ; délais de la procédure, en hypothèse de travail. Les suites
 // tenues par un déclencheur avancent d'elles-mêmes, au rythme des gestes de
 // l'instruction (dépôt, complétude, réponses, échantillons, évaluation
-// administrative, experts) ; l'instance suivra.
+// administrative, experts, avis de l'instance arrêté en séance, réponse du
+// demandeur à une réserve ou à un ajournement).
 
 export const ROLES_HOMOLOGATION_EXEMPLE = [
   { code: "collaborateur_homologation", libelle: "Collaborateur du service de l'homologation", profil: "agent" },
@@ -31,7 +32,7 @@ export const CIRCUIT_AMM_EXEMPLE: Definition = {
     { code: "evaluation_technique", libelle: "Évaluation technique", acteur: "agence", role: "expert_evaluateur", delai: { jours: 7, unite: "ouvres" }, relances: [2], finale: false },
     { code: "rapports", libelle: "Rapports consolidés", acteur: "agence", role: "charge_suivi_homologation", relances: [], finale: false },
     { code: "commission", libelle: "Session de la commission", acteur: "agence", role: "secretariat_commission", relances: [], finale: false },
-    { code: "reponse_avis", libelle: "Réponse aux réserves de la commission", acteur: "demandeur", delai: { jours: 90, unite: "calendaires" }, relances: [15], finale: false },
+    { code: "reponse_avis", libelle: "Réponse à l'avis de la commission", acteur: "demandeur", delai: { jours: 90, unite: "calendaires" }, relances: [15], finale: false },
     { code: "edition", libelle: "Édition des actes", acteur: "agence", role: "collaborateur_homologation", delai: { jours: 15, unite: "calendaires" }, relances: [3], finale: false },
     { code: "signatures", libelle: "Signatures", acteur: "agence", role: "signataire", delai: { jours: 45, unite: "calendaires" }, relances: [7], finale: false },
     { code: "publication", libelle: "Publication", acteur: "agence", role: "collaborateur_homologation", delai: { jours: 30, unite: "ouvres" }, relances: [5], finale: false },
@@ -57,10 +58,12 @@ export const CIRCUIT_AMM_EXEMPLE: Definition = {
     { de: "affectation", vers: "evaluation_technique", action: "experts_affectes", libelle: "Experts affectés", motif: "interdit", documents: [], declencheur: "experts_affectes" },
     { de: "evaluation_technique", vers: "rapports", action: "evaluations_rendues", libelle: "Évaluations rendues", motif: "interdit", documents: [], declencheur: "evaluations_rendues" },
     { de: "rapports", vers: "commission", action: "transmettre", libelle: "Transmettre à la commission", motif: "interdit", documents: [] },
-    { de: "commission", vers: "edition", action: "avis_favorable", libelle: "Avis favorable", motif: "facultatif", documents: [] },
-    { de: "commission", vers: "reponse_avis", action: "avis_reserve", libelle: "Avis avec réserve, ou ajourné", motif: "obligatoire", documents: [] },
-    { de: "commission", vers: "rejetee", action: "avis_defavorable", libelle: "Avis défavorable", motif: "obligatoire", documents: [] },
-    { de: "reponse_avis", vers: "rapports", action: "reponse_deposee", libelle: "Réponse déposée", motif: "facultatif", documents: [] },
+    { de: "commission", vers: "edition", action: "avis_favorable", libelle: "Avis favorable", motif: "facultatif", documents: [], declencheur: "avis_favorable" },
+    { de: "commission", vers: "reponse_avis", action: "avis_reserve", libelle: "Avis avec réserve", motif: "facultatif", documents: [], declencheur: "avis_reserve" },
+    { de: "commission", vers: "reponse_avis", action: "avis_ajourne", libelle: "Avis d'ajournement", motif: "facultatif", documents: [], declencheur: "avis_ajourne" },
+    { de: "commission", vers: "rejetee", action: "avis_defavorable", libelle: "Avis défavorable", motif: "facultatif", documents: [], declencheur: "avis_defavorable" },
+    { de: "reponse_avis", vers: "rapports", action: "reponse_deposee", libelle: "Réponse déposée", motif: "interdit", documents: [], declencheur: "reponse_avis_deposee" },
+    { de: "reponse_avis", vers: "abandonnee", action: "abandonner", libelle: "Abandonner la demande", motif: "facultatif", documents: [] },
     { de: "edition", vers: "signatures", action: "actes_edites", libelle: "Actes édités", motif: "interdit", documents: [] },
     { de: "signatures", vers: "publication", action: "actes_signes", libelle: "Actes signés", motif: "interdit", documents: [] },
     { de: "publication", vers: "autorisee", action: "publier", libelle: "Publier", motif: "interdit", documents: [] },

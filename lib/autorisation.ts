@@ -313,6 +313,39 @@ export function peutEvaluerDossier(c: Compte, d: PorteeDossier): boolean {
   return c.espace === "agents" && estDesigne(c, d);
 }
 
+/** Instances (commissions, comités) et mandats de leurs membres : Administration → Instances et mandats. */
+export function peutGererInstances(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "administration.instances");
+}
+
+/**
+ * Tenir les séances d'une instance (ordre du jour, convocations, présences,
+ * avis, clôture) : un agent du rôle de son secrétariat, celui de l'étape du
+ * circuit où elle rend son avis.
+ */
+export function peutTenirSeances(c: Compte, i: { roleSecretariat: string }): boolean {
+  return c.espace === "agents" && rolesOuverts(c).includes(i.roleSecretariat);
+}
+
+/** Ce qu'il faut savoir d'une séance pour dire si un compte y siège. */
+export type PorteeSeance = {
+  date: string;
+  convoquee: boolean;
+  annulee: boolean;
+  /** Le mandat du compte dans l'instance, s'il est convoqué à la séance. */
+  mandat: { compteId: string; debut: string; fin: string } | null;
+};
+
+/**
+ * Siéger à une séance : être le membre convoqué (son propre compte, pas un
+ * suppléant), sous un mandat qui couvre la date de la séance, une fois les
+ * convocations envoyées et tant qu'elle n'est pas annulée. ACC-03.
+ */
+export function peutSieger(c: Compte, s: PorteeSeance): boolean {
+  if (c.espace !== "agents" || !s.convoquee || s.annulee || !s.mandat) return false;
+  return s.mandat.compteId === c.id && s.mandat.debut <= s.date && s.date <= s.mandat.fin;
+}
+
 /** Ouvrir une demande reçue hors plateforme (papier, courriel) pour le compte du titulaire. */
 export function peutOuvrirDemandeHorsPlateforme(c: Compte): boolean {
   return c.espace === "agents" && peut(c, "dossiers.ouvrir");
@@ -401,7 +434,9 @@ function estDesigne(c: Compte, d: { designes?: ReadonlySet<string> }): boolean {
 export function accesParDesignation(c: Compte, d: PorteeDossier): boolean {
   if (c.espace !== "agents" || peut(c, "dossiers.lire_tous")) return false;
   if (rolesOuverts(c).some((r) => d.rolesCircuit.has(r))) return false;
-  return [...(c.restreints ?? [])].some((r) => d.rolesCircuit.has(r)) && estDesigne(c, d);
+  // Expert (rôle de l'évaluation technique) ou membre d'instance (sans rôle
+  // dans le circuit : convoqué à la séance où le dossier est inscrit).
+  return estDesigne(c, d);
 }
 
 function intervient(c: Compte, d: PorteeDossier): boolean {

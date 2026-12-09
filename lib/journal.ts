@@ -30,6 +30,7 @@ export type Action =
   | "signalement"
   | "importation"
   | "homologation"
+  | "commission"
   | "paiement"
   | "representation"
   | "export";
@@ -62,6 +63,7 @@ export const LIBELLES_ACTION: Record<string, string> = {
   signalement: "Signalement",
   importation: "Contrôle à l'importation",
   homologation: "Homologation (demandes)",
+  commission: "Commission (instances, mandats, séances, avis)",
   paiement: "Paiement",
   representation: "Représentation d'un titulaire",
   export: "Export",

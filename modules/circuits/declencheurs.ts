@@ -38,6 +38,13 @@ export const DECLENCHEURS: Partial<Record<Fonction, readonly Declencheur[]>> = {
     { code: "recevable", libelle: "Évaluation administrative : recevable, voie retenue" },
     { code: "experts_affectes", libelle: "Experts désignés" },
     { code: "evaluations_rendues", libelle: "Rapport transmis par chaque expert désigné" },
+    // Commission (modules/homologation/commission.ts) : l'avis arrêté en
+    // séance s'applique au dossier à la clôture de la séance, selon son sens.
+    { code: "avis_favorable", libelle: "Avis favorable de l'instance (séance close)" },
+    { code: "avis_reserve", libelle: "Avis avec réserve de l'instance (séance close) : réponse du demandeur attendue" },
+    { code: "avis_ajourne", libelle: "Avis d'ajournement de l'instance (séance close) : compléments attendus" },
+    { code: "avis_defavorable", libelle: "Avis défavorable de l'instance (séance close)" },
+    { code: "reponse_avis_deposee", libelle: "Réponse du demandeur à l'avis de l'instance déposée" },
   ],
 };
 

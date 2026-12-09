@@ -62,6 +62,11 @@ describe("avancement d'une mission", () => {
       "recevable",
       "experts_affectes",
       "evaluations_rendues",
+      "avis_favorable",
+      "avis_reserve",
+      "avis_ajourne",
+      "avis_defavorable",
+      "reponse_avis_deposee",
     ]);
   });
 });

@@ -78,7 +78,8 @@ describe("règles de l'instruction", () => {
       affectation: "affectation",
       evaluation_technique: "evaluation",
       rapports: null,
-      commission: null,
+      commission: "commission",
+      reponse_avis: "reponse_avis",
     });
     expect(declencheurSansEchantillons(CIRCUIT_AMM_EXEMPLE, "echantillons_rdv")).toBe("rendez_vous_pris");
     expect(declencheurSansEchantillons(CIRCUIT_AMM_EXEMPLE, "reception_echantillons")).toBe("echantillons_conformes");
