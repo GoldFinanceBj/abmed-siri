@@ -103,7 +103,7 @@ app/
   (agents)/administration/     journal d'audit (chaîne vérifiée), comptes…
   (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
   actions/dossier.ts           gestes sur un dossier (franchir, attribuer, écrire), server actions
-  api/auth/{connexion,retour,deconnexion}/   OpenID Connect
+  api/auth/{connexion,retour,deconnexion,fermeture/[espace]}/   OpenID Connect (fermeture : appelée par Keycloak)
   api/envois/                  dépôt d'une pièce par morceaux (ouvrir, morceaux/[n], fin)
   api/pieces/versions/[id]     téléchargement : droits, antivirus, journal, URL signée 60 s
   api/taches                   cron (secret BJ_CRON_SECRET) : échéancier, antivirus, envois
@@ -210,3 +210,17 @@ qu'appeler les server actions).
   protocole clamd (sans dépendance), après la réponse (`after`) et repris
   par la cron. Assemblage d'un gros fichier par le serveur : `maxDuration`
   300 s sur Vercel (1 Gio au plus).
+- **09/12/2026** (utilisateur : « ne te calque pas sur ce calendrier. On fait
+  tout ce qui est relatif à l'ABMed immédiatement ») : plus de calendrier par
+  lots. Tout ce qui concerne l'ABMed (lots 1 à 6, les neuf fonctions) se
+  construit d'affilée, sans attendre d'échéance ni de validation de la
+  maquette écran par écran. Seule l'ANMAPS (lot 7) attend. Restent bloqués
+  par des tiers, et seulement eux : accès PNSP et VigiFlow, stock d'AMM,
+  licence MedDRA ; le code est fait, branché sur des données d'essai.
+- **09/12/2026** : déconnexion complète. La déconnexion ferme aussi la
+  session Keycloak (`id_token_hint`, cookie `siri_idt` limité à `/api/auth`),
+  et Keycloak peut fermer une session SIRI (back-channel logout,
+  `/api/auth/fermeture/{agents|usagers}`). Une session fermée est inscrite
+  dans `fermeture_session` (0007) et refusée à la requête suivante, même si
+  le jeton est encore valable. En développement, Keycloak joint SIRI par
+  `host.docker.internal` ; les comptes d'essai ont des identifiants fixes.

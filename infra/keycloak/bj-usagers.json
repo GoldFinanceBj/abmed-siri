@@ -44,12 +44,16 @@
       "frontchannelLogout": false,
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:3000/connexion"
+        "post.logout.redirect.uris": "http://localhost:3000/connexion",
+        "backchannel.logout.url": "http://host.docker.internal:3000/api/auth/fermeture/usagers",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.revoke.offline.tokens": "false"
       }
     }
   ],
   "users": [
     {
+      "id": "0b6e1f0a-0000-4000-8000-000000000003",
       "username": "usager.essai@siri.invalid",
       "email": "usager.essai@siri.invalid",
       "emailVerified": true,

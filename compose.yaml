@@ -28,6 +28,9 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
       KC_HEALTH_ENABLED: "true"
     ports: ["127.0.0.1:8180:8180"]
+    # Keycloak appelle SIRI de serveur à serveur pour fermer une session
+    # (back-channel logout) : en développement, SIRI tourne sur l'hôte.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ./infra/keycloak:/opt/keycloak/data/import:ro
 

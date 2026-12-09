@@ -28,10 +28,28 @@ export type Compte = {
   profils: ReadonlySet<string>;
 };
 
-export async function chargerCompte(sql: Sql, pays: CodePays, compteId: string, jour: string): Promise<Compte | null> {
+/** La session qui présente le compte : fermée (déconnexion, révocation par Keycloak), elle ne vaut plus. */
+export type SessionPresentee = { sid: string | null; connecteLe: number };
+
+export async function chargerCompte(
+  sql: Sql,
+  pays: CodePays,
+  compteId: string,
+  jour: string,
+  session?: SessionPresentee,
+): Promise<Compte | null> {
   const [c] = await sql<{ id: string; espace: Espace; courriel: string; nom: string; prenom: string | null; actif: boolean }[]>`
     select id, espace, courriel, nom, prenom, actif from compte where id = ${compteId}`;
   if (!c || !c.actif) return null;
+  if (session) {
+    const [fermee] = await sql`
+      select 1 from fermeture_session f
+      where f.compte_id = ${c.id}
+        and f.fermee_le >= to_timestamp(${session.connecteLe})
+        and (f.sid is null or ${session.sid}::text is null or f.sid = ${session.sid})
+      limit 1`;
+    if (fermee) return null;
+  }
   const supplee = (
     await sql<{ titulaire_id: string }[]>`
       select titulaire_id from suppleance where suppleant_id = ${c.id} and debut <= ${jour} and fin >= ${jour}`
@@ -61,7 +79,7 @@ export async function chargerCompte(sql: Sql, pays: CodePays, compteId: string, 
 export const compteCourant = cache(async (): Promise<Compte | null> => {
   const s = await lireSession();
   if (!s) return null;
-  const c = await chargerCompte(base(s.pays), s.pays, s.compteId, aujourdhui(new Date(), PAYS[s.pays].fuseau));
+  const c = await chargerCompte(base(s.pays), s.pays, s.compteId, aujourdhui(new Date(), PAYS[s.pays].fuseau), s);
   return c && c.espace === s.espace ? c : null;
 });
 

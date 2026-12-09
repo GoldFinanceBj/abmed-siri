@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { base } from "@/lib/base";
 import { rattacher } from "@/lib/comptes";
 import { lireFlux, NOM_COOKIE_FLUX, optionsCookieFlux } from "@/lib/flux-connexion";
-import { NOM_COOKIE, optionsCookie, signerJeton } from "@/lib/jeton";
+import { NOM_COOKIE, NOM_COOKIE_IDT, optionsCookie, optionsCookieIdt, signerJeton } from "@/lib/jeton";
 import { decouvrir, echangerCode, egal } from "@/lib/oidc";
 import { configPays } from "@/lib/pays";
 import { adresseIp } from "@/lib/requete";
@@ -29,7 +29,7 @@ export async function GET(requete: NextRequest) {
   const ip = adresseIp(requete.headers);
   try {
     const client = config.oidc[flux.espace];
-    const identite = await echangerCode(await decouvrir(client.emetteur), client, {
+    const { identite, idToken } = await echangerCode(await decouvrir(client.emetteur), client, {
       code,
       retour: `${p.origine}/api/auth/retour`,
       verificateur: flux.verificateur,
@@ -40,10 +40,12 @@ export async function GET(requete: NextRequest) {
     const accueil = flux.espace === "agents" ? "/aujourdhui" : "/mon-espace";
     const reponse = vers(flux.suite === "/" ? accueil : flux.suite);
     const jeton = await signerJeton(
-      { compteId: r.compteId, pays: p.pays, espace: flux.espace, connecteLe: Math.floor(Date.now() / 1000) },
+      { compteId: r.compteId, pays: p.pays, espace: flux.espace, connecteLe: Math.floor(Date.now() / 1000), sid: identite.sid },
       config.sessionSecret,
     );
     reponse.cookies.set(NOM_COOKIE, jeton, optionsCookie);
+    // Gardé pour fermer la session Keycloak à la déconnexion, sans page de confirmation.
+    reponse.cookies.set(NOM_COOKIE_IDT, idToken, optionsCookieIdt);
     return reponse;
   } catch (e) {
     console.error("[retour]", e);

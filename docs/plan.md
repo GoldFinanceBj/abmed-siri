@@ -154,7 +154,7 @@ Ce tableau est la base de la **matrice des exigences**. Il sera recoupé ligne �
 - **Services sur le serveur** : antivirus (ClamAV) à côté de Gotenberg.
 
 ### Phase D — Lots de développement
-Chaque lot suit le même cycle : écrans validés → code → tests → PR → CI verte → recette par l'utilisateur, puis par les référents. L'ordre suit le contrat (inspection en service fin janvier, homologation et vigilances fin mars), puis les lots ultérieurs.
+Chaque lot suit le même cycle : écrans validés → code → tests → PR → CI verte → recette par l'utilisateur, puis par les référents. **Révisé le 09/12/2026 (utilisateur)** : pas de calendrier par lots. Tout ce qui concerne l'ABMed se construit d'affilée, tout de suite ; l'ordre ci-dessous n'est qu'un ordre de construction.
 
 | Lot | Contenu | Critère de sortie |
 |---|---|---|
@@ -166,11 +166,7 @@ Chaque lot suit le même cycle : écrans validés → code → tests → PR → 
 | **6. Six autres fonctions** | LI, MC, LT, CT, LR, NRS : types de dossiers et circuits paramétrés sur le cœur, plus leurs écrans propres (prélèvements, analyses et certificats, libération de lots, registre des essais, textes). Cartographies NRS, LT et LR à faire avec l'ABMed. | Un dossier par fonction parcourt son circuit. |
 | **7. ANMAPS** | Second projet de base, paramétrage importé depuis l'ABMed puis adapté, reprise de GESDAM (environ 2 500 AMM). | Instance ANMAPS isolée et en service. |
 
-**Calendrier visé, aligné sur le contrat :**
-- phases A à C pour le 18/12, livrable R1.OS1 : maquette, architecture, plan de mise en œuvre ;
-- lots 1 et 2 pour le 29/01 ;
-- lots 3 et 4 et lot 5, en deux incréments, les 26/02 et 26/03 ;
-- lots 6 et 7 après mars, à un rythme à convenir : ils dépassent l'enveloppe du contrat.
+**Calendrier (révisé le 09/12/2026)** : l'ancien découpage (lots 1 et 2 au 29/01, 3 à 5 aux 26/02 et 26/03) venait du calendrier du DCE (exécution jusqu'au 31/03/2027) et du chronogramme de l'offre. Il est abandonné à la demande de l'utilisateur : les lots 1 à 6 (ABMed) s'enchaînent sans attendre ; seul le lot 7 (ANMAPS) est différé.
 
 **Dépendances nouvelles.** Chacune est justifiée par écrit dans sa PR, comme le veut la règle du socle. Celles prévues :
 - TOTP ;

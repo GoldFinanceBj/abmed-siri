@@ -1,13 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { base } from "@/lib/base";
-import { lireJeton, NOM_COOKIE } from "@/lib/jeton";
+import { lireJeton, NOM_COOKIE, NOM_COOKIE_IDT, optionsCookieIdt } from "@/lib/jeton";
 import { journaliser } from "@/lib/journal";
-import { decouvrir } from "@/lib/oidc";
+import { decouvrir, urlFinDeSession } from "@/lib/oidc";
 import { configPays } from "@/lib/pays";
 import { adresseIp, memeOrigine } from "@/lib/requete";
 import { paysDeLaRequete } from "@/lib/requete-pays";
 
-// Formulaire HTML (POST) : ferme la session SIRI, puis celle de Keycloak.
+// Formulaire HTML (POST) : ferme la session SIRI (inscrite en base : le jeton,
+// même copié, ne vaut plus), puis celle de Keycloak, désignée par le jeton
+// d'identité (id_token_hint) : sans lui, Keycloak demande une confirmation et
+// garde la session ouverte, et la connexion suivante se passe du code.
 export async function POST(requete: NextRequest) {
   const p = paysDeLaRequete(requete);
   if (!p) return new NextResponse(null, { status: 404 });
@@ -18,14 +21,16 @@ export async function POST(requete: NextRequest) {
   let destination = `${p.origine}/connexion?erreur=deconnecte`;
   if (session) {
     try {
-      await journaliser(base(p.pays), { action: "deconnexion", compteId: session.compteId, adresseIp: adresseIp(requete.headers) });
+      await base(p.pays).begin(async (tx) => {
+        await tx`insert into fermeture_session (compte_id, sid, origine) values (${session.compteId}, ${session.sid}, 'siri')`;
+        await journaliser(tx, { action: "deconnexion", compteId: session.compteId, adresseIp: adresseIp(requete.headers) });
+      });
       const client = config.oidc[session.espace];
-      const d = await decouvrir(client.emetteur);
-      if (d.end_session_endpoint) {
-        const u = new URL(d.end_session_endpoint);
-        u.search = new URLSearchParams({ client_id: client.client, post_logout_redirect_uri: `${p.origine}/connexion` }).toString();
-        destination = u.toString();
-      }
+      const fin = urlFinDeSession(await decouvrir(client.emetteur), client, {
+        idToken: requete.cookies.get(NOM_COOKIE_IDT)?.value,
+        retour: `${p.origine}/connexion`,
+      });
+      if (fin) destination = fin;
     } catch (e) {
       // La session SIRI est close quoi qu'il arrive.
       console.error("[deconnexion]", e);
@@ -39,5 +44,6 @@ export async function POST(requete: NextRequest) {
     { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } },
   );
   r.cookies.delete(NOM_COOKIE);
+  r.cookies.set(NOM_COOKIE_IDT, "", { ...optionsCookieIdt, maxAge: 0 });
   return r;
 }
