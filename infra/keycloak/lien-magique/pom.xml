@@ -28,5 +28,21 @@
 
   <build>
     <finalName>siri-lien-magique</finalName>
+    <resources>
+      <resource><directory>src/main/resources</directory></resource>
+      <!-- Polices du thème « siri » : celles de l'application (public/polices), une seule source. -->
+      <resource>
+        <directory>../../../public/polices</directory>
+        <targetPath>theme/siri/login/resources/fonts</targetPath>
+        <includes>
+          <include>ibm-plex-sans-latin-400-normal.woff2</include>
+          <include>ibm-plex-sans-latin-500-normal.woff2</include>
+          <include>ibm-plex-sans-latin-600-normal.woff2</include>
+          <include>ibm-plex-serif-latin-500-normal.woff2</include>
+          <include>ibm-plex-serif-latin-600-normal.woff2</include>
+          <include>LICENCE-IBM-Plex-OFL.txt</include>
+        </includes>
+      </resource>
+    </resources>
   </build>
 </project>

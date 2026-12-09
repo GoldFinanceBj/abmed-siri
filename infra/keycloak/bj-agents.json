@@ -1,6 +1,7 @@
 {
   "realm": "bj-agents",
   "enabled": true,
+  "loginTheme": "siri",
   "displayName": "SIRI ABMed — agents",
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,

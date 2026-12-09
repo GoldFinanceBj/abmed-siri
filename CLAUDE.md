@@ -259,3 +259,17 @@ qu'appeler les server actions).
   prêts. Dépendance `uqr` (QR code, MIT, sans dépendance, rendu SVG côté
   serveur) : seule bibliothèque libre et légère qui produit la matrice sans
   canvas ni navigateur. `ESSAI_GOTENBERG` active le test avec le vrai service.
+- **09/12/2026** (utilisateur : « j'espère que le design du log in ce n'est
+  pas ce que je vois ») : thème Keycloak `siri` (dans l'extension,
+  `theme/siri/login`), aux couleurs de la page de connexion de SIRI : carte,
+  sceau, surtitre « Espace agents / usagers », titres en IBM Plex Serif
+  (celles de `public/polices`, copiées par Maven). Hérite des gabarits de keycloak.v2 :
+  seules la mise en page et la feuille de style changent, PatternFly gardé
+  pour la structure des pages rares (profil, double facteur). Thème clair
+  seul, comme l'application. La page « Confirmer ma connexion » et le
+  courriel du lien suivent la même charte ; la page de confirmation charge la
+  feuille du thème et garde une CSP stricte (`style-src 'self'`). Profil de
+  première connexion : pas d'erreur rouge avant le premier envoi. Libellés
+  reformulés dans `messages/messages_fr.properties`. Domaines : `loginTheme`
+  à `siri` (fichiers `bj-*.json` ; un domaine déjà importé se règle dans
+  Keycloak ou par `kcadm.sh update realms/<domaine> -s loginTheme=siri`).

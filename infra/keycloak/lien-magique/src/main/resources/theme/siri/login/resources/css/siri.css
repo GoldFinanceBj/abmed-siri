@@ -1,0 +1,263 @@
+/* Thème SIRI des pages de connexion Keycloak.
+   Jetons et composants repris de l'application (app/styles/jetons.css,
+   systeme.css, produit.css : .connexion .v-card, .v-kicker, .titre, .v-btn,
+   .v-input) ; PatternFly, chargé avant, ne garde que la structure. */
+
+@font-face { font-family: "Plex"; src: url("../fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Plex"; src: url("../fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Plex"; src: url("../fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "PlexSerif"; src: url("../fonts/ibm-plex-serif-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "PlexSerif"; src: url("../fonts/ibm-plex-serif-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+
+:root {
+  --bg: #f3f5f2;
+  --card: #ffffff;
+  --ink: #0e1b20;
+  --ink-2: #4a5c63;
+  --ink-3: #7d8d92;
+  --line: rgba(14,27,32,.09);
+  --line-2: rgba(14,27,32,.05);
+  --accent: #12505e;
+  --accent-2: #0b3843;
+  --accent-l: #e3eef0;
+  --brass: #a07a22;
+  --ok: #2f7a5c;
+  --ok-l: #e6f2ec;
+  --warn: #b8741c;
+  --warn-l: #faf0e1;
+  --crit: #a8352b;
+  --crit-l: #fbedeb;
+  --shadow: 0 1px 2px rgba(14,27,32,.04),0 8px 24px -12px rgba(14,27,32,.12);
+  --sans: "Plex", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  --serif: "PlexSerif", Georgia, serif;
+  --r: 18px;
+  --r-s: 12px;
+
+  /* PatternFly reçoit la charte : polices, couleurs, rayons. */
+  --pf-v5-global--FontFamily--text: var(--sans);
+  --pf-v5-global--FontFamily--heading: var(--serif);
+  --pf-v5-global--FontFamily--text--vf: var(--sans);
+  --pf-v5-global--FontFamily--heading--vf: var(--serif);
+  --pf-v5-global--primary-color--100: var(--accent);
+  --pf-v5-global--primary-color--200: var(--accent-2);
+  --pf-v5-global--primary-color--dark-100: var(--accent);
+  --pf-v5-global--link--Color: var(--accent);
+  --pf-v5-global--link--Color--hover: var(--accent-2);
+  --pf-v5-global--link--Color--visited: var(--accent);
+  --pf-v5-global--Color--100: var(--ink);
+  --pf-v5-global--Color--200: var(--ink-2);
+  --pf-v5-global--BackgroundColor--100: var(--card);
+  --pf-v5-global--danger-color--100: var(--crit);
+  --pf-v5-global--danger-color--200: var(--crit);
+  --pf-v5-global--success-color--100: var(--ok);
+  --pf-v5-global--success-color--200: var(--ok);
+  --pf-v5-global--BorderRadius--sm: 12px;
+  --pf-v5-global--BorderColor--100: var(--line);
+}
+
+html.siri-html, html.siri-html body { height: auto; min-height: 100%; }
+body.siri {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 15px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+body.siri * { box-sizing: border-box; }
+
+/* Page : la carte centrée de la page de connexion de SIRI. */
+.siri-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 16px;
+  padding: 32px max(5vw, 16px);
+}
+.siri-carte {
+  width: min(100%, 520px);
+  padding: 32px clamp(20px, 4vw, 40px);
+  display: grid;
+  gap: 20px;
+  background: var(--card);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+}
+.siri-mention { margin: 0; color: var(--ink-3); font-size: 12.5px; text-align: center; }
+
+/* Marque : sceau doré et nom de l'instance. */
+.siri-marque { display: flex; align-items: center; gap: 11px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.siri-sceau {
+  width: 38px; height: 38px; flex: none; display: grid; place-items: center;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #e7c66f, #a07a22);
+  color: #0b2a31;
+  font: 600 20px/1 var(--serif);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.3), 0 8px 18px -10px rgba(11,42,49,.55);
+}
+.siri-lb { display: grid; line-height: 1.22; }
+.siri-lb b { font: 600 18px var(--serif); letter-spacing: .04em; color: var(--ink); }
+.siri-lb small { color: var(--ink-3); font-size: 12px; }
+
+/* En-tête : surtitre laiton, titre en serif. */
+.siri-entete { display: grid; gap: 8px; }
+.siri-kicker { margin: 0; font-size: 11.5px; font-weight: 500; letter-spacing: .09em; text-transform: uppercase; color: var(--brass); }
+.siri-titre {
+  margin: 0;
+  font: 500 clamp(26px, 3.2vw, 34px)/1.1 var(--serif);
+  letter-spacing: -.02em;
+  color: var(--ink);
+}
+.siri-langue select { font: inherit; font-size: 13px; color: var(--ink-2); background: transparent; border: 1px solid var(--line); border-radius: 10px; padding: 4px 8px; }
+
+.siri-corps { display: grid; gap: 16px; }
+.siri-corps p { margin: 0; }
+.siri-corps p + p { margin-top: 8px; }
+.siri-corps b, .siri-corps strong { font-weight: 600; }
+.siri-requis { color: var(--ink-3); font-size: 13px; }
+.siri-note { color: var(--ink-3); font-size: 13.5px; }
+.siri-info { padding-top: 14px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 14px; }
+.siri-info a, .siri-corps a:not(.pf-v5-c-button) { color: var(--accent); text-underline-offset: 3px; }
+
+/* Formulaires (classes PatternFly des gabarits keycloak.v2). */
+body.siri .pf-v5-c-form { --pf-v5-c-form--GridGap: 16px; gap: 16px; }
+body.siri .pf-v5-c-form__group { gap: 6px; }
+body.siri .pf-v5-c-form__group-label { padding-bottom: 0; }
+body.siri .pf-v5-c-form__label { text-align: start; }
+body.siri .pf-v5-c-form__label-text { font-size: 13.5px; font-weight: 500; color: var(--ink-2); }
+body.siri .pf-v5-c-form__label-required { color: var(--crit); }
+
+body.siri .pf-v5-c-form-control {
+  min-height: 46px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 15px;
+  transition: border-color .15s, box-shadow .15s;
+}
+body.siri .pf-v5-c-form-control::before,
+body.siri .pf-v5-c-form-control::after { display: none; }
+body.siri .pf-v5-c-form-control > :is(input, select, textarea) {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+}
+body.siri .pf-v5-c-form-control > textarea { padding: 10px 14px; }
+body.siri .pf-v5-c-form-control:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-l); }
+body.siri .pf-v5-c-form-control.pf-m-error { border-color: var(--crit); }
+body.siri .pf-v5-c-form-control.pf-m-error:focus-within { box-shadow: 0 0 0 4px var(--crit-l); }
+body.siri .pf-v5-c-form-control.pf-m-readonly { background: var(--bg); }
+body.siri .pf-v5-c-helper-text { font-size: 13px; }
+body.siri .pf-v5-c-helper-text__item-text.pf-m-error,
+body.siri .pf-v5-c-helper-text__item.pf-m-error .pf-v5-c-helper-text__item-text { color: var(--crit); }
+body.siri .pf-v5-c-input-group { gap: 8px; }
+
+body.siri .pf-v5-c-check__input { accent-color: var(--accent); width: 16px; height: 16px; }
+body.siri .pf-v5-c-check__label { font-size: 14.5px; color: var(--ink); }
+
+/* Boutons : .v-btn de SIRI. */
+body.siri .pf-v5-c-form__actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 0; }
+body.siri .pf-v5-c-form__actions > * { margin: 0; }
+body.siri .pf-v5-c-form__group.pf-m-action { margin-top: 4px; }
+body.siri .pf-v5-c-button.pf-m-primary,
+body.siri .pf-v5-c-button.pf-m-secondary,
+body.siri .pf-v5-c-button.pf-m-link,
+body.siri .pf-v5-c-button.pf-m-tertiary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 20px;
+  border-radius: 21px;
+  border: 0;
+  font: 500 15px/1.2 var(--sans);
+  text-decoration: none;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+body.siri .pf-v5-c-button.pf-m-primary { background: var(--accent); color: #fff; }
+body.siri .pf-v5-c-button.pf-m-primary:hover { background: var(--accent-2); }
+body.siri .pf-v5-c-button.pf-m-secondary,
+body.siri .pf-v5-c-button.pf-m-tertiary { background: var(--line-2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+body.siri .pf-v5-c-button.pf-m-secondary:hover,
+body.siri .pf-v5-c-button.pf-m-tertiary:hover { background: var(--accent-l); color: var(--accent-2); }
+body.siri .pf-v5-c-button.pf-m-link { background: transparent; color: var(--accent); padding: 0 6px; }
+body.siri .pf-v5-c-button::after { display: none; }
+body.siri .pf-v5-c-button.pf-m-block { width: 100%; }
+body.siri .pf-v5-c-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+body.siri .pf-v5-c-button:disabled { opacity: .55; cursor: default; }
+body.siri .pf-v5-c-button.pf-m-control { min-height: 46px; border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); }
+
+/* Messages : bandeaux de la page de connexion de SIRI. */
+body.siri .pf-v5-c-alert {
+  display: block;
+  margin: 0;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 12px;
+  box-shadow: none;
+  background: var(--accent-l);
+  color: var(--accent-2);
+  font-size: 14px;
+}
+body.siri .pf-v5-c-alert::before { display: none; }
+body.siri .pf-v5-c-alert__icon { display: none; }
+body.siri .pf-v5-c-alert__title { font-weight: 500; color: inherit; white-space: normal; }
+body.siri .pf-v5-c-alert.pf-m-danger { background: var(--crit-l); color: var(--crit); }
+body.siri .pf-v5-c-alert.pf-m-warning { background: var(--warn-l); color: #7a4a0e; }
+body.siri .pf-v5-c-alert.pf-m-success { background: var(--ok-l); color: var(--ok); }
+
+/* Listes et panneaux (choix de la méthode, codes de secours, OTP). */
+body.siri .pf-v5-c-data-list { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+body.siri .pf-v5-c-data-list__item { background: var(--card); border-bottom: 1px solid var(--line); }
+body.siri .pf-v5-c-data-list__item:hover { background: var(--accent-l); }
+body.siri .pf-v5-c-list { padding-left: 20px; }
+body.siri #kc-totp-secret-qr-code { border-radius: 12px; border: 1px solid var(--line); padding: 8px; background: #fff; }
+body.siri #kc-recovery-codes-list { columns: 2; }
+body.siri #kc-code pre code { word-break: break-all; }
+
+/* Info-bulle du bouton « recommencer » (keycloak.v2). */
+.kc-login-tooltip { position: relative; display: inline-block; }
+.kc-login-tooltip .kc-tooltip-text {
+  position: absolute; top: -3px; left: 120%; min-width: 130px; padding: 5px 8px;
+  background: var(--ink); color: #fff; border-radius: 8px; font-size: 12.5px; text-align: center;
+  visibility: hidden; opacity: 0; transition: opacity .3s;
+}
+.kc-login-tooltip:hover .kc-tooltip-text { visibility: visible; opacity: .9; }
+
+/* Lien magique : attente de la confirmation. */
+.siri-attente { display: grid; gap: 10px; }
+.siri-statut {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px; border-radius: 12px;
+  background: var(--accent-l); color: var(--accent-2); font-weight: 500; font-size: 14px;
+}
+.siri-pouls { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--accent); animation: siri-pouls 1.6s ease-out infinite; }
+@keyframes siri-pouls {
+  0% { box-shadow: 0 0 0 0 rgba(18,80,94,.45); }
+  80%, 100% { box-shadow: 0 0 0 10px rgba(18,80,94,0); }
+}
+@media (prefers-reduced-motion: reduce) { .siri-pouls { animation: none; } }
+
+/* Confirmation (page servie par l'extension, hors gabarit). */
+.siri-confirmer form { margin: 0; }
+.siri-ok { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--ok-l); color: var(--ok); font-size: 22px; font-weight: 600; }
+.siri-ko { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--crit-l); color: var(--crit); font-size: 22px; font-weight: 600; }
+
+@media (max-width: 520px) {
+  .siri-page { padding: 16px; align-content: start; }
+  .siri-carte { padding: 24px 20px; gap: 18px; }
+  body.siri .pf-v5-c-form__actions > .pf-v5-c-button { flex: 1 1 auto; }
+}
+
+/* Profil de première connexion : pas d'erreur avant le premier envoi. */
+.siri-intro { color: var(--ink-2); }
+body.siri-premier-affichage .pf-v5-c-helper-text__item.pf-m-error { display: none; }

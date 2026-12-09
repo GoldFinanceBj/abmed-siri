@@ -34,6 +34,7 @@
                             type="submit" name="envoyer" id="siri-envoyer">Recevoir mon lien</button>
                 </div>
             </div>
+            <p class="siri-note">Le lien vaut quelques minutes et ne sert qu'une fois. Vous pouvez l'ouvrir sur votre téléphone : la connexion se fera sur cet appareil-ci.</p>
         </form>
     </#if>
 </@layout.registrationLayout>

@@ -1,6 +1,7 @@
 {
   "realm": "bj-usagers",
   "enabled": true,
+  "loginTheme": "siri",
   "displayName": "SIRI ABMed — usagers",
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,

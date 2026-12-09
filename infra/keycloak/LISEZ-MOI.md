@@ -26,6 +26,16 @@ qui contredirait l'engagement « briques libres » de l'offre.
   Keycloak (action requise « Configurer l'OTP ») ; SIRI peut en plus exiger un
   niveau d'authentification (`{PAYS}_OIDC_AGENTS_ACR`).
 
+## Thème des pages de connexion
+
+Thème `siri` (`lien-magique/src/main/resources/theme/siri/login`), livré dans
+l'extension : mêmes couleurs, polices et carte que la page de connexion de
+SIRI. Il hérite des gabarits de keycloak.v2 ; `template.ftl` (mise en page),
+`resources/css/siri.css` (charte), `login-update-profile.ftl` (profil de
+première connexion) et `messages/messages_fr.properties` (libellés) sont les
+seuls fichiers propres. La page « Confirmer ma connexion » et le courriel du
+lien suivent la même charte.
+
 ## Mise en place dans un pays
 
 1. `pnpm run keycloak:extension`, puis construire l'image : `Dockerfile`.
@@ -34,6 +44,7 @@ qui contredirait l'engagement « briques libres » de l'offre.
    - parcours de connexion `siri lien magique` (voir `bj-agents.json`,
      `authenticationFlows`), lié au navigateur (`browserFlow`) ; option de
      création des comptes : non pour les agents, oui pour les usagers ;
+   - thème de connexion (Paramètres du domaine → Thèmes) : `siri` ;
    - client `siri` : adresses de retour, `post.logout.redirect.uris`,
      fermeture par canal arrière (`backchannel.logout.url` :
      `https://{hôte SIRI}/api/auth/fermeture/{agents|usagers}`).

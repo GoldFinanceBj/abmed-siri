@@ -11,6 +11,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.util.regex.Pattern;
 import org.jboss.logging.Logger;
+import org.keycloak.services.Urls;
 import org.keycloak.models.ClientModel;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
@@ -40,8 +41,8 @@ public final class Confirmation {
     String corps = "<p>Vous avez demandé à vous connecter à <b>" + Jetons.echapper(nomService()) + "</b>.</p>"
         + "<form method=\"post\" action=\"confirmer\">"
         + champ("s", s) + champ("t", t) + champ("c", c) + champ("j", j)
-        + "<button type=\"submit\">Confirmer ma connexion</button></form>"
-        + "<p class=\"n\">Si vous n'avez rien demandé, fermez cette page : personne ne sera connecté.</p>";
+        + "<button class=\"pf-v5-c-button pf-m-primary pf-m-block\" type=\"submit\">Confirmer ma connexion</button></form>"
+        + "<p class=\"siri-note\">Si vous n'avez rien demandé, fermez cette page : personne ne sera connecté.</p>";
     return page(200, "Confirmer la connexion", corps);
   }
 
@@ -86,8 +87,9 @@ public final class Confirmation {
     a.setAuthNote(Notes.UTILISATEUR, u.getId());
     a.setAuthNote(Notes.CONFIRME, "1");
     return page(200, "Connexion confirmée",
-        "<p><b>C'est confirmé.</b> Revenez à la page de SIRI où vous avez demandé le lien : la connexion s'y poursuit d'elle-même.</p>"
-            + "<p class=\"n\">Si vous l'avez demandé sur un autre appareil, c'est sur cet appareil-là que vous êtes connecté. Vous pouvez fermer cette page.</p>");
+        "<div class=\"siri-ok\" aria-hidden=\"true\">✓</div>"
+            + "<p><b>C'est confirmé.</b> Revenez à la page de SIRI où vous avez demandé le lien : la connexion s'y poursuit d'elle-même.</p>"
+            + "<p class=\"siri-note\">Si vous l'avez demandé sur un autre appareil, c'est sur cet appareil-là que vous êtes connecté. Vous pouvez fermer cette page.</p>");
   }
 
   private static boolean parametresValables(String s, String t, String c, String j) {
@@ -104,23 +106,36 @@ public final class Confirmation {
     return "<input type=\"hidden\" name=\"" + nom + "\" value=\"" + Jetons.echapper(valeur) + "\">";
   }
 
-  private static Response page(int statut, String titre, String corps) {
+  /** Page dans la charte SIRI : la feuille de style et les polices du thème « siri », servies par Keycloak. */
+  private Response page(int statut, String titre, String corps) {
+    RealmModel r = session.getContext().getRealm();
+    String nom = nomService();
+    if (nom.startsWith("SIRI ")) nom = nom.substring(5);
+    String agence = nom.contains(" — ") ? nom.substring(0, nom.indexOf(" — ")) : nom;
+    String espace = r.getName().endsWith("usagers") ? "Espace usagers" : "Espace agents";
+    String theme = Urls.themeRoot(session.getContext().getUri().getBaseUri()).getPath() + "/login/siri";
     String html = "<!doctype html><html lang=\"fr\"><head><meta charset=\"utf-8\">"
         + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\">"
-        + "<title>" + Jetons.echapper(titre) + " — SIRI</title><style>"
-        + "body{margin:0;background:#f3f4f1;font:16px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1a1f24}"
-        + "main{max-width:460px;margin:12vh auto;background:#fff;border-radius:18px;padding:32px;box-shadow:0 1px 2px rgba(0,0,0,.06),0 8px 30px rgba(0,0,0,.06)}"
-        + "h1{font-size:24px;line-height:1.2;margin:0 0 16px}.n{color:#55606b;font-size:14px}"
-        + "button{font:inherit;font-weight:600;background:#0f5257;color:#fff;border:0;border-radius:10px;padding:12px 20px;width:100%;cursor:pointer;margin:8px 0}"
-        + "@media (max-width:520px){main{margin:16px;padding:24px}}"
-        + "</style></head><body><main><h1>" + Jetons.echapper(titre) + "</h1>" + corps + "</main></body></html>";
+        + "<meta name=\"color-scheme\" content=\"light\">"
+        + "<title>" + Jetons.echapper(titre) + " — SIRI</title>"
+        + "<link rel=\"icon\" href=\"" + Jetons.echapper(theme) + "/img/favicon.svg\" type=\"image/svg+xml\">"
+        + "<link rel=\"stylesheet\" href=\"" + Jetons.echapper(theme) + "/css/siri.css\">"
+        + "</head><body class=\"siri\"><main class=\"siri-page\"><div class=\"siri-carte siri-confirmer\">"
+        + "<div class=\"siri-marque\"><span class=\"siri-sceau\" aria-hidden=\"true\">S</span>"
+        + "<span class=\"siri-lb\"><b>SIRI</b><small>" + Jetons.echapper(agence) + "</small></span></div>"
+        + "<header class=\"siri-entete\"><p class=\"siri-kicker\">" + espace + "</p>"
+        + "<h1 class=\"siri-titre\">" + Jetons.echapper(titre) + "</h1></header>"
+        + "<div class=\"siri-corps\">" + corps + "</div></div>"
+        + "<p class=\"siri-mention\">Système d'information de régulation intégré · " + Jetons.echapper(agence) + "</p>"
+        + "</main></body></html>";
     return Response.status(statut)
         .entity(html)
         .type(MediaType.TEXT_HTML + ";charset=utf-8")
         .header("Cache-Control", "no-store")
         .header("Referrer-Policy", "no-referrer")
         .header("X-Frame-Options", "DENY")
-        .header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'")
+        .header("Content-Security-Policy",
+            "default-src 'none'; style-src 'self'; font-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
         .build();
   }
 }

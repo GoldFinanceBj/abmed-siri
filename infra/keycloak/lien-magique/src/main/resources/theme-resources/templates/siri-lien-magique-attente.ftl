@@ -6,7 +6,8 @@
     <#if section = "header">
         Ouvrez le lien reçu par courriel
     <#elseif section = "form">
-        <div id="siri-attente" aria-live="polite">
+        <div id="siri-attente" class="siri-attente" aria-live="polite">
+            <p class="siri-statut"><span class="siri-pouls" aria-hidden="true"></span>En attente de votre confirmation…</p>
             <#if siriCreation>
                 <p>Un lien de connexion vient d'être envoyé à <b>${siriCourriel!''}</b>.</p>
             <#else>
@@ -14,8 +15,8 @@
             </#if>
             <p>Ouvrez-le, sur cet appareil ou sur votre téléphone, puis cliquez sur « Confirmer ma connexion » : cette page continuera d'elle-même.
                Le lien vaut ${siriMinutes} minutes.</p>
-            <#if siriInfo??><p><b>${siriInfo}</b></p></#if>
-            <p style="opacity:.75">Rien reçu ? Regardez dans les courriers indésirables, vérifiez l'adresse, ou demandez un nouveau lien.</p>
+            <#if siriInfo??><p class="siri-statut">${siriInfo}</p></#if>
+            <p class="siri-note">Rien reçu ? Regardez dans les courriers indésirables, vérifiez l'adresse, ou demandez un nouveau lien.</p>
         </div>
         <form id="siri-verifier" class="${properties.kcFormClass!}" action="${url.loginAction}" method="post">
             <input type="hidden" name="attente" value="1"/>
