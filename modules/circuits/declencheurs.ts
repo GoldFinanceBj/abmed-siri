@@ -22,6 +22,9 @@ export const DECLENCHEURS: Partial<Record<Fonction, readonly Declencheur[]>> = {
     { code: "plans_acceptes", libelle: "Plan d'actions accepté pour chaque établissement (ou aucun plan attendu)" },
     { code: "inspections_closes", libelle: "Inspection close dans chaque établissement" },
   ],
+  // Demande d'homologation : le demandeur la dépose quand ses pièces
+  // obligatoires sont jointes et la redevance réglée (portail ou quittance).
+  rs: [{ code: "demande_deposee", libelle: "Demande déposée : pièces obligatoires jointes, redevance réglée" }],
 };
 
 export function declencheursDe(f: Fonction | string): readonly Declencheur[] {

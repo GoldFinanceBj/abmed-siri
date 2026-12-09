@@ -1,0 +1,78 @@
+// Point de départ de l'homologation sur une instance : les rôles génériques
+// et le circuit d'exemple d'une demande d'AMM (modules/homologation/
+// circuit-exemple.ts), publié sous le code « homologation-amm » s'il n'a pas
+// encore de version. Avec --reglages : une nouvelle version des réglages en
+// vigueur (ou du brouillon en cours), où les types sans circuit (AMM,
+// renouvellement) le suivent.
+// Tout se reprend ensuite à l'écran (Paramétrage → Circuits, Rôles,
+// Homologation) ; chaque geste est journalisé au nom du compte --par.
+//
+//   pnpm homologation:exemple -- --pays bj --par admin@abmed.bj [--reglages]
+
+import type { Auteur } from "@/modules/referentiels/saisie";
+import { base } from "@/lib/base";
+import { CODES_PAYS, type CodePays } from "@/lib/pays";
+import { creerRole } from "@/modules/administration/roles";
+import { publierCircuit } from "@/modules/circuits/moteur";
+import { CIRCUIT_AMM_EXEMPLE, ROLES_HOMOLOGATION_EXEMPLE } from "@/modules/homologation/circuit-exemple";
+import { enregistrerBrouillon, etatParametrage, ouvrirBrouillon, publierBrouillon } from "@/modules/homologation/parametrage";
+import { schemaParametre } from "@/modules/homologation/regles";
+
+const CODE = "homologation-amm";
+
+const args = process.argv.slice(2).filter((a) => a !== "--");
+const valeur = (nom: string) => {
+  const i = args.indexOf(nom);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const pays = valeur("--pays") as CodePays | undefined;
+const par = valeur("--par")?.toLowerCase();
+if (!pays || !CODES_PAYS.includes(pays) || !par) {
+  console.error("Usage : pnpm homologation:exemple -- --pays bj --par courriel-d-un-agent [--reglages]");
+  process.exit(2);
+}
+
+const sql = base(pays);
+try {
+  const [c] = await sql<{ id: string }[]>`select id from compte where espace = 'agents' and courriel = ${par} and actif`;
+  if (!c) throw new Error(`Aucun agent actif « ${par} ».`);
+  const qui: Auteur = { compteId: c.id, adresseIp: null };
+
+  for (const r of ROLES_HOMOLOGATION_EXEMPLE) {
+    const [deja] = await sql`select 1 from role where code = ${r.code}`;
+    if (deja) {
+      console.log(`Rôle ${r.code} : déjà là.`);
+      continue;
+    }
+    await creerRole(sql, qui, { code: r.code, libelle: r.libelle, profil: r.profil, description: "Rôle d'exemple de l'homologation, à relire avec l'agence." });
+    console.log(`Rôle ${r.code} : créé.`);
+  }
+
+  const [publie] = await sql`
+    select 1 from circuit ci join circuit_version v on v.circuit_id = ci.id where ci.code = ${CODE} and v.statut = 'publiee'`;
+  if (publie) console.log(`Circuit ${CODE} : déjà publié, laissé tel quel.`);
+  else {
+    const v = await publierCircuit(sql, { code: CODE, fonction: "rs", libelle: "Homologation : demande d'AMM (exemple)", definition: CIRCUIT_AMM_EXEMPLE, compteId: c.id });
+    console.log(`Circuit ${CODE} : version ${v.numero} publiée.`);
+  }
+
+  if (args.includes("--reglages")) {
+    // Le brouillon en cours, s'il y en a un, est repris : sa publication passe par les contrôles habituels.
+    const numero = await ouvrirBrouillon(sql, qui);
+    const lu = schemaParametre.safeParse((await etatParametrage(sql)).brouillon!.contenu);
+    if (!lu.success) throw new Error(`Le brouillon ${numero} des réglages n'est pas complet : le terminer à l'écran (Paramétrage → Homologation).`);
+    const p = lu.data;
+    const suivis: string[] = [];
+    for (const t of p.types) {
+      if (!t.circuit && (t.famille === "initiale" || t.famille === "renouvellement")) {
+        t.circuit = CODE;
+        suivis.push(t.libelle);
+      }
+    }
+    await enregistrerBrouillon(sql, numero, p);
+    await publierBrouillon(sql, qui, numero);
+    console.log(`Réglages : version ${numero} publiée${suivis.length ? ` ; suivent ${CODE} : ${suivis.join(", ")}` : ""}.`);
+  }
+} finally {
+  await sql.end();
+}

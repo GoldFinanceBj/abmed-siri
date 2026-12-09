@@ -40,6 +40,7 @@ export const FAMILLES_DROITS: [prefixe: string, libelle: string][] = [
   ["documents", "Documents produits"],
   ["referentiels", "Référentiels"],
   ["inspection", "Inspection"],
+  ["homologation", "Homologation"],
   ["pilotage", "Pilotage"],
   ["parametrage", "Paramétrage"],
   ["administration", "Administration"],

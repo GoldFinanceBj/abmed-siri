@@ -1,0 +1,66 @@
+import type { Definition } from "@/modules/circuits/definition";
+
+// Circuit d'exemple d'une demande d'AMM, d'après la procédure cartographiée
+// (HO-PC-0002) et la maquette validée : point de départ d'un premier
+// paramétrage (Paramétrage → Circuits), à relire avec l'agence. Rôles
+// génériques ; délais de la procédure, en hypothèse de travail. Les suites
+// tenues par un déclencheur avancent d'elles-mêmes (le dépôt aujourd'hui ;
+// complétude, échantillons, experts et instance suivront).
+
+export const ROLES_HOMOLOGATION_EXEMPLE = [
+  { code: "collaborateur_homologation", libelle: "Collaborateur du service de l'homologation", profil: "agent" },
+  { code: "charge_suivi_homologation", libelle: "Chargé du suivi des dossiers d'homologation", profil: "agent" },
+  { code: "expert_evaluateur", libelle: "Expert évaluateur", profil: "expert" },
+  { code: "secretariat_commission", libelle: "Secrétariat de la commission", profil: "agent" },
+  { code: "signataire", libelle: "Signataire", profil: "signataire" },
+] as const;
+
+export const CIRCUIT_AMM_EXEMPLE: Definition = {
+  initiale: "soumission",
+  delai_global: { jours: 120, unite: "ouvres" },
+  etapes: [
+    { code: "soumission", libelle: "Soumission en ligne", acteur: "demandeur", relances: [], finale: false },
+    { code: "completude", libelle: "Examen de complétude", acteur: "agence", role: "collaborateur_homologation", delai: { jours: 10, unite: "ouvres" }, relances: [3, 1], finale: false },
+    { code: "regularisation", libelle: "Compléments au dossier", acteur: "demandeur", delai: { jours: 30, unite: "calendaires" }, relances: [7], finale: false },
+    { code: "echantillons_rdv", libelle: "Dépôt des échantillons", acteur: "demandeur", relances: [], finale: false },
+    { code: "reception_echantillons", libelle: "Réception des échantillons", acteur: "agence", role: "collaborateur_homologation", delai: { jours: 2, unite: "ouvres" }, relances: [], finale: false },
+    { code: "evaluation_admin", libelle: "Évaluation administrative", acteur: "agence", role: "collaborateur_homologation", delai: { jours: 15, unite: "calendaires" }, relances: [3], finale: false },
+    { code: "complements_admin", libelle: "Compléments à l'évaluation administrative", acteur: "demandeur", delai: { jours: 90, unite: "calendaires" }, relances: [15], finale: false },
+    { code: "affectation", libelle: "Affectation aux experts", acteur: "agence", role: "charge_suivi_homologation", delai: { jours: 2, unite: "ouvres" }, relances: [], finale: false },
+    { code: "evaluation_technique", libelle: "Évaluation technique", acteur: "agence", role: "expert_evaluateur", delai: { jours: 7, unite: "ouvres" }, relances: [2], finale: false },
+    { code: "rapports", libelle: "Rapports consolidés", acteur: "agence", role: "charge_suivi_homologation", relances: [], finale: false },
+    { code: "commission", libelle: "Session de la commission", acteur: "agence", role: "secretariat_commission", relances: [], finale: false },
+    { code: "reponse_avis", libelle: "Réponse aux réserves de la commission", acteur: "demandeur", delai: { jours: 90, unite: "calendaires" }, relances: [15], finale: false },
+    { code: "edition", libelle: "Édition des actes", acteur: "agence", role: "collaborateur_homologation", delai: { jours: 15, unite: "calendaires" }, relances: [3], finale: false },
+    { code: "signatures", libelle: "Signatures", acteur: "agence", role: "signataire", delai: { jours: 45, unite: "calendaires" }, relances: [7], finale: false },
+    { code: "publication", libelle: "Publication", acteur: "agence", role: "collaborateur_homologation", delai: { jours: 30, unite: "ouvres" }, relances: [5], finale: false },
+    { code: "autorisee", libelle: "AMM délivrée et publiée", acteur: "systeme", relances: [], finale: true, issue: "clos" },
+    { code: "rejetee", libelle: "Demande rejetée", acteur: "systeme", relances: [], finale: true, issue: "clos" },
+    { code: "abandonnee", libelle: "Demande abandonnée", acteur: "systeme", relances: [], finale: true, issue: "abandonne" },
+  ],
+  transitions: [
+    { de: "soumission", vers: "completude", action: "deposer", libelle: "Déposer la demande", motif: "interdit", documents: [], declencheur: "demande_deposee" },
+    { de: "soumission", vers: "abandonnee", action: "abandonner", libelle: "Abandonner la demande", motif: "facultatif", documents: [] },
+    { de: "completude", vers: "echantillons_rdv", action: "dossier_complet", libelle: "Dossier complet", motif: "interdit", documents: [] },
+    { de: "completude", vers: "regularisation", action: "demander_complements", libelle: "Demander des compléments", motif: "obligatoire", documents: [] },
+    { de: "completude", vers: "rejetee", action: "rejeter_incomplet", libelle: "Rejeter : dossier toujours incomplet", motif: "obligatoire", documents: [] },
+    { de: "regularisation", vers: "completude", action: "complements_deposes", libelle: "Compléments déposés", motif: "facultatif", documents: [] },
+    { de: "regularisation", vers: "abandonnee", action: "abandonner", libelle: "Abandonner la demande", motif: "facultatif", documents: [] },
+    { de: "echantillons_rdv", vers: "reception_echantillons", action: "rendez_vous_pris", libelle: "Rendez-vous pris", motif: "interdit", documents: [] },
+    { de: "reception_echantillons", vers: "evaluation_admin", action: "echantillons_conformes", libelle: "Échantillons conformes", motif: "interdit", documents: [] },
+    { de: "reception_echantillons", vers: "echantillons_rdv", action: "echantillons_non_conformes", libelle: "Échantillons non conformes", motif: "obligatoire", documents: [] },
+    { de: "evaluation_admin", vers: "affectation", action: "recevable", libelle: "Recevable", motif: "interdit", documents: [] },
+    { de: "evaluation_admin", vers: "complements_admin", action: "non_recevable", libelle: "Compléments nécessaires", motif: "obligatoire", documents: [] },
+    { de: "complements_admin", vers: "evaluation_admin", action: "complements_deposes", libelle: "Compléments déposés", motif: "facultatif", documents: [] },
+    { de: "affectation", vers: "evaluation_technique", action: "experts_affectes", libelle: "Experts affectés", motif: "interdit", documents: [] },
+    { de: "evaluation_technique", vers: "rapports", action: "evaluations_rendues", libelle: "Évaluations rendues", motif: "interdit", documents: [] },
+    { de: "rapports", vers: "commission", action: "transmettre", libelle: "Transmettre à la commission", motif: "interdit", documents: [] },
+    { de: "commission", vers: "edition", action: "avis_favorable", libelle: "Avis favorable", motif: "facultatif", documents: [] },
+    { de: "commission", vers: "reponse_avis", action: "avis_reserve", libelle: "Avis avec réserve, ou ajourné", motif: "obligatoire", documents: [] },
+    { de: "commission", vers: "rejetee", action: "avis_defavorable", libelle: "Avis défavorable", motif: "obligatoire", documents: [] },
+    { de: "reponse_avis", vers: "rapports", action: "reponse_deposee", libelle: "Réponse déposée", motif: "facultatif", documents: [] },
+    { de: "edition", vers: "signatures", action: "actes_edites", libelle: "Actes édités", motif: "interdit", documents: [] },
+    { de: "signatures", vers: "publication", action: "actes_signes", libelle: "Actes signés", motif: "interdit", documents: [] },
+    { de: "publication", vers: "autorisee", action: "publier", libelle: "Publier", motif: "interdit", documents: [] },
+  ],
+};

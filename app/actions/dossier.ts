@@ -14,7 +14,7 @@ import { stockage } from "@/lib/stockage";
 import { attribuer, franchir } from "@/modules/circuits/moteur";
 import { annulerDocument, produireALaDemande } from "@/modules/documents/gestes";
 import { ecrireMessage } from "@/modules/dossiers/echanges";
-import { ficheLisible } from "@/modules/dossiers/fiche";
+import { ficheLisible, representantsDuDossier } from "@/modules/dossiers/fiche";
 
 // Les gestes sur un dossier. Chaque action relit le compte et passe par
 // lib/autorisation.ts ; les droits d'étape s'évaluent sous le verrou du
@@ -60,6 +60,8 @@ export async function agirSurEtape(_: EtatAction, f: FormData): Promise<EtatActi
   if (!p.success) return { erreur: PLUS_POSSIBLE, n: Date.now() };
   let documents: string[];
   try {
+    // Les représentants du titulaire agissent sur les étapes du demandeur (homologation).
+    const representants = await representantsDuDossier(ctx.sql, p.data.dossier);
     ({ documents } = await franchir(ctx.sql, {
       dossierId: p.data.dossier,
       etapeLue: p.data.etape,
@@ -68,7 +70,7 @@ export async function agirSurEtape(_: EtatAction, f: FormData): Promise<EtatActi
       compteId: ctx.compte.id,
       jour: ctx.jour,
       adresseIp: ctx.ip,
-      autoriser: ({ dossier, etape, ouverte }) => peutAgirSurEtape(ctx.compte, dossier, etape, ouverte),
+      autoriser: ({ dossier, etape, ouverte }) => peutAgirSurEtape(ctx.compte, { ...dossier, representants }, etape, ouverte),
       pays: ctx.pays,
       origine: ctx.origine,
     }));

@@ -204,7 +204,8 @@ describe.skipIf(!ESSAI_PG_URL)("réglages de l'homologation en base", () => {
   it("une version publiée ne se modifie ni ne s'efface ; un nouveau brouillon la remplace", async () => {
     await expect(sql`update parametre_homologation set contenu = '{}'::jsonb where numero = 1`).rejects.toThrow("ne se modifie pas");
     await expect(sql`delete from parametre_homologation where numero = 1`).rejects.toThrow("ne s'efface pas");
-    await expect(sql`truncate parametre_homologation`).rejects.toThrow("ne s'effacent pas");
+    // Refusé : par le trigger, ou d'abord par Postgres, les demandes s'y rapportant (0025).
+    await expect(sql`truncate parametre_homologation`).rejects.toThrow(/ne s'effacent pas|cannot truncate a table referenced in a foreign key/);
 
     expect(await ouvrirBrouillon(sql, qui)).toBe(2);
     const p = (await etatParametrage(sql)).brouillon!.contenu as Parametre;

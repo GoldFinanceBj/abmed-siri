@@ -206,7 +206,10 @@ modules/
   homologation/                regles.ts (pur : forme zod des réglages, cohérence, durées et montants en clair,
                                session ouverte, pénalités, critères du prix, rubriques modifiées), exemple.ts
                                (valeurs fictives de la maquette), parametrage.ts (contrôle en base : circuits rs,
-                               listes ; versions)
+                               listes ; versions), depot-regles.ts (pur : produit déclaré, formulaire du type,
+                               pièces attendues, ce qui manque au dépôt, doublons, référence de paiement),
+                               depot.ts (représentations, ouverture, état, paiement et dépôt, quittance),
+                               circuit-exemple.ts (circuit d'une AMM d'après HO-PC-0002 et ses rôles génériques)
   inspection/                  regles.ts (pur : forme zod du réglage, cohérence, conclusion calculée, gravité
                                proposée, délais, note de risque, rubriques modifiées), exemple.ts (valeurs
                                fictives de la maquette, point de départ d'une première version),
@@ -271,6 +274,7 @@ pnpm amorcer -- --pays bj --courriel admin.essai@siri.invalid --nom Essai --pren
 pnpm dev                                 # http://localhost:3000
 pnpm echeancier -- --pays bj             # relances, analyses en attente, envois abandonnés, documents à produire
 pnpm modele:publier -- --pays bj --code decision_amm --fonction rs --libelle "…" --fichier infra/modeles/decision_amm.html
+pnpm homologation:exemple -- --pays bj --par admin.essai@siri.invalid [--reglages]   # rôles et circuit d'AMM d'exemple
 pnpm journal:verifier -- --pays bj       # chaîne du journal intacte ?
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
@@ -1081,3 +1085,49 @@ qu'appeler les server actions).
   l'homologation ; le transfert de paramétrage (export / import) porte les
   deux. Droit `parametrage.homologation` (accordé à l'administrateur en
   dev ; **à accorder dans chaque instance**, avec la migration 0024).
+- **09/12/2026** (lot 3, #53b-1) : **dépôt d'une demande d'homologation**
+  (migration 0025, `modules/homologation/depot.ts`).
+  - **On agit pour un titulaire sous une représentation** (`representation` :
+    compte du portail, organisation, qualité responsable / collaborateur /
+    mandataire, périmètre de produits facultatif, référence du mandat,
+    début et fin). Elle ne se modifie pas : on y met fin (la fin s'avance,
+    jamais ne recule) et on en enregistre une autre. Sur une demande
+    d'homologation (dossier rs avec une ligne `demande_homologation`), ce
+    sont **les représentants en cours** qui suivent le dossier comme son
+    demandeur (`PorteeDossier.representants`) — celui qui l'a ouverte
+    compris, mais seulement tant que sa représentation court : un
+    collaborateur parti ne voit plus rien. Les autres dossiers gardent la
+    règle du demandeur seul.
+  - **Le dossier naît à l'étape initiale du circuit du type**, à la main du
+    demandeur (horloge arrêtée), dès l'ouverture : les pièces passent par la
+    GED du dossier, sans rien y changer ; une pièce attendue se reconnaît à
+    son intitulé, figé par la version des réglages de la demande. Le
+    formulaire (identification du produit, champs du type) se contrôle au
+    brouillon sans exiger l'obligatoire, puis complet au dépôt.
+  - **Dépôt** : rien ne manque (pièces obligatoires saines ou en analyse,
+    formulaire complet, session de dépôt ouverte si le type l'exige),
+    redevance réglée → `depose_le`, puis SIRI franchit l'étape initiale par
+    le déclencheur `demande_deposee` (rs). Un circuit d'homologation ne
+    convient au dépôt que si son étape initiale est au demandeur et suivie
+    de ce déclencheur (`circuitPretAuDepot`) ; sinon les réglages
+    l'annoncent en avertissement et le type reste fermé au portail.
+    Après le dépôt, produit, formulaire et jour du dépôt sont figés (trigger).
+  - **Paiement** : la plateforme nationale (PNSP) n'est pas raccordée.
+    Hors développement, seule une **quittance** enregistrée par un agent
+    (droit `homologation.quittances`) règle la redevance — la demande part
+    alors d'elle-même si rien d'autre ne manque. En développement,
+    `SIRI_PAIEMENT_SIMULATION=1` règle la redevance au portail (canal
+    `simulation`, sans effet si `NODE_ENV=production`). Un paiement reçu,
+    échoué ou annulé ne change plus.
+  - **Demande reçue sur papier** : un agent qui ouvre les dossiers
+    (`dossiers.ouvrir`) l'ouvre pour le titulaire (canal `hors_plateforme`,
+    sans demandeur) et la complète ; le titulaire la suit au portail sans
+    la préparer.
+  - Doublons signalés à l'ouverture : AMM valides ou suspendues, demandes
+    initiales en cours, de même nom ou de même composition et même forme.
+  - Droits ajoutés (famille Homologation) : `homologation.representants`,
+    `homologation.quittances`, **à accorder dans chaque instance**, avec la
+    migration 0025. `pnpm homologation:exemple` installe les rôles
+    génériques et le circuit d'AMM d'exemple (HO-PC-0002 : soumission,
+    complétude, échantillons, évaluations, commission, actes, signatures,
+    publication), à relire avec l'ABMed.

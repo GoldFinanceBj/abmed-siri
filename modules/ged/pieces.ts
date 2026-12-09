@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import {
   peutDeposerSurDossier,
+  peutLireDossier,
   peutTelechargerVersion,
   peutVersionnerPiece,
   peutVoirPiece,
@@ -52,7 +53,7 @@ function controlerDepot(c: Compte, f: Fiche, piece: LignePiece | null): void {
     return;
   }
   if (!peutDeposerSurDossier(c, f.portee)) {
-    if (f.statut !== "en_cours" && (c.espace === "agents" || f.demandeurId === c.id)) throw new ErreurMetier(CLOS);
+    if (f.statut !== "en_cours" && (c.espace === "agents" || peutLireDossier(c, f.portee))) throw new ErreurMetier(CLOS);
     throw new Introuvable();
   }
 }

@@ -112,7 +112,7 @@ function Bandeau({ p }: { p: ProprietesFiche }) {
   const fin = f.suite.find((e) => e.finale) ?? (finale ? { libelle: finale.libelle } : undefined);
   const n = faites.length + (o ? 1 : 0) + suite.length;
   const rang = faites.length + 1;
-  const moi = o ? peutAgirSurEtape(p.compte, { demandeur_id: f.demandeurId }, o.etape, ouverteDe(o.ligne)) : false;
+  const moi = o ? peutAgirSurEtape(p.compte, f.portee, o.etape, ouverteDe(o.ligne)) : false;
   const etat = !o ? "fini" : o.etape.acteur === "demandeur" ? "attente" : moi ? "moi" : "ailleurs";
   const sit = o?.ligne.echeance ? situation(o.ligne.echeance, p.jour, p.feries) : null;
   const qui = o ? chez(p, o.etape.acteur, o.etape.role, o.ligne.attribueNom) : "";
@@ -218,7 +218,7 @@ function Chrono({ p }: { p: ProprietesFiche }) {
   const finale = f.etapes.find((e) => e.finale);
   const rang = faites.length + 1;
   const attente = o?.etape.acteur === "demandeur";
-  const moi = o ? peutAgirSurEtape(p.compte, { demandeur_id: f.demandeurId }, o.etape, ouverteDe(o.ligne)) : false;
+  const moi = o ? peutAgirSurEtape(p.compte, f.portee, o.etape, ouverteDe(o.ligne)) : false;
   const sit = o?.ligne.echeance ? situation(o.ligne.echeance, p.jour, p.feries) : null;
   const concerne = (e: Etape) => (p.vue === "usager" ? e.acteur === "demandeur" : !!e.role && p.compte.roles.includes(e.role));
   const qui = o ? chez(p, o.etape.acteur, o.etape.role, o.ligne.attribueNom) : "";

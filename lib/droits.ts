@@ -10,6 +10,8 @@ export const DROITS = {
   "parametrage.modeles": "Modèles de documents (AMM, lettres, rapports, attestations)",
   "parametrage.inspection": "Grilles d'inspection, règle de conclusion, arbre de gravité, délais et barèmes de l'inspection",
   "parametrage.homologation": "Types de demande d'homologation, pièces, redevances, voies, avis, délais, pénalités, prix et sessions de dépôt",
+  "homologation.representants": "Enregistrer les représentants des titulaires sur la foi de leur mandat, et y mettre fin",
+  "homologation.quittances": "Enregistrer une redevance réglée à l'agence (quittance)",
   "journal.lire": "Consulter le journal d'audit et vérifier sa chaîne",
   "referentiels.lire": "Consulter produits, établissements, organisations et autorisations",
   "referentiels.modifier": "Saisir et corriger les référentiels",

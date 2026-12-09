@@ -50,6 +50,6 @@ describe("avancement d'une mission", () => {
     const tous = declencheursAtteints([e({ rapport: "diffuse", planAttendu: true, plan: "cloture" })]);
     for (const c of tous) expect(codes).toContain(c);
     expect(codes).toContain("complement_demande");
-    expect(declencheursDe("rs")).toEqual([]);
+    expect(declencheursDe("rs").map((x) => x.code)).toEqual(["demande_deposee"]);
   });
 });

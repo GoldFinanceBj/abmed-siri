@@ -137,7 +137,7 @@ describe.skipIf(!ESSAI_PG_URL)("export et import du paramétrage (base réelle)"
     expect(ligneDe(bilan, "inspection", "reglages").notes).toEqual(expect.arrayContaining([expect.stringMatching(/Aucun circuit des missions/)]));
     // Le circuit de l'AMM vient du même fichier : l'aperçu le connaît déjà.
     expect(compte(bilan, "homologation", "nouveau")).toBe(1);
-    expect(ligneDe(bilan, "homologation", "reglages").notes).not.toEqual(expect.arrayContaining([expect.stringMatching(/Autorisation de mise sur le marché/)]));
+    expect(ligneDe(bilan, "homologation", "reglages").notes).not.toEqual(expect.arrayContaining([expect.stringMatching(/Autorisation de mise sur le marché.*inconnu/)]));
     const roles = (await b<{ n: number }[]>`select count(*)::int as n from role`)[0]!.n;
     const apres = (await b<{ n: number }[]>`select count(*)::int as n from evenement`)[0]!.n;
     expect(roles).toBe(1);

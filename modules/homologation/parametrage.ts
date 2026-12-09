@@ -1,5 +1,7 @@
 import "server-only";
 import type { Sql } from "@/lib/base";
+import { schemaDefinition } from "@/modules/circuits/definition";
+import { circuitPretAuDepot } from "@/modules/homologation/depot-regles";
 import { PARAMETRE_EXEMPLE } from "@/modules/homologation/exemple";
 import { controlerParametre, rubriquesModifiees, schemaParametre, type Parametre } from "@/modules/homologation/regles";
 import * as R from "@/modules/parametrage/reglages";
@@ -21,9 +23,10 @@ export async function controlerBrouillon(sql: Executeur, brut: unknown): Promise
   const avertissements: string[] = [];
   const codes = [...new Set(p.types.flatMap((t) => (t.circuit ? [t.circuit] : [])))];
   const circuits = codes.length
-    ? await sql<{ code: string; fonction: string; publie: boolean }[]>`
-        select c.code, c.fonction, exists (select 1 from circuit_version v where v.circuit_id = c.id and v.statut = 'publiee') as publie
-        from circuit c where c.code in ${sql(codes)}`
+    ? await sql<{ code: string; fonction: string; publie: boolean; definition: unknown }[]>`
+        select c.code, c.fonction, v.id is not null as publie, v.definition
+        from circuit c left join circuit_version v on v.circuit_id = c.id and v.statut = 'publiee'
+        where c.code in ${sql(codes)}`
     : [];
   const listes = new Set(
     (await sql<{ liste: string }[]>`select distinct liste from nomenclature where actif`).map((x) => x.liste),
@@ -37,6 +40,11 @@ export async function controlerBrouillon(sql: Executeur, brut: unknown): Promise
       if (!c) erreurs.push(`${quoi} : circuit « ${t.circuit} » inconnu (Paramétrage → Circuits).`);
       else if (c.fonction !== "rs") erreurs.push(`${quoi} : le circuit « ${t.circuit} » n'est pas un circuit de l'homologation.`);
       else if (!c.publie) avertissements.push(`${quoi} : circuit « ${t.circuit} » pas encore publié ; les dépôts attendront sa publication.`);
+      else {
+        // L'étape initiale est celle du demandeur, et le dépôt la fait franchir (déclencheur « Demande déposée »).
+        const raison = circuitPretAuDepot(schemaDefinition.parse(c.definition), c.fonction);
+        if (raison) avertissements.push(`${quoi} : ${raison} ; ces demandes ne pourront pas être déposées.`);
+      }
     }
     for (const c of t.champs) {
       if (c.liste && !listes.has(c.liste)) erreurs.push(`${quoi}, champ « ${c.libelle} » : liste « ${c.liste} » vide ou inconnue (Paramétrage → Nomenclatures).`);

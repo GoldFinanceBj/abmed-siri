@@ -13,12 +13,13 @@ import type { Fiche } from "@/modules/dossiers/fiche";
 export const LONGUEUR_MAX_MESSAGE = 4000;
 
 /**
- * Qui prévenir d'un message (ou d'une pièce déposée) : le demandeur, si c'est l'agence qui écrit ; sinon
+ * Qui prévenir d'un message (ou d'une pièce déposée) : le demandeur (pour un
+ * titulaire, ses représentants), si c'est l'agence qui écrit ; sinon
  * l'agent à qui l'étape ouverte est attribuée, à défaut les agents de son rôle,
  * à défaut le dernier agent intervenu.
  */
 export async function destinataires(sql: Sql, f: Fiche, auteur: Compte, jour: string): Promise<string[]> {
-  if (auteur.espace === "agents") return f.demandeurId ? [f.demandeurId] : [];
+  if (auteur.espace === "agents") return f.portee.representants ? [...f.portee.representants] : f.demandeurId ? [f.demandeurId] : [];
   const o = f.ouverte?.ligne;
   if (o?.attribueA) return [o.attribueA];
   if (o?.acteur === "agence" && o.roleCode) {

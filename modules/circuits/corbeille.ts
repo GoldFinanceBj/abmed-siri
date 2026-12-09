@@ -1,5 +1,5 @@
 import "server-only";
-import type { Compte } from "@/lib/autorisation";
+import { FONCTIONS_A_TITULAIRE, type Compte } from "@/lib/autorisation";
 import type { Sql } from "@/lib/base";
 import { joursOuvresEntre } from "@/modules/circuits/jours-ouvres";
 
@@ -79,7 +79,17 @@ export async function dossiersDuDemandeur(sql: Sql, c: Compte): Promise<DossierU
            (select x->>'libelle' from jsonb_array_elements(cv.definition->'etapes') x where x->>'code' = d.etape_code) as libelle,
            (select e.acteur from etape_dossier e where e.dossier_id = d.id and e.sortie_le is null) as acteur
     from dossier d join circuit_version cv on cv.id = d.circuit_version_id
-    where d.demandeur_id = ${c.id}
+    where case
+      -- Demande d'un titulaire (homologation) : sous une représentation en cours,
+      -- dans son périmètre ou ouverte par lui (même règle que representantsDe).
+      when d.fonction in ${sql([...FONCTIONS_A_TITULAIRE])} and d.organisation_id is not null
+           and exists (select 1 from demande_homologation h where h.dossier_id = d.id) then exists (
+             select 1 from representation r
+             where r.compte_id = ${c.id} and r.organisation_id = d.organisation_id
+               and r.debut <= now() and (r.fin is null or r.fin > now())
+               and (r.produits is null or d.produit_id = any (r.produits) or d.demandeur_id = ${c.id}))
+      else d.demandeur_id = ${c.id}
+    end
     order by d.ouvert_le desc`;
   return l.map((x) => ({
     id: x.id,

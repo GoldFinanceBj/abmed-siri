@@ -19,6 +19,7 @@
     "echeancier": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/echeancier.ts",
     "amorcer": "node --env-file-if-exists=.env.local scripts/amorcer.ts",
     "modele:publier": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/publier-modele.ts",
+    "homologation:exemple": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/homologation-exemple.ts",
     "keycloak:extension": "mvn -B -q -f infra/keycloak/lien-magique/pom.xml package"
   },
   "dependencies": {

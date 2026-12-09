@@ -252,6 +252,50 @@ export function peutDeciderImport(c: Compte): boolean {
 export function peutDemanderControleImport(c: Compte): boolean {
   return c.espace === "usagers";
 }
+/** Représentation telle que les écrans et les contrôles la lisent. */
+export type PorteeRepresentation = { compte_id: string; qualite: "responsable" | "collaborateur" | "mandataire"; debut: Date; fin: Date | null };
+
+/** Une représentation vaut-elle à cet instant ? */
+export function representationEnCours(r: Pick<PorteeRepresentation, "debut" | "fin">, maintenant: Date): boolean {
+  return r.debut.getTime() <= maintenant.getTime() && (r.fin === null || r.fin.getTime() > maintenant.getTime());
+}
+
+/** Ouvrir une demande d'homologation au portail : le compte agit sous une représentation en cours qui est la sienne. */
+export function peutDeposerPourTitulaire(c: Compte, r: PorteeRepresentation, maintenant: Date): boolean {
+  return c.espace === "usagers" && r.compte_id === c.id && representationEnCours(r, maintenant);
+}
+
+/** Ajouter un collaborateur au titulaire, ou mettre fin à sa représentation : le responsable du titulaire (portail). */
+export function peutGererCollaborateurs(c: Compte, r: PorteeRepresentation, maintenant: Date): boolean {
+  return peutDeposerPourTitulaire(c, r, maintenant) && r.qualite === "responsable";
+}
+
+/** Enregistrer un représentant sur la foi d'un mandat, ou y mettre fin : un agent qui en a le droit. */
+export function peutEnregistrerRepresentants(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "homologation.representants");
+}
+
+/** Enregistrer une quittance de redevance réglée à l'agence : un agent qui en a le droit et voit le dossier. */
+export function peutEnregistrerQuittance(c: Compte, d: PorteeDossier): boolean {
+  return c.espace === "agents" && peut(c, "homologation.quittances") && peutLireDossier(c, d);
+}
+
+/**
+ * Compléter une demande d'homologation avant son dépôt (formulaire, pièces,
+ * paiement) : au portail, qui agit pour le titulaire ; une demande reçue hors
+ * plateforme, l'agent qui ouvre ces demandes et voit le dossier.
+ */
+export function peutPreparerDemande(c: Compte, d: PorteeDossier, canal: "portail" | "hors_plateforme"): boolean {
+  // Une demande reçue sur papier se complète à l'agence ; le titulaire la suit au portail.
+  if (c.espace === "usagers") return canal === "portail" && peutDeposerSurDossier(c, d);
+  return canal === "hors_plateforme" && d.statut === "en_cours" && peut(c, "dossiers.ouvrir") && peutLireDossier(c, d);
+}
+
+/** Ouvrir une demande reçue hors plateforme (papier, courriel) pour le compte du titulaire. */
+export function peutOuvrirDemandeHorsPlateforme(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "dossiers.ouvrir");
+}
+
 export function peutLireImport(c: Compte, demandeurId: string | null): boolean {
   return peutVoirInspection(c) || (c.espace === "usagers" && demandeurId !== null && demandeurId === c.id);
 }
@@ -295,7 +339,25 @@ export type PorteeDossier = {
   intervenants: ReadonlySet<string>;
   /** Fonction GBT du dossier (ri : mission d'inspection). */
   fonction?: string;
+  /**
+   * Demande d'un titulaire (homologation, ouverte au dépôt ; FONCTIONS_A_TITULAIRE) :
+   * les comptes du portail qui agissent pour lui à cet instant (représentation en cours,
+   * périmètre compris ; qui a ouvert la demande la suit tant que sa
+   * représentation court). Défini, il est seul à compter : le demandeur dont
+   * la représentation a pris fin ne voit plus rien. Absent : autres dossiers.
+   */
+  representants?: ReadonlySet<string>;
 };
+
+/** Fonctions où le titulaire est le demandeur : ses représentants suivent ses dossiers. */
+export const FONCTIONS_A_TITULAIRE: ReadonlySet<string> = new Set(["rs"]);
+
+/** Le compte agit-il comme le demandeur : il l'est ou, pour le dossier d'un titulaire, il le représente à cet instant ? */
+function agitCommeDemandeur(c: Compte, d: { demandeur_id: string | null; representants?: ReadonlySet<string> }): boolean {
+  if (c.espace !== "usagers") return false;
+  if (d.representants) return d.representants.has(c.id);
+  return d.demandeur_id !== null && d.demandeur_id === c.id;
+}
 
 function intervient(c: Compte, d: PorteeDossier): boolean {
   return c.roles.some((r) => d.rolesCircuit.has(r)) || [c.id, ...c.supplee].some((x) => d.intervenants.has(x));
@@ -308,7 +370,7 @@ function intervient(c: Compte, d: PorteeDossier): boolean {
  * voit l'inspection. Pour les autres, le dossier n'existe pas.
  */
 export function peutLireDossier(c: Compte, d: PorteeDossier): boolean {
-  if (c.espace === "usagers") return d.demandeur_id !== null && d.demandeur_id === c.id;
+  if (c.espace === "usagers") return agitCommeDemandeur(c, d);
   // Une mission d'inspection (fonction ri) se lit comme son écran : de quiconque
   // tient un droit de l'inspection (le directeur général y lit les lettres à signer).
   return peut(c, "dossiers.lire_tous") || intervient(c, d) || (d.fonction === "ri" && peutVoirInspection(c));
@@ -316,8 +378,8 @@ export function peutLireDossier(c: Compte, d: PorteeDossier): boolean {
 
 /** Écrire au demandeur : un agent du circuit (pas un simple lecteur) ; le demandeur écrit à l'agence. */
 export function peutEcrireSurDossier(c: Compte, d: PorteeDossier): boolean {
-  if (d.demandeur_id === null) return false;
-  if (c.espace === "usagers") return d.demandeur_id === c.id;
+  if (d.representants ? d.representants.size === 0 : d.demandeur_id === null) return false;
+  if (c.espace === "usagers") return agitCommeDemandeur(c, d);
   return intervient(c, d);
 }
 
@@ -338,9 +400,14 @@ export function peutAttribuer(c: Compte, e: Etape, o: EtapeOuverte, a: string | 
  * le rôle (ou le supplée), et elle lui est attribuée ou à personne. Étape du
  * demandeur : il est le demandeur. Étape du système : personne.
  */
-export function peutAgirSurEtape(c: Compte, d: Pick<EtatDossier, "demandeur_id">, e: Etape, o: EtapeOuverte): boolean {
+export function peutAgirSurEtape(
+  c: Compte,
+  d: Pick<EtatDossier, "demandeur_id"> & { representants?: ReadonlySet<string> },
+  e: Etape,
+  o: EtapeOuverte,
+): boolean {
   if (e.acteur === "systeme") return false;
-  if (e.acteur === "demandeur") return c.espace === "usagers" && d.demandeur_id === c.id;
+  if (e.acteur === "demandeur") return agitCommeDemandeur(c, d);
   if (c.espace !== "agents" || !e.role || !c.roles.includes(e.role)) return false;
   return o.attribue_a === null || o.attribue_a === c.id || c.supplee.includes(o.attribue_a);
 }
@@ -355,7 +422,7 @@ export type PorteePiece = {
 /** Déposer sur un dossier en cours : son demandeur, ou un agent qui y intervient. */
 export function peutDeposerSurDossier(c: Compte, d: PorteeDossier): boolean {
   if (d.statut !== "en_cours") return false;
-  if (c.espace === "usagers") return d.demandeur_id !== null && d.demandeur_id === c.id;
+  if (c.espace === "usagers") return agitCommeDemandeur(c, d);
   return intervient(c, d);
 }
 
