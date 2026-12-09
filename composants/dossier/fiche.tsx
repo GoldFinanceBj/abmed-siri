@@ -49,6 +49,8 @@ export type ProprietesFiche = {
   modeles: ModeleDisponible[];
   /** Libellés des modèles que les issues de l'étape ouverte produiront. */
   libellesModeles: ReadonlyMap<string, string>;
+  /** Encart propre à la fonction (homologation : demande, redevance, quittance). */
+  encart?: React.ReactNode;
 };
 
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -533,6 +535,7 @@ export function FicheDossier(p: ProprietesFiche) {
       <div className="dos-g">
         <div className="dos-c">
           <Informations p={p} />
+          {p.encart}
           <div className="onglets" role="tablist">
             <Link role="tab" href={p.adresse} aria-selected={onglet === "processus"} scroll={false}>
               <Icone n="activite" s={16} />

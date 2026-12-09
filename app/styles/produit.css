@@ -851,3 +851,16 @@ a.cherche{text-decoration:none}
 .dep-p .dp{margin:0}
 .dep-m{margin:8px 0 0;padding-left:18px;display:grid;gap:4px;font-size:13.5px}
 .dep-r{font:500 26px/1.1 var(--serif);letter-spacing:-.02em}
+/* Représentants d'un titulaire (fiche organisation, côté agence) */
+.rep-l{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--line-2);flex-wrap:wrap}
+.rep-l>span:first-child{flex:1 1 240px;display:grid;gap:1px;min-width:0}
+.rep-l small{color:var(--ink-3);font-size:13px}
+.rep-a{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.rep-t{margin-top:12px}
+.rep-t summary{cursor:pointer;color:var(--accent-texte);font-weight:500;font-size:14px;width:max-content}
+/* Fiche dossier d'homologation, côté agence : la demande et sa redevance */
+.enc-d{display:grid;gap:12px;padding:16px 18px}
+.enc-d-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.enc-d-h>div{display:grid;gap:2px;min-width:0}
+.enc-d-h b{font:500 18px/1.25 var(--serif);letter-spacing:-.01em}
+.enc-d-h small,.enc-d dd small{color:var(--ink-3);font-size:13px}

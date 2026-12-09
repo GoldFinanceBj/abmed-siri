@@ -100,8 +100,11 @@ proxy.ts                       hôte → pays, session glissante (confort, pas c
 app/
   connexion/                   choix agent / usager → Keycloak du pays
   (agents)/aujourdhui/         « Mes tâches » : la corbeille, par étape
-  (agents)/dossiers/           dossiers lisibles ; fiche d'un dossier (/dossiers/RS-2027-00001)
+  (agents)/dossiers/           dossiers lisibles ; fiche d'un dossier (/dossiers/RS-2027-00001, encart de la
+                               demande d'homologation : redevance, quittance) ; nouvelle (demande d'homologation
+                               reçue hors plateforme) et [numero]/demande (sa saisie avant le dépôt)
   (agents)/referentiels/       produits et AMM, établissements, organisations : liste, fiche et saisie
+                               (fiche organisation : représentants du titulaire au portail, ?vue=representant|fin)
                                en panneau (?id=, &vue=modifier|nouveau|autorisation)
   (agents)/parametrage/        listes des formulaires (?liste=, &code=, &vue=nouveau), jours fériés (?annee=),
                                circuits (liste ; fiche /parametrage/circuits/[code] : parcours, brouillon,
@@ -215,7 +218,9 @@ modules/
                                circuit-exemple.ts (circuit d'une AMM d'après HO-PC-0002 et ses rôles génériques),
                                saisie.ts (pur : noms des champs du formulaire de dépôt, lecture d'un envoi,
                                préremplissage), portail.ts (produits, paiements, utilisateurs d'un titulaire ;
-                               invitation et fin d'une représentation par le responsable ; compteur du menu)
+                               invitation et fin d'une représentation par le responsable ; compteur du menu),
+                               representants.ts (ouverture d'une représentation, commune au portail et à
+                               l'agence ; représentants d'un titulaire, mandat enregistré et fin par l'agence)
   inspection/                  regles.ts (pur : forme zod du réglage, cohérence, conclusion calculée, gravité
                                proposée, délais, note de risque, rubriques modifiées), exemple.ts (valeurs
                                fictives de la maquette, point de départ d'une première version),
@@ -1091,6 +1096,36 @@ qu'appeler les server actions).
   l'homologation ; le transfert de paramétrage (export / import) porte les
   deux. Droit `parametrage.homologation` (accordé à l'administrateur en
   dev ; **à accorder dans chaque instance**, avec la migration 0024).
+- **09/12/2026** (lot 3, #53b-3) : **côté agence du dépôt**.
+  - **Représentants** : sur la fiche d'une organisation (Référentiels →
+    Organisations), un agent qui a `homologation.representants` voit qui
+    agit pour le titulaire au portail (qualité, périmètre, mandat, depuis
+    quand, jamais connecté), enregistre un représentant **sur la foi d'un
+    mandat cité** (référence et date obligatoires ; responsable,
+    collaborateur ou mandataire ; produits dont le titulaire détient une
+    AMM) et met fin à une représentation, celle d'un responsable comprise,
+    **avec un motif**. Journal `representation` : `mandat` ou `fin`
+    (`par: "agence"`, motif). Le droit est propre : il ne suit pas
+    `referentiels.modifier`, et la section n'est montrée qu'à qui l'a (les
+    adresses des utilisateurs du portail n'ont pas à circuler). L'ouverture
+    d'une représentation (compte créé s'il n'existe pas, contrôle du
+    périmètre, notification) est commune au portail et à l'agence
+    (`ouvrirRepresentationTx`).
+  - **Demande reçue hors plateforme** (Dossiers → « Demande reçue hors
+    plateforme », droit `dossiers.ouvrir`) : titulaire (recherche), type —
+    tous, y compris ceux qui ne se déposent pas en ligne —, produit ou AMM
+    et champs du type ; puis `/dossiers/[numero]/demande`, la même page de
+    préparation que le portail (`composants/homologation/preparation.tsx`)
+    en vue agence : pièces numérisées (une pièce attendue déposée par un
+    agent est partagée avec le titulaire, jamais interne), quittance,
+    dépôt. **Jamais de paiement simulé côté agence** : la redevance s'y
+    règle par quittance (ou est nulle).
+  - **Quittance** : sur la page de saisie, et sur la fiche de tout dossier
+    d'homologation encore impayé (encart « Demande d'homologation » :
+    type, provenance, déposée ou non, redevance et sa référence), droit
+    `homologation.quittances`. Si rien d'autre ne manque, la demande est
+    déposée dans la foulée (vu en navigateur : renouvellement saisi,
+    quatre pièces, quittance → examen de complétude, délai lancé).
 - **09/12/2026** (lot 3, #53b-2) : **écrans du déposant**, d'après la
   maquette (« Mes demandes », « Nouvelle demande », « Mes produits »,
   « Paiements », « Utilisateurs et mandats »).
@@ -1115,7 +1150,7 @@ qu'appeler les server actions).
     un autre responsable (compte du portail créé s'il n'existe pas,
     rattaché à sa première connexion ; périmètre inclus dans le sien),
     et met fin à la représentation d'un autre, jamais à la sienne. Les
-    mandataires extérieurs restent enregistrés par l'agence (#53b-3).
+    mandataires extérieurs sont enregistrés par l'agence (#53b-3).
   - « Mes produits » : AMM du périmètre, fin de validité, renouvellement
     en cours ou « Renouveler » (nouvelle demande préremplie).
 - **09/12/2026** (lot 3, #53b-1) : **dépôt d'une demande d'homologation**

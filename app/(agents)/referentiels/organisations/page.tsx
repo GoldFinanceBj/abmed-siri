@@ -1,8 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { enregistrerRepresentationAction, finirRepresentationAgentAction } from "@/app/actions/homologation-depot";
 import { enregistrerOrganisationAction, inscrireAutorisationAction } from "@/app/actions/referentiels";
 import { Coquille } from "@/composants/coquille";
 import { Formulaire, type Champ } from "@/composants/formulaire";
+import { Representants } from "@/composants/homologation/representants";
 import { Icone } from "@/composants/icones";
 import {
   Autorisations,
@@ -17,11 +19,12 @@ import {
   type Params,
 } from "@/composants/referentiels/commun";
 import { Tiroir } from "@/composants/tiroir";
-import { exigerCompte, peut } from "@/lib/autorisation";
+import { exigerCompte, peut, peutEnregistrerRepresentants } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { aujourdhui, pluriel } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { dossiersLies } from "@/modules/dossiers/liste";
+import { QUALITES, representantsDe } from "@/modules/homologation/representants";
 import {
   TYPES_ORGANISATION,
   ficheOrganisation,
@@ -72,7 +75,11 @@ export default async function Organisations({ searchParams }: { searchParams: Pr
   const type = t && Object.hasOwn(TYPES_ORGANISATION, t) ? (t as TypeOrganisation) : undefined;
   const id = prm(p, "id");
   const vue = prm(p, "vue");
-  if (vue && !modifier) notFound();
+  const fait = prm(p, "fait");
+  // Les représentants se gèrent avec leur propre droit, pas celui de modifier le référentiel.
+  const gereReps = peutEnregistrerRepresentants(compte);
+  const vueRep = vue === "representant" || vue === "fin";
+  if (vue && !(vueRep ? gereReps : modifier)) notFound();
 
   const { pays, infos } = await paysCourant();
   const sql = base(pays);
@@ -83,6 +90,7 @@ export default async function Organisations({ searchParams }: { searchParams: Pr
     nomenclatures(sql, ["categorie_etablissement"]),
   ]);
   if (id && !fiche) notFound();
+  const reps = fiche && gereReps ? await representantsDe(sql, fiche.id) : null;
   const liste = type ? tous.filter((x) => x.types.includes(type)) : tous;
   const ici = { q, type };
   const fermer = lien(CHEMIN, ici);
@@ -129,6 +137,67 @@ export default async function Organisations({ searchParams }: { searchParams: Pr
           />
         </Tiroir>
       );
+    } else if (vue === "representant" && reps) {
+      tiroir = (
+        <Tiroir fermer={fermer} kicker={fiche.raison_sociale} titre={`Enregistrer un représentant de ${fiche.raison_sociale}`}>
+          <EnteteSaisie
+            titre="Enregistrer un représentant"
+            aide={`La personne agira pour ${fiche.raison_sociale} au portail, connectée avec cette adresse. Citez le mandat ou la lettre reçue : la représentation est inscrite au journal avec lui.`}
+          />
+          <Formulaire
+            action={enregistrerRepresentationAction}
+            champs={[
+              { nom: "courriel", libelle: "Adresse électronique", type: "courriel", requis: true, max: 200, large: true, aide: "Celle avec laquelle la personne se connectera au portail." },
+              { nom: "prenom", libelle: "Prénom", max: 200 },
+              { nom: "nom", libelle: "Nom", requis: true, max: 200 },
+              { nom: "qualite", libelle: "Qualité", type: "choix", options: options(QUALITES), requis: true, large: true },
+              {
+                nom: "reference",
+                libelle: "Mandat ou lettre",
+                requis: true,
+                max: 300,
+                large: true,
+                exemple: "Mandat du 02/12/2026 signé par le directeur général",
+                aide: "Référence et date du document qui fonde la représentation ; joignez-le au courrier du titulaire.",
+              },
+              ...(reps.produits.length
+                ? [
+                    {
+                      nom: "produits",
+                      libelle: "Produits confiés",
+                      type: "cases" as const,
+                      options: reps.produits.map((x) => ({ code: x.id, libelle: x.nom })),
+                      large: true,
+                      aide: "Aucune case cochée : tous les produits du titulaire, présents et à venir. Un responsable représente toujours tout le titulaire ou ce périmètre.",
+                    },
+                  ]
+                : []),
+            ]}
+            valeurs={{ qualite: reps.enCours.some((x) => x.qualite === "responsable") ? "mandataire" : "responsable" }}
+            cache={{ organisation: fiche.id }}
+            envoyer="Enregistrer le représentant"
+            annuler={ficheL}
+          />
+        </Tiroir>
+      );
+    } else if (vue === "fin" && reps) {
+      const cible = reps.enCours.find((x) => x.id === prm(p, "rep"));
+      if (!cible) notFound();
+      tiroir = (
+        <Tiroir fermer={fermer} kicker={fiche.raison_sociale} titre={`Mettre fin à la représentation de ${cible.courriel}`}>
+          <EnteteSaisie
+            titre={`Mettre fin à la représentation de ${[cible.prenom, cible.nom].filter(Boolean).join(" ")}`}
+            aide={`Dès maintenant, ${cible.courriel} n'agit plus pour ${fiche.raison_sociale} : ses demandes en cours restent suivies par les autres représentants. La fin ne s'annule pas ; une nouvelle représentation peut être enregistrée.`}
+          />
+          <Formulaire
+            action={finirRepresentationAgentAction}
+            champs={[{ nom: "motif", libelle: "Motif", type: "zone", requis: true, max: 500, large: true, exemple: "Mandat révoqué par lettre du 05/12/2026" }]}
+            cache={{ representation: cible.id }}
+            envoyer="Mettre fin"
+            annuler={ficheL}
+          />
+        </Tiroir>
+      );
     } else if (vue === "autorisation") {
       const { champs, valeurs } = champsAutorisation("agrement", null);
       tiroir = (
@@ -151,6 +220,13 @@ export default async function Organisations({ searchParams }: { searchParams: Pr
       const dossiers = await dossiersLies(sql, compte, { organisation: fiche.id });
       tiroir = (
         <Tiroir fermer={fermer} kicker="Fiche organisation" titre={fiche.raison_sociale}>
+          {fait === "representant" || fait === "fin" ? (
+            <p className="frm-ok" role="status">
+              {fait === "representant"
+                ? "Représentant enregistré : la personne se connecte au portail avec cette adresse."
+                : "Représentation terminée : la personne n'agit plus pour le titulaire."}
+            </p>
+          ) : null}
           <header className="ent">
             <div className="chips">
               {fiche.types.map((x) => (
@@ -230,6 +306,14 @@ export default async function Organisations({ searchParams }: { searchParams: Pr
               <p className="v-help">Aucun établissement.</p>
             )}
           </section>
+          {reps ? (
+            <Representants
+              r={reps}
+              fuseau={infos.fuseau}
+              enregistrer={lien(CHEMIN, { ...ici, id: fiche.id, vue: "representant" })}
+              finir={(rep) => lien(CHEMIN, { ...ici, id: fiche.id, vue: "fin", rep })}
+            />
+          ) : null}
           <Autorisations
             liste={fiche.autorisations}
             jour={jour}

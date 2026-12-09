@@ -2,8 +2,10 @@ import "server-only";
 import { notFound } from "next/navigation";
 import { Coquille } from "@/composants/coquille";
 import { FicheDossier, type Vue } from "@/composants/dossier/fiche";
-import { exigerCompte, peutDeposerSurDossier } from "@/lib/autorisation";
+import { EncartDemande } from "@/composants/homologation/encart";
+import { exigerCompte, peutDeposerSurDossier, peutEnregistrerQuittance } from "@/lib/autorisation";
 import { base } from "@/lib/base";
+import { Introuvable } from "@/lib/erreurs";
 import { aujourdhui } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { feriesDuPays } from "@/modules/circuits/corbeille";
@@ -11,6 +13,7 @@ import { libellesModeles } from "@/modules/documents/documents";
 import { documentsVisibles, modelesProductibles } from "@/modules/documents/gestes";
 import { ficheLisible, journalDuDossier, messagesDuDossier, porteursDuRole } from "@/modules/dossiers/fiche";
 import { piecesDuDossier } from "@/modules/ged/pieces";
+import { etatDemande } from "@/modules/homologation/depot";
 
 // La page d'un dossier, pour un agent (/dossiers/…) ou pour son demandeur
 // (/mon-espace/…). Hors de ses droits, le dossier n'existe pas : 404.
@@ -26,7 +29,7 @@ export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: s
   if (!fiche) notFound();
   const jour = aujourdhui(new Date(), infos.fuseau);
   const o = fiche.ouverte;
-  const [feries, messages, journal, porteurs, pieces, documents, modeles, libelles] = await Promise.all([
+  const [feries, messages, journal, porteurs, pieces, documents, modeles, libelles, demande] = await Promise.all([
     feriesDuPays(sql),
     messagesDuDossier(sql, fiche.id),
     vue === "agent" ? journalDuDossier(sql, fiche.id) : Promise.resolve([]),
@@ -35,6 +38,11 @@ export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: s
     documentsVisibles(sql, compte, fiche),
     modelesProductibles(sql, compte, fiche),
     vue === "agent" && o ? libellesModeles(sql, o.transitions.flatMap((t) => t.documents)) : Promise.resolve(new Map<string, string>()),
+    // Un dossier d'homologation porte sa demande (sauf un dossier ouvert avant le lot 3, sans demande).
+    vue === "agent" && fiche.fonction === "rs" ? etatDemande(sql, compte, fiche.numero, jour).catch((x: unknown) => {
+          if (x instanceof Introuvable) return null;
+          throw x;
+        }) : Promise.resolve(null),
   ]);
   const adresse = vue === "agent" ? `/dossiers/${fiche.numero}` : `/mon-espace/${fiche.numero}`;
   return (
@@ -62,6 +70,7 @@ export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: s
         documents={documents}
         modeles={modeles}
         libellesModeles={libelles}
+        encart={demande ? <EncartDemande e={demande} fuseau={infos.fuseau} quittance={peutEnregistrerQuittance(compte, fiche.portee)} /> : null}
       />
     </Coquille>
   );

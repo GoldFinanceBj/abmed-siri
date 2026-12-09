@@ -17,6 +17,7 @@ import {
   produitsDuCompte,
   resumePortail,
 } from "@/modules/homologation/portail";
+import { enregistrerRepresentation, finirRepresentationParAgent, representantsDe } from "@/modules/homologation/representants";
 import { lignesSubstances, lireFormulaire, lireProduit, valeursFormulaire, valeursProduit } from "@/modules/homologation/saisie";
 import { baseEssai, ESSAI_PG_URL } from "@/tests/base-essai";
 
@@ -249,6 +250,54 @@ describe.skipIf(!ESSAI_PG_URL)("portail du titulaire en base", () => {
     expect(await resumePortail(sql, resp)).toEqual({ aFaire: 1, titulaire: true });
     expect(await resumePortail(sql, collab)).toEqual({ aFaire: 0, titulaire: true });
     expect(await resumePortail(sql, autre)).toEqual({ aFaire: 0, titulaire: false });
+  });
+
+  it("l'agence enregistre un représentant sur la foi d'un mandat, et y met fin", async () => {
+    const guichet = await creerCompte("agents", "sansdroit", ["dossiers.ouvrir"]);
+    const mandat = { courriel: "Cabinet@Essai.invalid", nom: "Cabinet", prenom: "Conseil", qualite: "mandataire", produits: [p1], reference: "Mandat du 02/01/2027" };
+    // Le droit homologation.representants, un titulaire existant et actif, un mandat cité.
+    await expect(enregistrerRepresentation(ctx(guichet), titulaire, mandat)).rejects.toThrow("Introuvable");
+    await expect(enregistrerRepresentation(ctx(resp), titulaire, mandat)).rejects.toThrow("Introuvable");
+    await expect(enregistrerRepresentation(ctx(agent), "pas-un-identifiant", mandat)).rejects.toThrow("Introuvable");
+    await expect(enregistrerRepresentation(ctx(agent), titulaire, { ...mandat, reference: " " })).rejects.toThrow(
+      "Indiquer le mandat ou la lettre qui fonde la représentation (référence, date).",
+    );
+    await expect(enregistrerRepresentation(ctx(agent), titulaire, { ...mandat, produits: [crypto.randomUUID()] })).rejects.toThrow(
+      "Choisir des produits du titulaire.",
+    );
+    const [ferme] = await sql<{ id: string }[]>`
+      insert into organisation (types, raison_sociale, actif) values (array['titulaire'], 'Titulaire fermé', false) returning id`;
+    await expect(enregistrerRepresentation(ctx(agent), ferme!.id, mandat)).rejects.toThrow("Cette organisation est désactivée");
+
+    await enregistrerRepresentation(ctx(agent), titulaire, mandat);
+    const [cab] = await sql<{ id: string; cree_par: string }[]>`select id, cree_par from compte where courriel = 'cabinet@essai.invalid'`;
+    expect(cab!.cree_par).toBe(agent.id);
+    expect((await representationsDuCompte(sql, cab!.id)).map((r) => [r.organisation, r.qualite, r.produits])).toEqual([["LABESSAI", "mandataire", [p1]]]);
+    await expect(enregistrerRepresentation(ctx(agent), titulaire, mandat)).rejects.toThrow("cabinet@essai.invalid représente déjà LABESSAI.");
+
+    let reps = await representantsDe(sql, titulaire);
+    const vu = reps.enCours.find((x) => x.courriel === "cabinet@essai.invalid");
+    expect(vu).toMatchObject({ qualite: "mandataire", reference: "Mandat du 02/01/2027", produits: [p1], par: "Essai guichet", jamais_connecte: true });
+    // Responsables d'abord, puis mandataires, puis collaborateurs.
+    const rangs = reps.enCours.map((x) => ({ responsable: 0, mandataire: 1, collaborateur: 2 })[x.qualite]);
+    expect(rangs).toEqual([...rangs].sort());
+    expect(reps.produits.map((x) => x.nom)).toEqual(["Produit Deux", "Produit Un"]);
+
+    // L'agence met fin, y compris à la représentation d'un responsable, avec un motif.
+    await expect(finirRepresentationParAgent(ctx(agent), repResp, "")).rejects.toThrow("Indiquer le motif");
+    await expect(finirRepresentationParAgent(ctx(guichet), repResp, "Mandat révoqué")).rejects.toThrow("Introuvable");
+    expect(await finirRepresentationParAgent(ctx(agent), repResp, "Mandat révoqué le 05/01/2027")).toEqual({ organisationId: titulaire });
+    expect(await representationsDuCompte(sql, resp.id)).toEqual([]);
+    await expect(finirRepresentationParAgent(ctx(agent), repResp, "Encore")).rejects.toThrow("Introuvable");
+    reps = await representantsDe(sql, titulaire);
+    expect(reps.enCours.some((x) => x.id === repResp)).toBe(false);
+    expect(reps.termines.map((x) => x.courriel)).toContain("responsable@essai.invalid");
+
+    const journal = await sql<{ operation: string; details: Record<string, unknown> }[]>`
+      select details->>'operation' as operation, details from evenement where action = 'representation' order by id desc limit 2`;
+    expect(journal.map((x) => x.operation)).toEqual(["fin", "mandat"]);
+    expect(journal[0]!.details).toMatchObject({ par: "agence", motif: "Mandat révoqué le 05/01/2027", compte: resp.id });
+    expect(journal[1]!.details).toMatchObject({ reference: "Mandat du 02/01/2027", qualite: "mandataire", nouveau_compte: true });
   });
 
   it("le journal reste intact", async () => {

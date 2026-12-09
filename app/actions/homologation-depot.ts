@@ -9,20 +9,23 @@ import { refus, valeursSaisies, type EtatForm } from "@/lib/etat-form";
 import { aujourdhui } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { adresseIp } from "@/lib/requete";
-import { enregistrerDemande, ouvrirDemande, payerEtDeposer, type Contexte } from "@/modules/homologation/depot";
+import { enregistrerDemande, enregistrerQuittance, ouvrirDemande, payerEtDeposer, type Contexte } from "@/modules/homologation/depot";
 import { finirRepresentation, inviterRepresentant } from "@/modules/homologation/portail";
+import { enregistrerRepresentation, finirRepresentationParAgent } from "@/modules/homologation/representants";
 import { lireFormulaire, lireProduit } from "@/modules/homologation/saisie";
 
-// Portail du titulaire : ouvrir une demande d'homologation, la compléter, la
-// payer et la déposer ; le responsable invite ses collaborateurs. Chaque geste
-// relit le compte ; le module relit la représentation et le droit du geste.
+// Demandes d'homologation. Au portail, le titulaire ouvre sa demande, la
+// complète, la paie et la dépose ; son responsable invite ses collaborateurs.
+// À l'agence, un agent saisit une demande reçue sur papier, enregistre une
+// quittance, enregistre ou termine un représentant sur la foi d'un mandat.
+// Chaque geste relit le compte ; le module relit le droit du geste.
 
 const HORS_SESSION = "Votre session a expiré : reconnectez-vous à votre espace.";
 const texte = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 
-async function contexte(): Promise<Contexte | null> {
+async function contexte(espace?: "usagers" | "agents"): Promise<Contexte | null> {
   const compte = await compteCourant();
-  if (!compte || compte.espace !== "usagers") return null;
+  if (!compte || (espace && compte.espace !== espace)) return null;
   const { pays, infos } = await paysCourant();
   if (compte.pays !== pays) return null;
   return { sql: base(pays), compte, jour: aujourdhui(new Date(), infos.fuseau), adresseIp: adresseIp(await headers()) };
@@ -36,7 +39,8 @@ export async function ouvrirDemandeAction(_: EtatForm, fd: FormData): Promise<Et
   try {
     ({ numero } = await ouvrirDemande(c, {
       typeCode: texte(fd, "type"),
-      representationId: texte(fd, "representation"),
+      representationId: c.compte.espace === "usagers" ? texte(fd, "representation") : undefined,
+      organisationId: c.compte.espace === "agents" ? texte(fd, "organisation") : undefined,
       autorisationId: texte(fd, "autorisation") || null,
       produit: lireProduit(fd),
       formulaire: lireFormulaire(fd),
@@ -44,7 +48,7 @@ export async function ouvrirDemandeAction(_: EtatForm, fd: FormData): Promise<Et
   } catch (e) {
     return refus(e, fd);
   }
-  redirect(`/mon-espace/demandes/${numero}?fait=ouverte`);
+  redirect(c.compte.espace === "agents" ? `/dossiers/${numero}/demande?fait=ouverte` : `/mon-espace/demandes/${numero}?fait=ouverte`);
 }
 
 /** Identification du produit et formulaire du type, tant que la demande n'est pas déposée. */
@@ -57,26 +61,52 @@ export async function enregistrerDemandeAction(_: EtatForm, fd: FormData): Promi
   } catch (e) {
     return refus(e, fd);
   }
-  revalidatePath(`/mon-espace/demandes/${numero}`);
+  revalidatePath(c.compte.espace === "agents" ? `/dossiers/${numero}/demande` : `/mon-espace/demandes/${numero}`);
   return { ok: "Enregistré. Ce qui manque encore pour déposer est indiqué plus bas.", n: Date.now() };
 }
 
-/** Paie la redevance (plateforme nationale, ou simulation en développement) et dépose. */
+/**
+ * Paie la redevance (plateforme nationale, ou simulation en développement) et
+ * dépose. À l'agence, jamais de simulation : la redevance est réglée par une
+ * quittance, ou nulle.
+ */
 export async function payerEtDeposerAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
   const c = await contexte();
   if (!c) return { erreur: HORS_SESSION, n: Date.now() };
   const numero = texte(fd, "numero");
+  const agent = c.compte.espace === "agents";
   try {
-    await payerEtDeposer(c, numero);
+    await payerEtDeposer(c, numero, agent ? { simulation: false } : undefined);
   } catch (e) {
     return refus(e, fd);
   }
-  redirect(`/mon-espace/${numero}?fait=deposee`);
+  redirect(agent ? `/dossiers/${numero}?fait=deposee` : `/mon-espace/${numero}?fait=deposee`);
+}
+
+/** Une redevance réglée à l'agence : la quittance la règle, et la demande part si rien d'autre ne manque. */
+export async function enregistrerQuittanceAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  const c = await contexte("agents");
+  if (!c) return { erreur: HORS_SESSION, n: Date.now(), valeurs: valeursSaisies(fd) };
+  const numero = texte(fd, "numero");
+  let r: { reference: string; deposee: boolean };
+  try {
+    r = await enregistrerQuittance(c, numero, { quittance: texte(fd, "quittance") });
+  } catch (e) {
+    return refus(e, fd);
+  }
+  revalidatePath(`/dossiers/${numero}`);
+  revalidatePath(`/dossiers/${numero}/demande`);
+  return {
+    ok: r.deposee
+      ? `Quittance enregistrée (${r.reference}) : la demande est déposée.`
+      : `Quittance enregistrée (${r.reference}). La demande partira dès que le reste sera complet.`,
+    n: Date.now(),
+  };
 }
 
 /** Le responsable d'un titulaire invite un utilisateur. */
 export async function inviterRepresentantAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
-  const c = await contexte();
+  const c = await contexte("usagers");
   if (!c) return { erreur: HORS_SESSION, n: Date.now(), valeurs: valeursSaisies(fd) };
   const courriel = texte(fd, "courriel");
   try {
@@ -96,7 +126,7 @@ export async function inviterRepresentantAction(_: EtatForm, fd: FormData): Prom
 
 /** Le responsable met fin à la représentation d'un utilisateur. */
 export async function finirRepresentationAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
-  const c = await contexte();
+  const c = await contexte("usagers");
   if (!c) return { erreur: HORS_SESSION, n: Date.now() };
   try {
     await finirRepresentation(c, texte(fd, "representation"), texte(fd, "cible"));
@@ -105,4 +135,38 @@ export async function finirRepresentationAction(_: EtatForm, fd: FormData): Prom
   }
   revalidatePath("/mon-espace/mandats");
   return { ok: "Représentation terminée.", n: Date.now() };
+}
+
+/** L'agence enregistre un représentant du titulaire, sur la foi d'un mandat. */
+export async function enregistrerRepresentationAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  const c = await contexte("agents");
+  if (!c) return { erreur: HORS_SESSION, n: Date.now(), valeurs: valeursSaisies(fd) };
+  const organisation = texte(fd, "organisation");
+  const courriel = texte(fd, "courriel");
+  try {
+    await enregistrerRepresentation(c, organisation, {
+      courriel,
+      nom: texte(fd, "nom"),
+      prenom: texte(fd, "prenom"),
+      qualite: texte(fd, "qualite"),
+      produits: fd.getAll("produits").map(String),
+      reference: texte(fd, "reference"),
+    });
+  } catch (e) {
+    return refus(e, fd);
+  }
+  redirect(`/referentiels/organisations?id=${encodeURIComponent(organisation)}&fait=representant`);
+}
+
+/** L'agence met fin à une représentation. */
+export async function finirRepresentationAgentAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  const c = await contexte("agents");
+  if (!c) return { erreur: HORS_SESSION, n: Date.now(), valeurs: valeursSaisies(fd) };
+  let organisationId: string;
+  try {
+    ({ organisationId } = await finirRepresentationParAgent(c, texte(fd, "representation"), texte(fd, "motif")));
+  } catch (e) {
+    return refus(e, fd);
+  }
+  redirect(`/referentiels/organisations?id=${organisationId}&fait=fin`);
 }

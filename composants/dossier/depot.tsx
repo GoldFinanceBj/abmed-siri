@@ -116,7 +116,8 @@ export function DepotPiece({
               numero,
               pieceId,
               libelle: pieceId ? undefined : (libelleFixe ?? libelle),
-              visibilite: !pieceId && agent ? visibilite : undefined,
+              // Une pièce attendue d'une demande est partagée avec le demandeur.
+              visibilite: !pieceId && agent ? (libelleFixe ? "dossier" : visibilite) : undefined,
               nom: fichier.name,
               taille: fichier.size,
             }),
@@ -251,7 +252,7 @@ export function DepotPiece({
           />
         </label>
       ) : null}
-      {!pieceId && agent ? (
+      {!pieceId && !libelleFixe && agent ? (
         <fieldset className="dp-v" disabled={enCours}>
           <legend>Qui la voit</legend>
           <label>

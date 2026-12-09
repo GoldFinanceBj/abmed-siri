@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Coquille } from "@/composants/coquille";
 import { Icone } from "@/composants/icones";
-import { exigerCompte } from "@/lib/autorisation";
+import { exigerCompte, peutOuvrirDemandeHorsPlateforme } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { aujourdhui, formatDate } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
@@ -26,14 +26,21 @@ export default async function Dossiers({ searchParams }: { searchParams: Promise
           <div className="v-kicker">Dossiers que vous pouvez ouvrir</div>
           <h1 className="titre">Dossiers</h1>
         </div>
-        <div className="chips">
-          <Link className="chip" href="/dossiers" aria-pressed={filtre === "en_cours"}>
-            En cours
-          </Link>
-          <Link className="chip" href="/dossiers?f=termines" aria-pressed={filtre === "termines"}>
-            Terminés
-          </Link>
+        <div className="ref-g">
+          {peutOuvrirDemandeHorsPlateforme(compte) ? (
+            <Link className="v-btn" href="/dossiers/nouvelle">
+              <Icone n="plus" s={18} /> Demande reçue hors plateforme
+            </Link>
+          ) : null}
         </div>
+      </div>
+      <div className="chips ref-f">
+        <Link className="chip" href="/dossiers" aria-pressed={filtre === "en_cours"}>
+          En cours
+        </Link>
+        <Link className="chip" href="/dossiers?f=termines" aria-pressed={filtre === "termines"}>
+          Terminés
+        </Link>
       </div>
       {liste.length ? (
         <div className="v-card tab-w">

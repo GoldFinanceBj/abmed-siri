@@ -6,6 +6,7 @@ import { ErreurMetier, Introuvable } from "@/lib/erreurs";
 import { journaliser } from "@/lib/journal";
 import { dossiersDuDemandeur } from "@/modules/circuits/corbeille";
 import { autorisationsDuTitulaire, representationsDuCompte, type AutorisationTitulaire, type Contexte, type Representation } from "@/modules/homologation/depot";
+import { ouvrirRepresentationTx } from "@/modules/homologation/representants";
 
 // Portail du titulaire (lot 3, #53b) : ce que voit au portail un compte qui
 // agit pour un ou plusieurs titulaires — leurs produits et AMM, les paiements
@@ -156,40 +157,24 @@ export async function inviterRepresentant(
     throw new ErreurMetier("Vous ne pouvez confier que les produits que vous représentez vous-même.");
   }
   await ctx.sql.begin(async (tx) => {
-    if (produits) {
-      const connus = await tx<{ id: string }[]>`
-        select distinct produit_id as id from autorisation where type = 'amm' and organisation_id = ${r.organisation_id} and produit_id in ${tx(produits)}`;
-      if (connus.length !== produits.length) throw new ErreurMetier("Choisir des produits du titulaire.");
-    }
-    const [deja] = await tx<{ id: string; actif: boolean }[]>`select id, actif from compte where espace = 'usagers' and courriel = ${n.courriel} for update`;
-    if (deja && !deja.actif) throw new ErreurMetier("Ce compte est désactivé : adressez-vous à l'agence.");
-    let compteId = deja?.id;
-    if (compteId) {
-      const [encours] = await tx`
-        select 1 from representation where organisation_id = ${r.organisation_id} and compte_id = ${compteId} and debut <= now() and (fin is null or fin > now())`;
-      if (encours) throw new ErreurMetier(`${n.courriel} représente déjà ${r.organisation}.`);
-      // Une représentation à venir (début futur) se termine avant d'en ouvrir une autre.
-      await tx`update representation set fin = debut, fin_par = ${ctx.compte.id}
-               where organisation_id = ${r.organisation_id} and compte_id = ${compteId} and fin is null`;
-    } else {
-      const [c] = await tx<{ id: string }[]>`
-        insert into compte (espace, courriel, nom, prenom, cree_par) values ('usagers', ${n.courriel}, ${n.nom}, ${n.prenom}, ${ctx.compte.id}) returning id`;
-      compteId = c!.id;
-    }
-    const [nv] = await tx<{ id: string }[]>`
-      insert into representation (organisation_id, compte_id, qualite, produits, reference, cree_par)
-      values (${r.organisation_id}, ${compteId}, ${n.qualite}, ${produits}::uuid[], null, ${ctx.compte.id})
-      returning id`;
-    await tx`
-      insert into notification (compte_id, type, titre, lien)
-      values (${compteId}, 'representation', ${`Vous agissez pour ${r.organisation} sur SIRI`.slice(0, 300)}, '/mon-espace')`;
+    const nv = await ouvrirRepresentationTx(tx, {
+      organisationId: r.organisation_id,
+      organisation: r.organisation,
+      courriel: n.courriel,
+      nom: n.nom,
+      prenom: n.prenom,
+      qualite: n.qualite,
+      produits,
+      reference: null,
+      auteurId: ctx.compte.id,
+    });
     await journaliser(tx, {
       action: "representation",
       compteId: ctx.compte.id,
       entite: "representation",
-      entiteId: nv!.id,
+      entiteId: nv.id,
       adresseIp: ctx.adresseIp,
-      details: { operation: "invitation", titulaire: r.organisation_id, compte: compteId, nouveau_compte: !deja, qualite: n.qualite, produits },
+      details: { operation: "invitation", titulaire: r.organisation_id, compte: nv.compteId, nouveau_compte: nv.nouveauCompte, qualite: n.qualite, produits },
     });
   });
 }
