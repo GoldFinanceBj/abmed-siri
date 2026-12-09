@@ -13,6 +13,8 @@ import { formatHorodatage, pluriel } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { ficheMission, preparation } from "@/modules/inspection/missions";
 import { releveDeMission } from "@/modules/inspection/releve";
+import { resumeRapports } from "@/modules/inspection/rapport";
+import { LIBELLES_STATUT_RAPPORT } from "@/modules/inspection/rapport-regles";
 import { controlerEquipe, FORMATS, LIBELLES_FORMAT, referenceDeSlug, slugMission } from "@/modules/inspection/programmation";
 import { libelle, nomenclatures } from "@/modules/referentiels/referentiels";
 
@@ -45,6 +47,8 @@ export default async function Mission({ params, searchParams }: { params: Promis
   const slug = slugMission(m.reference);
   const releve = m.statut === "validee" ? await releveDeMission(sql, m.id) : null;
   const relever = m.statut === "validee" && peutReleverMission(compte, m.equipe.map((x) => x.id));
+  const rapports = m.statut === "validee" ? await resumeRapports(sql, m.id) : null;
+  const conclusionDe = (code: string | null) => (code ? m.parametre.parametre.conclusions.find((c) => c.code === code)?.libelle ?? code : null);
 
   return (
     <Coquille compte={compte} pays={infos} actif="/inspection/missions" groupe="Inspection" titre={m.reference}>
@@ -116,6 +120,7 @@ export default async function Mission({ params, searchParams }: { params: Promis
           <ul className="mis-l">
             {m.etablissements.map((e) => {
               const g = m.parametre.parametre.grilles[e.categorie];
+              const r = rapports?.get(e.id);
               return (
                 <li key={e.id}>
                   <b>{e.nom}</b>
@@ -124,6 +129,25 @@ export default async function Mission({ params, searchParams }: { params: Promis
                     {e.commune ? ` · ${e.commune}` : ""}
                     {g ? ` · grille de ${pluriel(g.points.length, "point")}, ${g.duree.valeur} ${g.duree.unite === "heures" ? "h" : g.duree.valeur > 1 ? "jours" : "jour"} sur site` : ""}
                   </span>
+                  {rapports ? (
+                    <span className="mis-r">
+                      {r ? (
+                        <>
+                          <span className={`v-tag ${r.statut === "approuve" || r.statut === "diffuse" ? "t-fait" : r.statut === "redaction" ? "t-cours" : "t-warn"}`}>Rapport : {LIBELLES_STATUT_RAPPORT[r.statut].toLowerCase()}</span>
+                          <span className="v-help">
+                            {pluriel(r.ecarts, "écart")}
+                            {r.critiques ? `, dont ${pluriel(r.critiques, "critique")}` : ""}
+                            {r.conclusion ? ` · ${conclusionDe(r.conclusion)}` : ""}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="v-tag t-neutre">Rapport à ouvrir</span>
+                      )}
+                      <Link className="v-btn ghost sm" href={`/inspection/missions/${slug}/rapport?e=${e.id}`}>
+                        {r ? "Ouvrir le rapport" : "Voir"} <Icone n="suite" s={14} />
+                      </Link>
+                    </span>
+                  ) : null}
                 </li>
               );
             })}

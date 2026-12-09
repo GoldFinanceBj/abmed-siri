@@ -19,6 +19,10 @@ const RANG: Record<Gravite, number> = { critique: 3, majeur: 2, mineur: 1 };
 export const NIVEAUX_RISQUE = ["faible", "moyen", "eleve"] as const;
 export type NiveauRisque = (typeof NIVEAUX_RISQUE)[number];
 
+export const DIFFUSIONS = ["publique", "restreinte", "non_diffusable"] as const;
+export type Diffusion = (typeof DIFFUSIONS)[number];
+export const LIBELLES_DIFFUSION: Record<Diffusion, string> = { publique: "Publique", restreinte: "Restreinte", non_diffusable: "Non diffusable" };
+
 export const DOCUMENTS_DELAI = ["preliminaire", "rapport", "cloture"] as const;
 export type DocumentDelai = (typeof DOCUMENTS_DELAI)[number];
 export const LIBELLES_DOCUMENT_DELAI: Record<DocumentDelai, string> = {
@@ -139,6 +143,8 @@ export const schemaParametre = z.object({
   alerte: z.object({ evaluation_heures: entier(1, 240), information_dg_heures: entier(1, 480) }),
   mesure_decision_jours: entier(1, 365),
   certificat_validite_mois: entier(1, 120),
+  /** Circuit du rapport soumis : relecture par le chef de service (ou l'antenne) avant l'approbation du directeur de l'inspection ; diffusion proposée. */
+  rapport: z.object({ relecture: z.boolean(), diffusion: z.enum(DIFFUSIONS) }).default({ relecture: true, diffusion: "restreinte" }),
   /** Circuit des missions d'inspection (fonction « ri »). */
   circuit: z.string().regex(/^[a-z0-9][a-z0-9_-]{1,60}$/).nullable(),
 });
@@ -326,6 +332,7 @@ export function rubriquesModifiees(avant: Parametre | null, apres: Parametre): s
     ["alerte", "Alertes"],
     ["mesure_decision_jours", "Mesures conservatoires"],
     ["certificat_validite_mois", "Certificat de conformité"],
+    ["rapport", "Circuit du rapport"],
     ["circuit", "Circuit des missions"],
   ];
   for (const [k, lib] of rubriques) if (j(avant[k]) !== j(apres[k])) l.push(lib);

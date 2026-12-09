@@ -20,7 +20,8 @@ export const DROITS = {
   "inspection.lire": "Programme annuel et missions d'inspection, en lecture",
   "inspection.programmer": "Préparer le programme annuel, programmer et préparer les missions d'inspection",
   "inspection.inspecter": "Être désigné dans l'équipe d'une mission d'inspection",
-  "inspection.valider": "Viser le programme annuel ; valider, renvoyer ou annuler les missions d'inspection",
+  "inspection.relire": "Relire les rapports d'inspection soumis (chef de service, antenne régionale)",
+  "inspection.valider": "Viser le programme annuel ; valider, renvoyer ou annuler les missions d'inspection ; approuver les rapports",
   "inspection.signer": "Signer le programme annuel d'inspection",
   "pilotage.lire": "Tableaux de pilotage et indicateurs",
 } as const;

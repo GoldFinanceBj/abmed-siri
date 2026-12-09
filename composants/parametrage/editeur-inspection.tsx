@@ -5,8 +5,10 @@ import { useEffect, useState, useTransition, type CSSProperties, type ReactNode 
 import { enregistrerBrouillonInspectionAction } from "@/app/actions/inspection-parametrage";
 import { Icone } from "@/composants/icones";
 import {
+  DIFFUSIONS,
   DOCUMENTS_DELAI,
   GRAVITES,
+  LIBELLES_DIFFUSION,
   LIBELLES_DOCUMENT_DELAI,
   LIBELLES_GRAVITE,
   codeDeLibelle,
@@ -403,6 +405,22 @@ export function EditeurInspection({
             <option value="soumission">Inscrit, mais bloque la soumission du rapport</option>
             <option value="inscription">Refusé dès l&apos;inscription</option>
           </select>
+        </Carte>
+        <Carte kicker="Circuit du rapport" aide="Le rapport soumis par l'inspecteur principal est approuvé par le directeur de l'inspection, après relecture si elle est demandée.">
+          <label className="frm-cc">
+            <input type="checkbox" checked={p.rapport.relecture} disabled={off} onChange={(e) => maj((x) => void (x.rapport.relecture = e.target.checked))} />
+            <span>Relecture par le chef de service (ou l&apos;antenne) avant l&apos;approbation</span>
+          </label>
+          <label className="v-field">
+            <span>Diffusion proposée</span>
+            <select className="v-input" value={p.rapport.diffusion} disabled={off} onChange={(e) => maj((x) => void (x.rapport.diffusion = e.target.value as Parametre["rapport"]["diffusion"]))}>
+              {DIFFUSIONS.map((d) => (
+                <option key={d} value={d}>
+                  {LIBELLES_DIFFUSION[d]}
+                </option>
+              ))}
+            </select>
+          </label>
         </Carte>
       </div>
     </div>

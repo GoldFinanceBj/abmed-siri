@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import type postgres from "postgres";
-import { peutReleverMission, type Compte } from "@/lib/autorisation";
+import { peutReleverMission, peutVoirInspection, type Compte } from "@/lib/autorisation";
 import type { Sql } from "@/lib/base";
 import { ErreurMetier, Introuvable } from "@/lib/erreurs";
 import { journaliser } from "@/lib/journal";
@@ -587,4 +587,28 @@ export async function releveDeMission(sql: Sql, missionId: string): Promise<Map<
     de(s.etablissement_id).signatures.push({ nom: s.nom, qualite: s.qualite, refus: s.refus, motif: s.motif_refus, signee_le: s.signee_le, par: s.par });
   }
   return r;
+}
+
+// ─── Lecture d'une photo du relevé (rapport, fiche de la mission) ──────────
+
+/** URL signée (60 s) d'une photo saine du relevé, lecture journalisée ; hors des droits de l'inspection, introuvable. */
+export async function urlPhotoReleve(ctx: { sql: Sql; stockage: Stockage; compte: Compte; adresseIp?: string | null }, id: string): Promise<string> {
+  if (!peutVoirInspection(ctx.compte)) throw new Introuvable();
+  const [f] = await ctx.sql<{ id: string; mission_id: string; reference: string; point: string; cle_stockage: string; type_mime: string; etat_analyse: string; nom: string }[]>`
+    select f.id, f.mission_id, m.reference, f.point, f.cle_stockage, f.type_mime, f.etat_analyse, e.nom
+    from releve_fichier f join mission m on m.id = f.mission_id join etablissement e on e.id = f.etablissement_id
+    where f.id = ${id} and f.nature = 'photo'`;
+  if (!f) throw new Introuvable();
+  if (f.etat_analyse === "en_attente") throw new ErreurMetier("Cette photo est en cours d'analyse antivirus : réessayez dans une minute.");
+  if (f.etat_analyse !== "saine") throw new ErreurMetier("L'antivirus a bloqué cette photo : elle ne peut pas être ouverte.");
+  await journaliser(ctx.sql, {
+    action: "telechargement",
+    compteId: ctx.compte.id,
+    adresseIp: ctx.adresseIp ?? null,
+    entite: "mission",
+    entiteId: f.mission_id,
+    details: { reference: f.reference, photo: f.id, point: f.point, etablissement: f.nom },
+  });
+  const nom = `${slugMission(f.reference)}-${f.point}-${f.id.slice(0, 8)}.${f.type_mime === "image/png" ? "png" : "jpg"}`;
+  return ctx.stockage.urlLecture(f.cle_stockage, { nom, type: f.type_mime, duree: 60 });
 }

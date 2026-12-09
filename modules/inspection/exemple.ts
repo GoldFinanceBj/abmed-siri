@@ -154,5 +154,6 @@ export const PARAMETRE_EXEMPLE: Parametre = {
   alerte: { evaluation_heures: 24, information_dg_heures: 48 },
   mesure_decision_jours: 8,
   certificat_validite_mois: 36,
+  rapport: { relecture: true, diffusion: "restreinte" },
   circuit: "inspection",
 };

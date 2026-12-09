@@ -99,7 +99,7 @@ export function peut(c: Compte, droit: Droit): boolean {
 export function peutVoirInspection(c: Compte): boolean {
   return (
     c.espace === "agents" &&
-    (["inspection.lire", "inspection.programmer", "inspection.inspecter", "inspection.valider", "inspection.signer"] as const).some((d) => peut(c, d))
+    (["inspection.lire", "inspection.programmer", "inspection.inspecter", "inspection.relire", "inspection.valider", "inspection.signer"] as const).some((d) => peut(c, d))
   );
 }
 
@@ -116,6 +116,29 @@ export function peutPreparerMission(c: Compte, equipe: readonly string[]): boole
  */
 export function peutReleverMission(c: Compte, equipe: readonly string[]): boolean {
   return c.espace === "agents" && peut(c, "inspection.inspecter") && equipe.includes(c.id);
+}
+
+/**
+ * Rapport d'inspection (un par établissement d'une mission validée) : les
+ * inspecteurs de l'équipe le rédigent (écarts, observations, risque) ;
+ * l'inspecteur principal remet le préliminaire et soumet ; le chef de
+ * service relit (si les réglages le demandent) ; le directeur de
+ * l'inspection approuve. Les autres droits de l'inspection le lisent.
+ */
+export function peutRedigerRapport(c: Compte, equipe: readonly string[]): boolean {
+  return c.espace === "agents" && peut(c, "inspection.inspecter") && equipe.includes(c.id);
+}
+
+export function peutSoumettreRapport(c: Compte, equipe: readonly string[]): boolean {
+  return peutRedigerRapport(c, equipe) && equipe[0] === c.id;
+}
+
+export function peutRelireRapport(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "inspection.relire");
+}
+
+export function peutApprouverRapport(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "inspection.valider");
 }
 
 /** Annuler une mission pas encore validée : qui programme, ou le directeur. */

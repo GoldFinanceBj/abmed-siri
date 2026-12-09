@@ -121,7 +121,9 @@ app/
                                prévus par trimestre, calendrier du mois avec fériés, volet du jour ou « À programmer »),
                                missions (liste ?f=a_valider|toutes ; fiche /inspection/missions/2027-T1-04 : validation,
                                établissements, équipe, préparation ; /inspection/missions/programmer en trois étapes,
-                               ?mission= pour corriger, ?etablissement= pour préremplir ; carte « Relevé de terrain »)
+                               ?mission= pour corriger, ?etablissement= pour préremplir ; carte « Relevé de terrain »),
+                               rapport par établissement (/inspection/missions/2027-T1-01/rapport?e=id : délais,
+                               écarts, « À verser au rapport », conclusion, circuit, historique)
   terrain/                     relevé hors connexion sur tablette (/terrain, hors coquille, installable)
   (agents)/recherche/          recherche globale, page complète (?q=) : 20 résultats par groupe
   (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
@@ -133,6 +135,8 @@ app/
   actions/parametrage.ts       listes et jours fériés (droit parametrage.referentiels, relu à chaque geste)
   actions/circuits.ts          brouillon d'un circuit, étapes, suites, publication (droit parametrage.circuits)
   actions/modeles.ts           modèles de documents : création, version, réglages, retrait, aperçu (parametrage.modeles)
+  actions/rapport.ts           gestes du rapport d'inspection (droits relus à chaque geste dans le module)
+  api/inspection/photos/[id]   photo saine du relevé : droits, journal, URL signée de 60 s
   actions/inspection-parametrage.ts  réglages de l'inspection : brouillon, enregistrement, abandon, publication
                                (parametrage.inspection)
   actions/inspection.ts        programme annuel (ouvrir, enregistrer, soumettre, viser, signer, renvoyer, abandonner)
@@ -196,7 +200,9 @@ modules/
                                correction, annulation, préparation ; lectures pour les écrans),
                                releve-regles.ts (pur, partagé avec la tablette : réponses, contrôle de l'envoi,
                                décision sur un conflit, statut d'un produit), releve.ts (paquet, fichiers,
-                               synchronisation, lecture pour la fiche mission)
+                               synchronisation, lecture pour la fiche mission), rapport-regles.ts (pur : codes
+                               C1/M1/m1, conclusion, échéances, contrôle d'un écart et de la soumission),
+                               rapport.ts (ouverture préremplie, écarts, soumission, relecture, approbation, renvoi)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « / »), cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
                                par ses champs (saisie refusée rendue telle quelle), référentiels/,
@@ -204,7 +210,8 @@ composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « /
                                parametrage/import-parametrage.tsx (fichier, sections à cocher, aperçu, confirmation),
                                parametrage/editeur-inspection.tsx (grilles, conclusion, arbre, délais, préparation),
                                inspection/ (programmer.tsx : les trois étapes ; gestes.tsx : motif, format ;
-                               commun.tsx : période, avancement d'une mission ; releve.tsx : relevé synchronisé),
+                               commun.tsx : période, avancement d'une mission ; releve.tsx : relevé synchronisé ;
+                               rapport.tsx : écart avec l'arbre de gravité, discussion, conclusion),
                                terrain/ (tablette : coffre.ts IndexedDB chiffré, etat.ts état local pur,
                                terrain.tsx écrans et synchronisation, mission.tsx relevé, signature.tsx)
 public/sw.js, app/manifest.ts  service worker (portée /terrain) et manifeste de l'application installable
@@ -677,3 +684,42 @@ qu'appeler les server actions).
   (action `inspection`), `depot_fichier`. Repoussés au lot suivant : niveau
   de risque saisi au huis clos, procès-verbaux, mesures conservatoires,
   photos dans le rapport.
+- **09/12/2026** : rapport d'inspection par établissement (lot 2, INS-04,
+  INS-05 ; migration 0015). **Un rapport par établissement** d'une mission
+  validée, ouvert par un inspecteur de l'équipe (`peutRedigerRapport`) et
+  **prérempli** des écarts du relevé (dernière révision de chaque point en
+  écart) dont la référence de grille commence par un texte connu de la
+  nomenclature `texte_reference` (« BPO 4.2 » → BPO, article 4.2) ; les
+  autres attendent dans « À verser au rapport », référence choisie à la
+  main : **pas d'écart sans référence opposable**. La discussion avec
+  l'établissement est reprise de la signature de clôture recueillie après
+  le constat (signée ou refusée), sinon saisie (« Discutés au retour du
+  jour… »). **Gravité** : proposée par l'arbre dès qu'on y répond, sinon
+  celle du terrain ; retenir une autre gravité exige un motif. Codes
+  affichés C1, M1, m1 (rang dans la gravité, ordre d'inscription).
+  **Conclusion** calculée par les seuils ; en mode « motivée », choisie par
+  l'inspecteur, motivation exigée si elle s'écarte de la calculée (en mode
+  « calculée », toujours). **Arbitrages rendus réglables** (réglages de
+  l'inspection, rubrique « Circuit du rapport ») : relecture par le chef de
+  service (droit `inspection.relire`, nouveau) ou non, diffusion proposée
+  (publique, restreinte, non diffusable) ; `non_discute` (bloquer un écart
+  non discuté dès l'inscription ou à la soumission) et le mode de
+  conclusion existaient déjà. **Circuit** : rédaction → préliminaire remis
+  (principal, une fois) → soumission (principal ; conclusion figée) →
+  relecture → approbation (directeur, `inspection.valider`) ; renvoi motivé
+  par le relecteur (rapport soumis) ou le directeur (soumis ou relu) ; la
+  conclusion se recalcule à la soumission suivante. **Approuvé**, le
+  rapport ne change plus (seul « approuvé → diffusé » à contenu identique,
+  pour les lettres de #39b) et son niveau de risque devient celui de
+  l'établissement (journal `maj` de l'établissement). Les trois délais
+  (préliminaire, rapport, clôture ; heures comptées en jours ouvrés
+  entamés) partent de la clôture relevée sur la tablette, sinon du dernier
+  jour de la mission. **Immuabilité** par triggers : pas d'effacement de
+  rapport, écarts modifiables seulement en rédaction (numéro et origine
+  figés), historique en ajout seul avec la copie du rapport et de ses
+  écarts à chaque geste. Un écart retiré du brouillon est effacé ; son
+  contenu reste au journal (`ecart_retire`). Photos saines du relevé
+  servies par `/api/inspection/photos/[id]` (droits de lecture de
+  l'inspection, journal `telechargement`, URL signée 60 s). Journal :
+  action `inspection`, entité `rapport_inspection`. À suivre (#39b) :
+  lettres, plan d'actions et CAPA, relances, clôture.
