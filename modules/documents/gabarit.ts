@@ -61,6 +61,15 @@ export const CHAMPS = {
   "plan.ecarts_a_completer": "Écarts à compléter, avec les observations",
   "plan.actions": "Actions retenues (une par ligne)",
   "plan.suivi": "Inspection de suivi (mention)",
+  "decision.motivation": "Fondement et motivation de la décision",
+  "decision.suites": "Suites décidées (une par ligne)",
+  "decision.reference": "Numéro de la décision",
+  "decision.signee_le": "Date de signature de la décision (JJ/MM/AAAA)",
+  "certificat.perimetre": "Activités couvertes par le certificat",
+  "certificat.validite_mois": "Durée de validité du certificat (mois)",
+  "saisine.destinataire": "Destinataire de la transmission",
+  "saisine.suite": "Suite transmise",
+  "saisine.pieces": "Pièces communiquées (une par ligne)",
   "agent.nom": "Agent qui a produit le document",
 } as const;
 
@@ -77,6 +86,9 @@ export const FAMILLES_CHAMPS: [prefixe: string, libelle: string][] = [
   ["inspection", "Inspection"],
   ["rapport", "Rapport d'inspection"],
   ["plan", "Plan d'actions"],
+  ["decision", "Décision de l'inspection"],
+  ["certificat", "Certificat de conformité"],
+  ["saisine", "Transmission (procureur, ordre)"],
   ["agence", "Agence"],
   ["agent", "Agent"],
 ];
@@ -146,6 +158,15 @@ export function valeursSpecimen(
     "plan.ecarts_a_completer": "M1 — Information complémentaire requise : préciser l'échéance.",
     "plan.actions": "M1 — Action fictive (responsable : qualité ; échéance : " + date + ")",
     "plan.suivi": "Une inspection de suivi est prévue.",
+    "decision.motivation": "Fondement et motivation fictifs, pour l'essai du modèle.",
+    "decision.suites": "Avertissement (contrôle sous 30 jours après notification)",
+    "decision.reference": "DOC-0000-00000",
+    "decision.signee_le": date,
+    "certificat.perimetre": "Distribution en gros (exemple)",
+    "certificat.validite_mois": "36",
+    "saisine.destinataire": "Destinataire fictif",
+    "saisine.suite": "Transmission fictive",
+    "saisine.pieces": "DOC-0000-00001 — Rapport d'inspection\nDOC-0000-00002 — Décision",
     "agent.nom": "Agent d'essai",
   };
   for (const c of champs) if (CHAMP_LIBRE.test(c)) v[c] = `[${c.slice("dossier.donnees.".length)}]`;

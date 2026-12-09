@@ -35,3 +35,23 @@ for m in "rapport:Rapport d'inspection" "transmission:Lettre de transmission du 
   pnpm modele:publier -- --pays bj --code "inspection_${m%%:*}" --fonction ri --libelle "${m#*:}" --fichier "infra/modeles/inspection_${m%%:*}.html"
 done
 ```
+
+## Décisions et suites d'une inspection close
+
+Trois codes de plus (fonction `ri`, `modules/inspection/decisions-regles.ts`,
+`MODELES_DECISIONS`) : le certificat de conformité, la décision du directeur
+général et la lettre de transmission d'une suite à un acteur extérieur
+(procureur, ordre professionnel).
+
+| Code | Libellé proposé | Fichier |
+|---|---|---|
+| `inspection_certificat` | Certificat de conformité | `inspection_certificat.html` |
+| `inspection_decision` | Décision du directeur général | `inspection_decision.html` |
+| `inspection_saisine` | Transmission d'une suite (procureur, ordre) | `inspection_saisine.html` |
+
+```bash
+for m in "certificat:Certificat de conformité" "decision:Décision du directeur général" \
+         "saisine:Transmission d'une suite (procureur, ordre)"; do
+  pnpm modele:publier -- --pays bj --code "inspection_${m%%:*}" --fonction ri --libelle "${m#*:}" --fichier "infra/modeles/inspection_${m%%:*}.html"
+done
+```

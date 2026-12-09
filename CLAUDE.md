@@ -123,7 +123,11 @@ app/
                                établissements, équipe, préparation ; /inspection/missions/programmer en trois étapes,
                                ?mission= pour corriger, ?etablissement= pour préremplir ; carte « Relevé de terrain »),
                                rapport par établissement (/inspection/missions/2027-T1-01/rapport?e=id : délais,
-                               écarts, « À verser au rapport », conclusion, circuit, historique)
+                               écarts, « À verser au rapport », conclusion, circuit, historique),
+                               décisions et suites (/inspection/decisions ?vue=a_traiter|toutes, ancre #r-<rapport> :
+                               certificat, suivi, décision du DG, classement ; signature, notification, transmissions,
+                               contrôles)
+  (agents)/parapheur/          parapheur du signataire : lettres et décisions à signer, signées ces 30 jours, programmes visés
   terrain/                     relevé hors connexion sur tablette (/terrain, hors coquille, installable)
   (agents)/recherche/          recherche globale, page complète (?q=) : 20 résultats par groupe
   (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
@@ -137,6 +141,8 @@ app/
   actions/modeles.ts           modèles de documents : création, version, réglages, retrait, aperçu (parametrage.modeles)
   actions/rapport.ts           gestes du rapport d'inspection (droits relus à chaque geste dans le module)
   actions/suites.ts            suites du rapport : lettres, réponse, avis, relance, délai, clôture (PDF après la réponse)
+  actions/decisions.ts         décisions et suites d'une inspection close : préparer, signer, notifier, retirer,
+                               transmettre, contrôler (PDF après la réponse)
   api/inspection/photos/[id]   photo saine du relevé : droits, journal, URL signée de 60 s
   actions/inspection-parametrage.ts  réglages de l'inspection : brouillon, enregistrement, abandon, publication
                                (parametrage.inspection)
@@ -206,23 +212,29 @@ modules/
                                rapport.ts (ouverture préremplie, écarts, soumission, relecture, approbation, renvoi),
                                suites-regles.ts (pur : délais du plan, état de chaque écart, issue, inspection de
                                suivi, contrôles), suites.ts (lettres, réponses de l'établissement, avis, relance,
-                               délai supplémentaire, clôture ; lectures pour les écrans)
+                               délai supplémentaire, clôture ; lectures pour les écrans),
+                               decisions-regles.ts (pur : nature attendue, suites typées, non-cumul, pénal,
+                               validité du certificat, échéances de contrôle), decisions.ts (préparation,
+                               signature, notification, retrait, transmission, contrôle ; lectures),
+                               parapheur.ts (pièces à signer d'un compte, compteur du menu)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « / »), cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
                                par ses champs (saisie refusée rendue telle quelle), référentiels/,
                                parametrage/editeur-modele.tsx (texte, champs à insérer, aperçu A4 isolé),
                                parametrage/import-parametrage.tsx (fichier, sections à cocher, aperçu, confirmation),
-                               parametrage/editeur-inspection.tsx (grilles, conclusion, arbre, délais, préparation),
+                               parametrage/editeur-inspection.tsx (grilles, conclusion, arbre, délais, décisions et
+                               suites, préparation),
                                inspection/ (programmer.tsx : les trois étapes ; gestes.tsx : motif, format ;
                                commun.tsx : période, avancement d'une mission ; releve.tsx : relevé synchronisé ;
                                rapport.tsx : écart avec l'arbre de gravité, discussion, conclusion ;
-                               suites.tsx : geste à saisie, réponse de l'établissement écart par écart),
+                               suites.tsx : geste à saisie, réponse de l'établissement écart par écart ;
+                               decisions.tsx : proposition au DG, suites cochées avec non-cumul),
                                terrain/ (tablette : coffre.ts IndexedDB chiffré, etat.ts état local pur,
                                terrain.tsx écrans et synchronisation, mission.tsx relevé, signature.tsx)
 public/sw.js, app/manifest.ts  service worker (portée /terrain) et manifeste de l'application installable
 migrations/                    NNNN_nom.sql, jamais modifiées une fois appliquées
 scripts/                       migrer.ts, amorcer.ts, echeancier.ts, verifier-journal.ts, publier-modele.ts ;
-                               chargeur.mjs (alias « @/ » et server-only pour les scripts)
+                               chargeur.mjs (alias « @/ », server-only et entrées « next/… » pour les scripts)
 infra/                         services de développement (Keycloak, S3, Postgres)
 infra/keycloak/lien-magique/   extension Keycloak : connexion par lien magique (Java, Apache 2.0)
 infra/keycloak/Dockerfile      image Keycloak d'un pays, avec l'extension (voir LISEZ-MOI.md)
@@ -766,3 +778,43 @@ qu'appeler les server actions).
   `prolongation`, `reponse_recue`, `avis_action`, `evaluation_terminee`,
   `cloture_preparee`, `inspection_close`…). À suivre (#39c) : décision et
   mesures du DG, procès-verbaux, programmation de l'inspection de suivi.
+- **09/12/2026** : décisions et suites d'une inspection close (lot 2,
+  IP-POS-0010, EX-RI-E7.1 à 7.8, P07 ; migration 0017). Écran « Décisions et suites »
+  (maquette `ins-suites`, cartes `Conclue`) et **parapheur** du signataire.
+  La conclusion n'est pas ressaisie : elle vient du rapport approuvé et
+  **appelle une nature de décision** réglable (Paramétrage → Inspection →
+  « Décisions et suites ») : certificat de conformité, inspection de suivi,
+  décision du directeur général, ou selon la teinte. **Certificat** et
+  **décision** sont préparés par le directeur de l'inspection
+  (`inspection.valider`) sur les modèles `inspection_certificat` et
+  `inspection_decision`, puis signés par le DG (`inspection.signer`,
+  signature manuscrite attestée à sa date, jamais avant la préparation) et
+  notifiés (date, canal) ; **suivi** et **classement sans suite** sont
+  décidés sans signature. Un certificat vaut `certificat_validite_mois` à
+  compter de la signature. Une décision se **retire avant signature**
+  (motif), puis se refait ; signée, elle ne change plus. **Suites typées**
+  (bibliothèque réglable : famille administrative, pénale, disciplinaire ;
+  durée, montant, vérification sur place, destinataire, délai de contrôle)
+  et **non-cumul** réglable par paires. Suites **pénales** : droit nouveau
+  `inspection.penal` pour les proposer et les voir en clair (les autres
+  lisent « Suite à accès restreint ») ; à attribuer aux rôles dans
+  Paramétrage → Rôles (donné à `directeur_inspection` en développement
+  seulement). Une suite à destinataire (procureur, Ordre) se **transmet**
+  par une lettre (`inspection_saisine`) avec les pièces cochées (décision,
+  rapport, lettres) ; chaque suite reçoit un **contrôle** (exécutée ou non,
+  observation). Les **échéances de contrôle** comptent depuis la
+  notification ; une vérification sur place due et un suivi décidé
+  passent en tête de « À programmer » (programme annuel), avec un lien
+  « Programmer le suivi » (`type=SUIVI`). Parapheur : entrée « Mon
+  travail » avec compteur, lettres à signer (#39b) et décisions, signées
+  ces 30 jours, programmes visés ; la signature y revient. Les trois
+  modèles fictifs sont dans `infra/modeles/` ; **à publier dans chaque
+  instance** avant le premier usage (refus clair sinon). **Immuabilité**
+  par triggers : décision signée figée, signature, notification,
+  transmission et contrôle inscrits une fois, pas d'effacement. Journal :
+  action `inspection`, entité `rapport_inspection` (`decision_preparee`,
+  `decision_signee`, `decision_notifiee`, `decision_retiree`,
+  `suite_transmise`, `suite_controlee`…). `scripts/chargeur.mjs` résout
+  désormais `next/navigation` et `next/headers` (l'échéancier, qui lit
+  `lib/autorisation.ts`, échouait). À suivre (#39c-2) : mesures
+  conservatoires, procès-verbaux, alerte de risque immédiat.

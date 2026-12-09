@@ -4,9 +4,10 @@ import { Cloche } from "@/composants/cloche";
 import { Icone } from "@/composants/icones";
 import { Palette } from "@/composants/palette";
 import type { Compte } from "@/lib/autorisation";
-import { peut, peutVoirInspection } from "@/lib/autorisation";
+import { peut, peutSignerCourrierInspection, peutSignerDecisionInspection, peutVoirInspection } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import type { Pays } from "@/lib/pays";
+import { aSignerParapheur } from "@/modules/inspection/parapheur";
 import { resumeNotifications } from "@/modules/notifications/notifications";
 import { sectionsPermises } from "@/modules/parametrage/transfert";
 
@@ -17,7 +18,7 @@ import { sectionsPermises } from "@/modules/parametrage/transfert";
 
 type Entree = EntreeMenu;
 
-export function menuDe(c: Compte, nombres: { taches?: number } = {}): [string, Entree[]][] {
+export function menuDe(c: Compte, nombres: { taches?: number; parapheur?: number } = {}): [string, Entree[]][] {
   if (c.espace === "usagers") {
     return [["Mon espace", [{ href: "/mon-espace", libelle: "Mes dossiers", court: "Dossiers", icone: "dossiers" }]]];
   }
@@ -27,6 +28,9 @@ export function menuDe(c: Compte, nombres: { taches?: number } = {}): [string, E
       [
         { href: "/aujourdhui", libelle: "Mes tâches", court: "Tâches", icone: "taches", nombre: nombres.taches },
         { href: "/dossiers", libelle: "Dossiers", icone: "dossiers" },
+        ...(c.espace === "agents" && (peutSignerCourrierInspection(c) || peutSignerDecisionInspection(c))
+          ? [{ href: "/parapheur", libelle: "Parapheur", icone: "signature" as const, nombre: nombres.parapheur }]
+          : []),
       ],
     ],
   ];
@@ -36,6 +40,7 @@ export function menuDe(c: Compte, nombres: { taches?: number } = {}): [string, E
       [
         { href: "/inspection/programme", libelle: "Programme annuel", court: "Programme", icone: "seance" },
         { href: "/inspection/missions", libelle: "Missions", icone: "camion" },
+        { href: "/inspection/decisions", libelle: "Décisions et suites", court: "Décisions", icone: "tampon" },
         ...(c.espace === "agents" && peut(c, "inspection.inspecter")
           ? [{ href: "/terrain", libelle: "Relevé de terrain", court: "Terrain", icone: "tablette" as const }]
           : []),
@@ -109,8 +114,11 @@ export async function Coquille({
   children: React.ReactNode;
 }) {
   const nomComplet = [compte.prenom, compte.nom].filter(Boolean).join(" ");
-  const notifications = await resumeNotifications(base(compte.pays), compte.id);
-  const groupes = menuDe(compte, nombres);
+  const [notifications, parapheur] = await Promise.all([
+    resumeNotifications(base(compte.pays), compte.id),
+    compte.espace === "agents" ? aSignerParapheur(base(compte.pays), compte) : 0,
+  ]);
+  const groupes = menuDe(compte, { ...nombres, parapheur: parapheur || undefined });
   const role = compte.espace === "agents" ? compte.roles.join(", ") || "Aucun rôle actif" : "Usager";
   return (
     <div className="coque">

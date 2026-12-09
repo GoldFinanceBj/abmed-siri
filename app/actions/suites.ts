@@ -62,7 +62,8 @@ async function geste(
     return refus(e, fd);
   }
   if (r?.documents?.length) produireApres(c.pays, r.documents);
-  redirect(vers(reference, etablissement, r?.fait ?? fait));
+  // Signée depuis le parapheur du directeur général : on y revient.
+  redirect(texte(fd, "retour") === "parapheur" ? `/parapheur?fait=${r?.fait ?? fait}` : vers(reference, etablissement, r?.fait ?? fait));
 }
 
 export async function preparerTransmissionAction(_: EtatForm, fd: FormData): Promise<EtatForm> {

@@ -7,14 +7,21 @@ import { Icone } from "@/composants/icones";
 import {
   DIFFUSIONS,
   DOCUMENTS_DELAI,
+  FAMILLES_SUITE,
   GRAVITES,
   LIBELLES_DIFFUSION,
   LIBELLES_DOCUMENT_DELAI,
+  LIBELLES_FAMILLE_SUITE,
   LIBELLES_GRAVITE,
+  LIBELLES_SUITE_CONCLUSION,
+  SUITES_CONCLUSION,
   codeDeLibelle,
   conclusionCalculee,
   graviteProposee,
+  suiteDe,
+  type FamilleSuite,
   type Gravite,
+  type SuiteConclusion,
   type Parametre,
 } from "@/modules/inspection/regles";
 
@@ -24,13 +31,14 @@ import {
 // la cohérence à la publication. En lecture seule pour la version en vigueur.
 
 type Option = { code: string; libelle: string; actif?: boolean };
-type Onglet = "grilles" | "conclusion" | "gravite" | "delais" | "preparation";
+type Onglet = "grilles" | "conclusion" | "gravite" | "delais" | "suites" | "preparation";
 
 const ONGLETS: [Onglet, string][] = [
   ["grilles", "Grilles"],
   ["conclusion", "Conclusion"],
   ["gravite", "Arbre de gravité"],
   ["delais", "Délais et barèmes"],
+  ["suites", "Décisions et suites"],
   ["preparation", "Préparation"],
 ];
 const TEINTES = { fait: "Favorable", warn: "Avec réserve", crit: "Défavorable" } as const;
@@ -362,7 +370,7 @@ export function EditeurInspection({
               <button
                 type="button"
                 className="v-btn ghost sm"
-                onClick={() => maj((x) => void x.conclusions.push({ code: codeDeLibelle("Nouvelle conclusion", x.conclusions.map((c) => c.code)), libelle: "Nouvelle conclusion", niveau: "warn" }))}
+                onClick={() => maj((x) => void x.conclusions.push({ code: codeDeLibelle("Nouvelle conclusion", x.conclusions.map((c) => c.code)), libelle: "Nouvelle conclusion", niveau: "warn", suite: null }))}
               >
                 <Icone n="plus" s={16} /> Conclusion
               </button>
@@ -868,7 +876,168 @@ export function EditeurInspection({
     </Carte>
   );
 
-  const vues: Record<Onglet, ReactNode> = { grilles: vueGrilles, conclusion: vueConclusion, gravite: vueGravite, delais: vueDelais, preparation: vuePreparation };
+  // ── Décisions et suites ──
+  const catalogue = p.suites.catalogue;
+  const vueSuites = (
+    <div className="deux">
+      <div className="g">
+        <Carte
+          kicker="Ce qu'appelle chaque conclusion"
+          aide="La décision ne reprend pas la conclusion : elle suit celle du rapport approuvé. Sans choix, la teinte décide (favorable : certificat ; avec réserve : suivi ; défavorable : décision du directeur général)."
+        >
+          <ol className="rg-s">
+            {p.conclusions.map((c, i) => (
+              <li key={c.code}>
+                <span className={`v-tag ${CLASSE_TEINTE[c.niveau]}`}>{c.libelle || "—"}</span>
+                <select
+                  className="v-input"
+                  aria-label={`Suite de « ${c.libelle} »`}
+                  value={c.suite ?? ""}
+                  disabled={off}
+                  onChange={(e) => maj((x) => void (x.conclusions[i]!.suite = (e.target.value || null) as SuiteConclusion | null))}
+                >
+                  <option value="">Selon la teinte : {LIBELLES_SUITE_CONCLUSION[suiteDe({ ...c, suite: null })].toLowerCase()}</option>
+                  {SUITES_CONCLUSION.map((k) => (
+                    <option key={k} value={k}>
+                      {LIBELLES_SUITE_CONCLUSION[k]}
+                    </option>
+                  ))}
+                </select>
+              </li>
+            ))}
+          </ol>
+        </Carte>
+        <Carte kicker="Suites qui ne se cumulent pas" aide="Une suite cochée grise l'autre dans la proposition au directeur général ; le serveur refuse le cumul.">
+          {p.suites.incompatibles.length ? (
+            <ol className="rg-s">
+              {p.suites.incompatibles.map(([a, b], i) => (
+                <li key={i} className="ins-inc">
+                  <select className="v-input" aria-label={`Non-cumul ${i + 1} : première suite`} value={a} disabled={off} onChange={(e) => maj((x) => void (x.suites.incompatibles[i]![0] = e.target.value))}>
+                    {catalogue.map((t) => (
+                      <option key={t.code} value={t.code}>
+                        {t.libelle}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="v-help">ne se cumule pas avec</span>
+                  <select className="v-input" aria-label={`Non-cumul ${i + 1} : seconde suite`} value={b} disabled={off} onChange={(e) => maj((x) => void (x.suites.incompatibles[i]![1] = e.target.value))}>
+                    {catalogue.map((t) => (
+                      <option key={t.code} value={t.code}>
+                        {t.libelle}
+                      </option>
+                    ))}
+                  </select>
+                  {off ? null : (
+                    <button type="button" className="mv" aria-label={`Retirer le non-cumul ${i + 1}`} onClick={() => maj((x) => void x.suites.incompatibles.splice(i, 1))}>
+                      <Icone n="croix" s={13} />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="v-help">Toutes les suites se cumulent.</p>
+          )}
+          {off || catalogue.length < 2 || p.suites.incompatibles.length >= 30 ? null : (
+            <div className="ajouts">
+              <button type="button" className="v-btn ghost sm" onClick={() => maj((x) => void x.suites.incompatibles.push([catalogue[0]!.code, catalogue[1]!.code]))}>
+                <Icone n="plus" s={16} /> Non-cumul
+              </button>
+            </div>
+          )}
+        </Carte>
+      </div>
+      <div className="d">
+        <Carte
+          kicker={`Bibliothèque des suites · ${catalogue.length}`}
+          aide="Les suites que le directeur de l'inspection propose au directeur général. Avec un destinataire extérieur, la suite se transmet avec une lettre de saisine et ses pièces ; le contrôle court à partir de la notification. Les suites pénales ne se voient qu'avec l'habilitation."
+        >
+          <ol className="gr">
+            {catalogue.map((t, i) => (
+              <li key={t.code} className="gr-l ins-su" style={{ "--i": i } as CSSProperties}>
+                <span className="et-n">{i + 1}</span>
+                <input className="v-input" aria-label={`Suite ${i + 1}`} value={t.libelle} disabled={off} onChange={(e) => maj((y) => void (y.suites.catalogue[i]!.libelle = e.target.value))} />
+                <Deplacer
+                  i={i}
+                  n={catalogue.length}
+                  off={off}
+                  quoi={`la suite ${t.libelle}`}
+                  bouger={(a, b) => maj((y) => deplacer(y.suites.catalogue, a, b))}
+                  retirer={() =>
+                    maj((y) => {
+                      y.suites.catalogue.splice(i, 1);
+                      y.suites.incompatibles = y.suites.incompatibles.filter(([a, b]) => a !== t.code && b !== t.code);
+                    })
+                  }
+                />
+                <select className="v-input ins-su-l" aria-label={`Famille de « ${t.libelle} »`} value={t.famille} disabled={off} onChange={(e) => maj((y) => void (y.suites.catalogue[i]!.famille = e.target.value as FamilleSuite))}>
+                  {FAMILLES_SUITE.map((f) => (
+                    <option key={f} value={f}>
+                      {LIBELLES_FAMILLE_SUITE[f]}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className="v-input ins-su-l"
+                  aria-label={`Destinataire de « ${t.libelle} »`}
+                  placeholder="Destinataire extérieur (vide : l'établissement)"
+                  value={t.destinataire}
+                  disabled={off}
+                  onChange={(e) => maj((y) => void (y.suites.catalogue[i]!.destinataire = e.target.value))}
+                />
+                <div className="ins-su-o">
+                  <label className="ins-case">
+                    <input type="checkbox" checked={t.duree} disabled={off} onChange={(e) => maj((y) => void (y.suites.catalogue[i]!.duree = e.target.checked))} />
+                    Durée
+                  </label>
+                  <label className="ins-case">
+                    <input type="checkbox" checked={t.montant} disabled={off} onChange={(e) => maj((y) => void (y.suites.catalogue[i]!.montant = e.target.checked))} />
+                    Montant
+                  </label>
+                  <label className="ins-case">
+                    <input type="checkbox" checked={t.verification} disabled={off} onChange={(e) => maj((y) => void (y.suites.catalogue[i]!.verification = e.target.checked))} />
+                    Vérification sur place
+                  </label>
+                  <span className="ins-su-j">
+                    Contrôle sous
+                    <Nombre valeur={t.controle_jours} min={1} max={730} label={`Jours avant le contrôle de « ${t.libelle} »`} off={off} changer={(v) => maj((y) => void (y.suites.catalogue[i]!.controle_jours = v ?? 1))} />
+                    jours
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ol>
+          {off || catalogue.length >= 30 ? null : (
+            <div className="ajouts">
+              <button
+                type="button"
+                className="v-btn ghost sm"
+                onClick={() =>
+                  maj(
+                    (y) =>
+                      void y.suites.catalogue.push({
+                        code: codeDeLibelle("Nouvelle suite", y.suites.catalogue.map((z) => z.code)),
+                        libelle: "Nouvelle suite",
+                        famille: "administrative",
+                        destinataire: "",
+                        duree: false,
+                        montant: false,
+                        verification: false,
+                        controle_jours: 30,
+                      }),
+                  )
+                }
+              >
+                <Icone n="plus" s={16} /> Suite
+              </button>
+            </div>
+          )}
+        </Carte>
+      </div>
+    </div>
+  );
+
+  const vues: Record<Onglet, ReactNode> = { grilles: vueGrilles, conclusion: vueConclusion, gravite: vueGravite, delais: vueDelais, suites: vueSuites, preparation: vuePreparation };
 
   return (
     <div className="ins-e">

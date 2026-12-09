@@ -22,7 +22,8 @@ export const DROITS = {
   "inspection.inspecter": "Être désigné dans l'équipe d'une mission d'inspection",
   "inspection.relire": "Relire les rapports d'inspection soumis (chef de service, antenne régionale)",
   "inspection.valider": "Viser le programme annuel ; valider, renvoyer ou annuler les missions d'inspection ; approuver les rapports",
-  "inspection.signer": "Signer le programme annuel d'inspection",
+  "inspection.signer": "Signer le programme annuel, les lettres, certificats et décisions de l'inspection (directeur général)",
+  "inspection.penal": "Proposer et consulter les suites pénales d'une inspection, et les pièces transmises (accès restreint)",
   "pilotage.lire": "Tableaux de pilotage et indicateurs",
 } as const;
 

@@ -23,6 +23,21 @@ export const DIFFUSIONS = ["publique", "restreinte", "non_diffusable"] as const;
 export type Diffusion = (typeof DIFFUSIONS)[number];
 export const LIBELLES_DIFFUSION: Record<Diffusion, string> = { publique: "Publique", restreinte: "Restreinte", non_diffusable: "Non diffusable" };
 
+/** Ce qui suit une conclusion, une fois l'inspection close (IP-POS-0010). */
+export const SUITES_CONCLUSION = ["certificat", "suivi", "decision", "aucune"] as const;
+export type SuiteConclusion = (typeof SUITES_CONCLUSION)[number];
+export const LIBELLES_SUITE_CONCLUSION: Record<SuiteConclusion, string> = {
+  certificat: "Certificat de conformité",
+  suivi: "Inspection de suivi",
+  decision: "Décision du directeur général",
+  aucune: "Aucune suite",
+};
+
+/** Familles des suites d'une décision : elles ne s'excluent pas entre elles, sauf incompatibilité réglée. */
+export const FAMILLES_SUITE = ["administrative", "penale", "disciplinaire"] as const;
+export type FamilleSuite = (typeof FAMILLES_SUITE)[number];
+export const LIBELLES_FAMILLE_SUITE: Record<FamilleSuite, string> = { administrative: "Administratives", penale: "Pénales", disciplinaire: "Disciplinaires" };
+
 export const DOCUMENTS_DELAI = ["preliminaire", "rapport", "cloture"] as const;
 export type DocumentDelai = (typeof DOCUMENTS_DELAI)[number];
 export const LIBELLES_DOCUMENT_DELAI: Record<DocumentDelai, string> = {
@@ -54,6 +69,25 @@ const conclusion = z.object({
   libelle: texte(2, 80),
   /** Teinte de l'étiquette : favorable, avec réserve, défavorable. */
   niveau: z.enum(["fait", "warn", "crit"]),
+  /** Suite de l'inspection close ; nulle : selon la teinte (favorable → certificat, avec réserve → suivi, défavorable → décision). */
+  suite: z.enum(SUITES_CONCLUSION).nullable().default(null),
+});
+
+/** Un type de suite de la bibliothèque des décisions (avertissement, fermeture, transmission au procureur…). */
+const typeSuite = z.object({
+  code,
+  libelle: texte(2, 120),
+  famille: z.enum(FAMILLES_SUITE),
+  /** Transmise à un acteur extérieur (procureur, ordre professionnel) ; vide : notifiée à l'établissement avec la décision. */
+  destinataire: z.string().trim().max(200).default(""),
+  /** La décision en fixe la durée (fermeture temporaire), en jours. */
+  duree: z.boolean().default(false),
+  /** La décision en fixe le montant (sanction financière), en francs CFA. */
+  montant: z.boolean().default(false),
+  /** Sa mise en œuvre se vérifie sur place, à l'échéance de contrôle. */
+  verification: z.boolean().default(false),
+  /** Échéance de contrôle de la mise en œuvre, en jours après la notification. */
+  controle_jours: entier(1, 3650),
 });
 
 /** « <conclusion> dès <critiques> critique(s) ou <majeurs> majeur(s) ou <mineurs> mineur(s) ». */
@@ -100,6 +134,22 @@ const etapePreparation = z.object({
   /** Le départ sur site est bloqué tant que ce point n'est pas fait. */
   bloquant: z.boolean().default(false),
 });
+
+const schemaSuites = z.object({ catalogue: z.array(typeSuite).max(30), incompatibles: z.array(z.tuple([code, code])).max(30).default([]) });
+
+/** Bibliothèque de départ (IP-POS-0010) : chaque agence l'adapte dans ses réglages. */
+export const SUITES_DEFAUT: { catalogue: z.input<typeof typeSuite>[]; incompatibles: [string, string][] } = {
+  catalogue: [
+    { code: "avertissement", libelle: "Avertissement", famille: "administrative", controle_jours: 30 },
+    { code: "fermeture_temporaire", libelle: "Fermeture temporaire", famille: "administrative", duree: true, verification: true, controle_jours: 15 },
+    { code: "fermeture_definitive", libelle: "Fermeture définitive", famille: "administrative", verification: true, controle_jours: 15 },
+    { code: "retrait_autorisation", libelle: "Retrait de l'autorisation", famille: "administrative", verification: true, controle_jours: 15 },
+    { code: "sanction_financiere", libelle: "Sanction financière", famille: "administrative", montant: true, controle_jours: 60 },
+    { code: "transmission_procureur", libelle: "Transmission au procureur de la République", famille: "penale", destinataire: "Procureur de la République", controle_jours: 90 },
+    { code: "saisine_ordre", libelle: "Saisine de l'Ordre des pharmaciens", famille: "disciplinaire", destinataire: "Ordre des pharmaciens", controle_jours: 90 },
+  ],
+  incompatibles: [["sanction_financiere", "transmission_procureur"]],
+};
 
 export const schemaParametre = z.object({
   /** Clés : codes de la nomenclature categorie_etablissement. */
@@ -150,6 +200,8 @@ export const schemaParametre = z.object({
   alerte: z.object({ evaluation_heures: entier(1, 240), information_dg_heures: entier(1, 480) }),
   mesure_decision_jours: entier(1, 365),
   certificat_validite_mois: entier(1, 120),
+  /** Bibliothèque des suites d'une décision et suites qui ne se cumulent pas (sanction financière et poursuites pénales…). */
+  suites: schemaSuites.prefault(() => structuredClone(SUITES_DEFAUT)),
   /** Circuit du rapport soumis : relecture par le chef de service (ou l'antenne) avant l'approbation du directeur de l'inspection ; diffusion proposée. */
   rapport: z.object({ relecture: z.boolean(), diffusion: z.enum(DIFFUSIONS) }).default({ relecture: true, diffusion: "restreinte" }),
   /** Circuit des missions d'inspection (fonction « ri »). */
@@ -157,6 +209,12 @@ export const schemaParametre = z.object({
 });
 
 export type Parametre = z.infer<typeof schemaParametre>;
+export type TypeSuite = Parametre["suites"]["catalogue"][number];
+
+/** La bibliothèque de départ, complète (réglages d'exemple, premier brouillon). */
+export function suitesParDefaut(): Parametre["suites"] {
+  return schemaSuites.parse(structuredClone(SUITES_DEFAUT));
+}
 export type Grille = Parametre["grilles"][string];
 export type PointGrille = Grille["points"][number];
 export type Conclusion = Parametre["conclusions"][number];
@@ -200,12 +258,27 @@ export function controlerParametre(brut: unknown): { ok: true; parametre: Parame
   }
   for (const c of doublons(p.delais.map((x) => `${x.document}/${x.type ?? "*"}`))) erreurs.push(`Délais : « ${c} » réglé deux fois.`);
 
+  const types = new Set(p.suites.catalogue.map((x) => x.code));
+  for (const c of doublons(p.suites.catalogue.map((x) => x.code))) erreurs.push(`Suites : « ${c} » en double.`);
+  p.suites.incompatibles.forEach(([a, b], i) => {
+    if (a === b) erreurs.push(`Incompatibilité ${i + 1} : choisir deux suites différentes.`);
+    for (const x of [a, b]) if (!types.has(x)) erreurs.push(`Incompatibilité ${i + 1} : suite « ${x} » inconnue.`);
+  });
+  if (p.conclusions.some((c) => suiteDe(c) === "decision") && !p.suites.catalogue.length) {
+    erreurs.push("Une conclusion appelle une décision du directeur général : la bibliothèque des suites ne peut pas être vide.");
+  }
+
   for (const c of doublons(p.plan.categories.map((x) => x.categorie))) erreurs.push(`Plan d'actions : catégorie « ${c} » réglée deux fois.`);
   if (doublons(p.risque.niveaux.map((n) => n.code)).length) erreurs.push("Risque : chaque niveau (faible, moyen, élevé) une seule fois.");
   for (const c of doublons(p.preparation.map((x) => x.code))) erreurs.push(`Préparation : point « ${c} » en double.`);
   if (p.equipe.min > p.equipe.max) erreurs.push("Équipe : le minimum dépasse le maximum.");
 
   return erreurs.length ? { ok: false, erreurs } : { ok: true, parametre: p };
+}
+
+/** La suite d'une conclusion : celle des réglages, sinon d'après sa teinte. */
+export function suiteDe(c: Pick<Conclusion, "niveau" | "suite">): SuiteConclusion {
+  return c.suite ?? (c.niveau === "fait" ? "certificat" : c.niveau === "warn" ? "suivi" : "decision");
 }
 
 export type Comptes = { critiques: number; majeurs: number; mineurs: number };
@@ -340,6 +413,7 @@ export function rubriquesModifiees(avant: Parametre | null, apres: Parametre): s
     ["alerte", "Alertes"],
     ["mesure_decision_jours", "Mesures conservatoires"],
     ["certificat_validite_mois", "Certificat de conformité"],
+    ["suites", "Décisions et suites"],
     ["rapport", "Circuit du rapport"],
     ["circuit", "Circuit des missions"],
   ];

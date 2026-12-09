@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { CSSProperties } from "react";
 import {
   accorderProlongationAction,
@@ -517,7 +518,8 @@ export function SuitesRapport({
           <p className="v-help">
             Inspection close le {fs.cloture ? formatHorodatage(fs.cloture.le, fuseau).slice(0, 10) : "—"}
             {fs.cloture ? ` par ${fs.cloture.par}` : ""} · {fs.issue === "plan_accepte" ? "plan d'actions accepté" : "sans plan accepté"}
-            {fs.suivi ? ` · inspection de suivi à programmer à partir du ${formatDate(fs.suiviLe)}` : " · pas d'inspection de suivi"}.
+            {fs.suivi ? ` · inspection de suivi à programmer à partir du ${formatDate(fs.suiviLe)}` : " · pas d'inspection de suivi"}.{" "}
+            <Link href={`/inspection/decisions?vue=toutes#r-${r.id}`}>Décision et suites</Link>
           </p>
         ) : null}
         {fs.motifSansPlan ? <blockquote className="motif">Clôture sans plan accepté : {fs.motifSansPlan}</blockquote> : null}

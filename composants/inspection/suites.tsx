@@ -16,7 +16,8 @@ export type ChampGeste =
   | { t: "choix"; nom: string; libelle: string; options: Option[]; requis?: boolean; defaut?: string }
   | { t: "nombre"; nom: string; libelle: string; min: number; max: number; defaut?: string }
   | { t: "texte"; nom: string; libelle: string; requis?: boolean; lignes?: number; max?: number; defaut?: string; indication?: string }
-  | { t: "case"; nom: string; libelle: string; defaut?: boolean };
+  | { t: "case"; nom: string; libelle: string; defaut?: boolean }
+  | { t: "cases"; nom: string; libelle: string; options: Option[]; defaut?: string[] };
 
 const un = (v: string | string[] | undefined) => (Array.isArray(v) ? (v[0] ?? "") : (v ?? ""));
 
@@ -94,6 +95,20 @@ function Champ({ c, v }: { c: ChampGeste; v: Record<string, string | string[]> |
           <span>{c.libelle}</span>
         </label>
       );
+    case "cases": {
+      const pris = v ? [v[c.nom] ?? []].flat() : (c.defaut ?? []);
+      return (
+        <fieldset className="sui-cs">
+          <legend>{c.libelle}</legend>
+          {c.options.map((o) => (
+            <label key={o.code} className="frm-cc">
+              <input type="checkbox" name={c.nom} value={o.code} defaultChecked={pris.includes(o.code)} />
+              <span>{o.libelle}</span>
+            </label>
+          ))}
+        </fieldset>
+      );
+    }
   }
 }
 
@@ -116,8 +131,8 @@ export function Geste({
   ouvert?: boolean;
 }) {
   const [etat, agir, enCours] = useActionState(action, { n: 0 });
-  const courts = champs.filter((c) => c.t !== "texte" && c.t !== "case");
-  const autres = champs.filter((c) => c.t === "texte" || c.t === "case");
+  const courts = champs.filter((c) => c.t !== "texte" && c.t !== "case" && c.t !== "cases");
+  const autres = champs.filter((c) => c.t === "texte" || c.t === "case" || c.t === "cases");
   const formulaire = (
     <form action={agir} className="ddo-f" aria-busy={enCours || undefined} key={etat.n}>
       <Caches cache={cache} />

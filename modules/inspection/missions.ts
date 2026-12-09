@@ -159,14 +159,27 @@ export async function occupations(sql: Executeur, depuis: string, sauf: string |
   return r;
 }
 
-/** Établissements actifs, avec leur dernière mission validée passée et l'existence d'une mission à venir. */
+/**
+ * Établissements actifs, avec leur dernière mission validée passée, l'existence
+ * d'une mission à venir, l'inspection de suivi décidée et le contrôle sur place
+ * d'une décision qui attendent encore leur mission de suivi.
+ */
 export async function candidats(sql: Executeur, jour: string): Promise<(EtablissementCandidat & { commune: string | null })[]> {
   return sql<(EtablissementCandidat & { commune: string | null })[]>`
     select e.id, e.nom, e.categorie, e.commune, e.niveau_risque as niveau,
       (select max(m.fin) from mission m join mission_etablissement me on me.mission_id = m.id
         where me.etablissement_id = e.id and m.statut = 'validee' and m.fin < ${jour}) as derniere,
       exists (select 1 from mission m join mission_etablissement me on me.mission_id = m.id
-        where me.etablissement_id = e.id and m.statut <> 'annulee' and m.fin >= ${jour}) as "aVenir"
+        where me.etablissement_id = e.id and m.statut <> 'annulee' and m.fin >= ${jour}) as "aVenir",
+      (select min(d.suivi_le) from decision_inspection d join rapport_inspection r on r.id = d.rapport_id
+        where r.etablissement_id = e.id and d.nature = 'suivi' and d.statut = 'decidee'
+          and not exists (select 1 from mission m join mission_etablissement me on me.mission_id = m.id
+            where me.etablissement_id = e.id and m.type = 'SUIVI' and m.statut <> 'annulee' and m.cree_le >= d.cree_le)) as suivi,
+      (select min(x.echeance_controle) from suite_decision x join decision_inspection d on d.id = x.decision_id
+        join rapport_inspection r on r.id = d.rapport_id
+        where r.etablissement_id = e.id and x.verification and x.controle_le is null and x.echeance_controle is not null
+          and not exists (select 1 from mission m join mission_etablissement me on me.mission_id = m.id
+            where me.etablissement_id = e.id and m.type = 'SUIVI' and m.statut <> 'annulee' and m.cree_le >= d.cree_le)) as controle
     from etablissement e
     where e.statut = 'actif'
     order by e.nom`;

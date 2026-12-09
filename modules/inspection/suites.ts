@@ -253,7 +253,7 @@ async function ecartsDuRapport(tx: Executeur, rapportId: string): Promise<(Ecart
 const un = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** Valeurs de l'inspection, du rapport et de l'établissement, pour les modèles des lettres. */
-async function valeursSuites(
+export async function valeursSuites(
   tx: Tx,
   ctx: ContexteSuites,
   f: FicheMission,
@@ -340,13 +340,13 @@ const trace = (ctx: ContexteSuites, rapportId: string, f: FicheMission, e: Etabl
   details: { reference: f.reference, etablissement: e.nom, ...details },
 });
 
-async function dossierDeMission(tx: Tx, missionId: string): Promise<string> {
+export async function dossierDeMission(tx: Tx, missionId: string): Promise<string> {
   const [m] = await tx<{ dossier_id: string | null }[]>`select dossier_id from mission where id = ${missionId}`;
   if (!m?.dossier_id) throw new ErreurMetier("Cette mission n'a pas de dossier : elle n'est pas validée.");
   return m.dossier_id;
 }
 
-async function exigerModeles(sql: Executeur, codes: string[]) {
+export async function exigerModeles(sql: Executeur, codes: string[]) {
   const absents = await modelesAbsents(sql, codes);
   if (absents.length) {
     throw new ErreurMetier(

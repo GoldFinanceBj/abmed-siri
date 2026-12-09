@@ -51,7 +51,7 @@ describe("règles de l'inspection", () => {
     // Un autre réglage, une autre conclusion : rien n'est écrit en dur.
     const q = copie();
     q.seuils[0]!.majeurs = 3;
-    q.conclusions.push({ code: "reserve", libelle: "Conforme avec réserves", niveau: "warn" });
+    q.conclusions.push({ code: "reserve", libelle: "Conforme avec réserves", niveau: "warn", suite: null });
     q.seuils.push({ conclusion: "reserve", critiques: null, majeurs: null, mineurs: 5 });
     expect(conclusionCalculee(q, { critiques: 0, majeurs: 3, mineurs: 0 })).toBe("non_conforme");
     expect(conclusionCalculee(q, { critiques: 0, majeurs: 0, mineurs: 5 })).toBe("reserve");

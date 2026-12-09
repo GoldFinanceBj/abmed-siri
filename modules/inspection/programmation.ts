@@ -105,22 +105,33 @@ export type EtablissementCandidat = {
   derniere: string | null;
   /** Une mission non annulée, à venir ou en cours, le vise déjà. */
   aVenir: boolean;
+  /** Inspection de suivi décidée, à programmer à partir de cette date (AAAA-MM-JJ). */
+  suivi?: string | null;
+  /** Contrôle sur place d'une décision, dû à cette date (AAAA-MM-JJ). */
+  controle?: string | null;
 };
 
 export type AProgrammer = EtablissementCandidat & { note: number | null; due: string | null; raison: string };
 
 /**
  * Établissements à programmer : ceux qui ont une grille, sans mission à venir,
- * jamais inspectés ou pas depuis le nombre de mois des réglages, ou dont la
- * réinspection est due ; par note de risque décroissante, puis ancienneté.
+ * attendus par une inspection de suivi décidée ou le contrôle sur place d'une
+ * décision (en tête, par date), jamais inspectés ou pas depuis le nombre de
+ * mois des réglages, ou dont la réinspection est due ; puis par note de
+ * risque décroissante et ancienneté.
  */
 export function aProgrammer(p: Pick<Parametre, "grilles" | "risque">, l: EtablissementCandidat[], jour: string): AProgrammer[] {
   const seuil = ajouterMois(jour, -p.risque.sans_inspection_mois);
+  const suite = (e: EtablissementCandidat) => [e.suivi, e.controle].filter((x): x is string => Boolean(x)).sort()[0] ?? "9999-12-31";
   return l
     .filter((e) => !e.aVenir && p.grilles[e.categorie])
     .map((e) => {
       const due = e.niveau && e.derniere ? reinspectionDue(p, e.niveau, e.derniere) : null;
-      const raison = !e.derniere
+      const raison = e.suivi && e.suivi === suite(e)
+        ? `Inspection de suivi décidée, à partir du ${formatDate(e.suivi)}`
+        : e.controle
+          ? `Contrôle sur place d'une décision, dû le ${formatDate(e.controle)}`
+          : !e.derniere
         ? "Jamais inspecté dans SIRI"
         : due && due <= jour
           ? `Réinspection due le ${formatDate(due)}`
@@ -130,7 +141,7 @@ export function aProgrammer(p: Pick<Parametre, "grilles" | "risque">, l: Etablis
       return { ...e, note: e.niveau ? noteRisque(p, e.niveau) : null, due, raison };
     })
     .filter((e) => e.raison)
-    .sort((a, b) => (b.note ?? -1) - (a.note ?? -1) || (a.derniere ?? "").localeCompare(b.derniere ?? "") || a.nom.localeCompare(b.nom, "fr"));
+    .sort((a, b) => suite(a).localeCompare(suite(b)) || (b.note ?? -1) - (a.note ?? -1) || (a.derniere ?? "").localeCompare(b.derniere ?? "") || a.nom.localeCompare(b.nom, "fr"));
 }
 
 /** Jours (AAAA-MM-JJ) d'un mois, complétés pour commencer un lundi et finir un dimanche. */

@@ -99,7 +99,7 @@ export function peut(c: Compte, droit: Droit): boolean {
 export function peutVoirInspection(c: Compte): boolean {
   return (
     c.espace === "agents" &&
-    (["inspection.lire", "inspection.programmer", "inspection.inspecter", "inspection.relire", "inspection.valider", "inspection.signer"] as const).some((d) => peut(c, d))
+    (["inspection.lire", "inspection.programmer", "inspection.inspecter", "inspection.relire", "inspection.valider", "inspection.signer", "inspection.penal"] as const).some((d) => peut(c, d))
   );
 }
 
@@ -164,6 +164,25 @@ export function peutEvaluerPlan(c: Compte, evaluateur: string): boolean {
 /** Attester la signature d'une lettre de l'inspection (transmission, clôture) : le directeur général. */
 export function peutSignerCourrierInspection(c: Compte): boolean {
   return c.espace === "agents" && peut(c, "inspection.signer");
+}
+
+/**
+ * Décisions et suites d'une inspection close (IP-POS-0010) : le directeur de
+ * l'inspection prépare le certificat ou la décision, décide le suivi ou le
+ * classement, inscrit la notification, les transmissions et les contrôles ;
+ * le directeur général signe. Les suites pénales (et leurs pièces) ne se
+ * voient et ne se proposent qu'avec l'habilitation dédiée.
+ */
+export function peutDeciderSuites(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "inspection.valider");
+}
+
+export function peutSignerDecisionInspection(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "inspection.signer");
+}
+
+export function peutVoirSuitesPenales(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "inspection.penal");
 }
 
 /** Annuler une mission pas encore validée : qui programme, ou le directeur. */

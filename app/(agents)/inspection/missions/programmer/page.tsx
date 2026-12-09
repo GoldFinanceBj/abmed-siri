@@ -20,7 +20,7 @@ export const metadata = { title: "Programmer une mission · SIRI" };
 // ou correction d'une mission à valider ou à revoir (?mission=2027-T1-04).
 // Les contrôles sont refaits par le serveur à l'enregistrement.
 
-export default async function ProgrammerMission({ searchParams }: { searchParams: Promise<{ mission?: string; etablissement?: string }> }) {
+export default async function ProgrammerMission({ searchParams }: { searchParams: Promise<{ mission?: string; etablissement?: string; type?: string }> }) {
   const compte = await exigerCompte("agents");
   if (!peut(compte, "inspection.programmer")) notFound();
   const { pays, infos } = await paysCourant();
@@ -95,7 +95,14 @@ export default async function ProgrammerMission({ searchParams }: { searchParams
     initiale: m
       ? { etablissements: m.etablissements.map((e) => e.id), type: m.type, equipe: m.equipe.map((x) => x.id), debut: m.debut < jour ? jour : m.debut, fin: m.fin < jour ? jour : m.fin }
       : choisis.size
-        ? { etablissements: [...choisis].filter((id) => etablissements.some((e) => e.id === id)), type: "", equipe: [], debut: "", fin: "" }
+        ? {
+            etablissements: [...choisis].filter((id) => etablissements.some((e) => e.id === id)),
+            // « Programmer le suivi » (Décisions et suites) arrive avec le type SUIVI.
+            type: q.type && (n.type_inspection ?? []).some((t) => t.actif && t.code === q.type) ? q.type : "",
+            equipe: [],
+            debut: "",
+            fin: "",
+          }
         : null,
     reference: m?.reference ?? null,
     motif: m?.statut === "a_revoir" ? m.motif : null,

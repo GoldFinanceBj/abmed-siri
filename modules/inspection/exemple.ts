@@ -1,4 +1,4 @@
-import type { Parametre } from "@/modules/inspection/regles";
+import { suitesParDefaut, type Parametre } from "@/modules/inspection/regles";
 
 // Réglages d'EXEMPLE de l'inspection, repris de la maquette validée (données
 // fictives). Ils servent aux tests et de point de départ au premier brouillon :
@@ -59,9 +59,9 @@ export const PARAMETRE_EXEMPLE: Parametre = {
     },
   },
   conclusions: [
-    { code: "conforme", libelle: "Conforme", niveau: "fait" },
-    { code: "conforme_suivi", libelle: "Conforme avec suivi", niveau: "warn" },
-    { code: "non_conforme", libelle: "Non conforme", niveau: "crit" },
+    { code: "conforme", libelle: "Conforme", niveau: "fait", suite: "certificat" },
+    { code: "conforme_suivi", libelle: "Conforme avec suivi", niveau: "warn", suite: "suivi" },
+    { code: "non_conforme", libelle: "Non conforme", niveau: "crit", suite: "decision" },
   ],
   seuils: [
     { conclusion: "non_conforme", critiques: 1, majeurs: 6, mineurs: null },
@@ -156,6 +156,7 @@ export const PARAMETRE_EXEMPLE: Parametre = {
   alerte: { evaluation_heures: 24, information_dg_heures: 48 },
   mesure_decision_jours: 8,
   certificat_validite_mois: 36,
+  suites: suitesParDefaut(),
   rapport: { relecture: true, diffusion: "restreinte" },
   circuit: "inspection",
 };

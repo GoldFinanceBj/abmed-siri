@@ -115,6 +115,24 @@ describe("règles de la programmation", () => {
     ]);
   });
 
+  it("à programmer : un suivi décidé ou un contrôle sur place dû passe en tête, par date", () => {
+    const l = aProgrammer(
+      P,
+      [
+        { id: "2", nom: "Grossiste à risque", categorie: "GROSSISTE", niveau: "eleve", derniere: "2025-06-01", aVenir: false },
+        { id: "7", nom: "Officine sanctionnée", categorie: "OFFICINE", niveau: "moyen", derniere: "2026-11-01", aVenir: false, controle: "2027-01-20" },
+        { id: "8", nom: "Officine à suivre", categorie: "OFFICINE", niveau: "faible", derniere: "2026-11-01", aVenir: false, suivi: "2027-01-05", controle: "2027-02-01" },
+        { id: "9", nom: "Suivi déjà prévu", categorie: "OFFICINE", niveau: "faible", derniere: "2026-11-01", aVenir: true, suivi: "2027-01-01" },
+      ],
+      "2026-12-09",
+    );
+    expect(l.map((x) => [x.nom, x.raison])).toEqual([
+      ["Officine à suivre", "Inspection de suivi décidée, à partir du 05/01/2027"],
+      ["Officine sanctionnée", "Contrôle sur place d'une décision, dû le 20/01/2027"],
+      ["Grossiste à risque", "Réinspection due le 01/06/2026"],
+    ]);
+  });
+
   it("grille d'un mois : du lundi au dimanche", () => {
     const g = grilleDuMois(2027, 2);
     expect(g[0]).toBe("2027-02-01");
