@@ -9,10 +9,12 @@ import { produireEnAttente } from "@/modules/documents/documents";
 import { gotenberg } from "@/modules/documents/gotenberg";
 import { analyserEnAttente, nettoyerEnvois, reglageAntivirus } from "@/modules/ged/analyse";
 import { analyserFichiersReleveEnAttente } from "@/modules/inspection/releve";
+import { escaladerSignalements } from "@/modules/inspection/signalements";
 import { envoyerCourriels, type BilanCourriels } from "@/modules/notifications/notifications";
 
 // Les tâches de fond d'un pays, appelées par la cron (route /api/taches) ou
-// à la main (pnpm echeancier) : relances et dépassements de délais, analyses
+// à la main (pnpm echeancier) : relances et dépassements de délais (dossiers,
+// signalements dont la recevabilité ou les résultats tardent), analyses
 // antivirus restées en attente (pièces, photos et signatures du relevé de
 // terrain), envois abandonnés, documents restés en
 // préparation (Gotenberg arrêté ou trop lent au moment du geste), courriels des
@@ -24,6 +26,8 @@ export type Bilan = {
   pays: CodePays;
   jour: string;
   echeancier: { faites: number; sansObjet: number };
+  /** Signalements en retard signalés à la direction de l'inspection. */
+  signalements: number;
   antivirus: Record<string, number>;
   /** Fichiers du relevé de terrain repris par l'antivirus. */
   releve: number;
@@ -37,6 +41,7 @@ export async function executerTaches(pays: CodePays, maintenant = new Date()): P
   const s3 = stockage(pays);
   const jour = aujourdhui(maintenant, PAYS[pays].fuseau);
   const echeancier = await traiterEcheancier(sql, jour);
+  const signalements = await escaladerSignalements(sql, jour);
   const reglage = reglageAntivirus(configPays(pays).antivirus);
   const antivirus = await analyserEnAttente(sql, s3, reglage);
   const releve = await analyserFichiersReleveEnAttente(sql, s3, reglage);
@@ -48,5 +53,5 @@ export async function executerTaches(pays: CodePays, maintenant = new Date()): P
     origine: originePublique(pays),
     fuseau: PAYS[pays].fuseau,
   });
-  return { pays, jour, echeancier, antivirus, releve, envoisNettoyes, documents, courriels };
+  return { pays, jour, echeancier, signalements, antivirus, releve, envoisNettoyes, documents, courriels };
 }

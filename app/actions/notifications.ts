@@ -23,7 +23,7 @@ async function contexte() {
 export async function ouvrirNotification(fd: FormData): Promise<void> {
   const { compte, sql } = await contexte();
   const r = await lireNotification(sql, compte.id, String(fd.get("id") ?? ""));
-  redirect(r ? cheminDe(compte.espace, r.numero) : "/notifications");
+  redirect(r ? cheminDe(compte.espace, r.numero, r.lien) : "/notifications");
 }
 
 /** Marque toutes les notifications du compte comme lues. */

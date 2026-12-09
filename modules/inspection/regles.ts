@@ -203,6 +203,8 @@ export const schemaParametre = z.object({
   photos_max: entier(1, 50),
   alerte: z.object({ evaluation_heures: entier(1, 240), information_dg_heures: entier(1, 480) }),
   mesure_decision_jours: entier(1, 365),
+  /** Signalements (IP-POS-0001) : recevabilité dite sous n heures ; résultats transmis sous n heures après la cotation. */
+  signalement: z.object({ recevabilite_heures: entier(1, 240), transmission_heures: entier(1, 720) }).default({ recevabilite_heures: 24, transmission_heures: 72 }),
   certificat_validite_mois: entier(1, 120),
   /** Bibliothèque des suites d'une décision et suites qui ne se cumulent pas (sanction financière et poursuites pénales…). */
   suites: schemaSuites.prefault(() => structuredClone(SUITES_DEFAUT)),
@@ -416,6 +418,7 @@ export function rubriquesModifiees(avant: Parametre | null, apres: Parametre): s
     ["photos_max", "Photos"],
     ["alerte", "Alertes"],
     ["mesure_decision_jours", "Mesures conservatoires"],
+    ["signalement", "Signalements"],
     ["certificat_validite_mois", "Certificat de conformité"],
     ["suites", "Décisions et suites"],
     ["rapport", "Circuit du rapport"],

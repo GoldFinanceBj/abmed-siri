@@ -897,3 +897,41 @@ qu'appeler les server actions).
   validation de la mission, ni modification, ni effacement, ni
   troncature. Journal : la synchronisation compte présents, documents et
   états.
+- **09/12/2026** : signalements (lot 2, migration 0021, IP-POS-0001).
+  **Guichet unique** : page publique `/signaler`, sans compte (origine,
+  objet, lieu, produit, date des faits non future, description,
+  coordonnées facultatives ; champ piège contre les robots ; cinq envois
+  par adresse IP et par heure), ou saisie par un agent de l'inspection
+  d'un signalement reçu par courrier, courriel, téléphone, à l'accueil ou
+  d'une autre direction (Inspection → Signalements → « Enregistrer »).
+  Numéro **SIG AAAA-nnn** par pays. Le signalant reçoit **une fois** un
+  code de suivi (seule son empreinte SHA-256 est gardée) et lit l'état en
+  clair sur `/signaler/suivi` (numéro + code, envoyés en POST, jamais dans
+  l'adresse) : rien de l'instruction. **Instruction** : nouveau droit
+  `inspection.signalements` (instruire) ; le directeur de l'inspection
+  (`inspection.valider`) **désigne** l'instructeur (ou le remplace) ;
+  sans désignation, le premier instructeur qui dit la recevabilité prend
+  l'instruction. **Recevabilité** sous `signalement.recevabilite_heures`
+  (24 h par défaut), motif obligatoire si non recevable (classé) ;
+  **cotation** du risque (faible, moyen, élevé) et qualification, qui
+  ouvre l'investigation et fait courir `signalement.transmission_heures`
+  (72 h) ; établissement du référentiel et **mission** d'investigation
+  rattachés (lien « Inspection inopinée » vers la programmation) ;
+  **transmission** des résultats à une direction, dont les agents
+  affectés sont prévenus et lisent alors la fiche (`peutLireSignalement`).
+  Délais réglables dans le paramétrage de l'inspection. L'échéancier
+  (`escaladerSignalements`, tâches de fond) prévient le directeur de
+  l'inspection et l'instructeur d'un délai dépassé, une fois par délai.
+  **Données du signalant** : lues seulement par qui instruit ou dirige
+  l'inspection (`peutVoirSignalant`), jamais au journal ni dans les
+  notifications. Les notifications portent désormais un **lien** (colonne
+  `notification.lien`) quand elles ne visent pas un dossier. Compteur du
+  menu : signalements à qualifier. Lien « signaler un problème » sur la
+  page de connexion. **Immuabilité** par triggers : réception figée,
+  recevabilité, cotation, établissement, mission, transmission et
+  escalades inscrites une fois, pas d'effacement ni de troncature.
+  Journal : action `signalement` (`recu`, `designation`, `recevabilite`,
+  `etablissement`, `cotation`, `mission`, `transmission`) et `escalade`.
+  **À faire dans chaque instance** : donner `inspection.signalements` aux
+  rôles qui instruisent (en dev : inspecteur et directeur de
+  l'inspection).

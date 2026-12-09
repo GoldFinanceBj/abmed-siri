@@ -205,6 +205,31 @@ export function peutLeverMesure(c: Compte): boolean {
   return c.espace === "agents" && (peut(c, "inspection.valider") || peut(c, "inspection.signer"));
 }
 
+/**
+ * Signalements (IP-POS-0001) : l'inspection les voit et en enregistre un reçu
+ * par un autre canal (guichet unique) ; les coordonnées du signalant ne se
+ * lisent qu'avec le droit d'instruire ou celui du directeur de l'inspection.
+ */
+export function peutEnregistrerSignalement(c: Compte): boolean {
+  return peutVoirInspection(c);
+}
+export function peutVoirSignalant(c: Compte): boolean {
+  return c.espace === "agents" && (peut(c, "inspection.signalements") || peut(c, "inspection.valider"));
+}
+/** Lire un signalement : l'inspection, et les agents de la direction à qui ses résultats sont transmis. */
+export function peutLireSignalement(c: Compte, destinataire: boolean): boolean {
+  return peutVoirInspection(c) || (c.espace === "agents" && destinataire);
+}
+/** Le directeur de l'inspection désigne l'inspecteur qui dit la recevabilité. */
+export function peutDesignerSignalement(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "inspection.valider");
+}
+/** Instruire : le directeur de l'inspection, ou l'inspecteur désigné (n'importe quel instructeur tant que personne ne l'est). */
+export function peutInstruireSignalement(c: Compte, designe: string | null): boolean {
+  if (c.espace !== "agents") return false;
+  return peut(c, "inspection.valider") || (peut(c, "inspection.signalements") && (designe === null || designe === c.id));
+}
+
 /** Annuler une mission pas encore validée : qui programme, ou le directeur. */
 export function peutAnnulerMission(c: Compte): boolean {
   return c.espace === "agents" && (peut(c, "inspection.programmer") || peut(c, "inspection.valider"));

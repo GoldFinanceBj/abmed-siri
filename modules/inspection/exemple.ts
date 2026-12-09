@@ -160,6 +160,7 @@ export const PARAMETRE_EXEMPLE: Parametre = {
   photos_max: 10,
   alerte: { evaluation_heures: 24, information_dg_heures: 48 },
   mesure_decision_jours: 8,
+  signalement: { recevabilite_heures: 24, transmission_heures: 72 },
   certificat_validite_mois: 36,
   suites: suitesParDefaut(),
   rapport: { relecture: true, diffusion: "restreinte" },

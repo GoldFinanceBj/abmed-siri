@@ -31,9 +31,12 @@ describe("présentation des notifications", () => {
     expect(niveauDe("relance")).toBe("warn");
     expect(niveauDe("action_demandeur")).toBe("warn");
     expect(niveauDe("message")).toBe("info");
+    expect(niveauDe("signalement_retard")).toBe("crit");
     expect(cheminDe("agents", "RS-2027-00001")).toBe("/dossiers/RS-2027-00001");
     expect(cheminDe("usagers", "RS-2027-00001")).toBe("/mon-espace/RS-2027-00001");
     expect(cheminDe("agents", null)).toBe("/notifications");
+    // Une notification hors dossier (signalement) porte son propre lien, qui prime.
+    expect(cheminDe("agents", null, "/inspection/signalements/2026-001")).toBe("/inspection/signalements/2026-001");
     expect(libelleDe("Nouvelle pièce · RS-2027-00001", "RS-2027-00001")).toBe("Nouvelle pièce");
     expect(libelleDe("Nouvelle pièce · RS-2027-00001", null)).toBe("Nouvelle pièce · RS-2027-00001");
     expect(libelleDe("Autre chose", "RS-2027-00001")).toBe("Autre chose");
@@ -122,7 +125,7 @@ describe.skipIf(!ESSAI_PG_URL)("notifications en base", () => {
     expect(await lireNotification(sql, id.demandeur!, "pas-un-identifiant")).toBeNull();
     expect((await resumeNotifications(sql, id.demandeur!)).nonLues).toBe(2);
 
-    expect(await lireNotification(sql, id.demandeur!, n!.id)).toEqual({ numero: id.numero });
+    expect(await lireNotification(sql, id.demandeur!, n!.id)).toEqual({ numero: id.numero, lien: null });
     const [lue] = await sql<{ lue_le: Date }[]>`select lue_le from notification where id = ${n!.id}`;
     // Relire ne change pas l'heure de lecture.
     await lireNotification(sql, id.demandeur!, n!.id);

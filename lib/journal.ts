@@ -27,6 +27,7 @@ export type Action =
   | "notification_courriel"
   | "parametrage"
   | "inspection"
+  | "signalement"
   | "export";
 
 export const LIBELLES_ACTION: Record<string, string> = {
@@ -54,6 +55,7 @@ export const LIBELLES_ACTION: Record<string, string> = {
   notification_courriel: "Notifications envoyées par courriel",
   parametrage: "Paramétrage",
   inspection: "Inspection (programme, missions)",
+  signalement: "Signalement",
   export: "Export",
 };
 

@@ -850,6 +850,8 @@ export function EditeurInspection({
           {ligne("Photos par point ou par écart", <Nombre valeur={p.photos_max} min={1} max={50} label="Photos au plus" off={off} changer={(v) => maj((x) => void (x.photos_max = v ?? 1))} />, "au plus")}
           {ligne("Risque immédiat : évaluation sous", <Nombre valeur={p.alerte.evaluation_heures} min={1} max={240} label="Heures pour évaluer" off={off} changer={(v) => maj((x) => void (x.alerte.evaluation_heures = v ?? 1))} />, "h")}
           {ligne("Information de la direction générale sous", <Nombre valeur={p.alerte.information_dg_heures} min={1} max={480} label="Heures pour informer" off={off} changer={(v) => maj((x) => void (x.alerte.information_dg_heures = v ?? 1))} />, "h")}
+          {ligne("Signalement : recevabilité sous", <Nombre valeur={p.signalement.recevabilite_heures} min={1} max={240} label="Heures pour la recevabilité" off={off} changer={(v) => maj((x) => void (x.signalement.recevabilite_heures = v ?? 1))} />, "h")}
+          {ligne("Résultats d'un signalement transmis sous", <Nombre valeur={p.signalement.transmission_heures} min={1} max={720} label="Heures pour transmettre" off={off} changer={(v) => maj((x) => void (x.signalement.transmission_heures = v ?? 1))} />, "h après la cotation")}
           {ligne("Mesure conservatoire : décision sous", <Nombre valeur={p.mesure_decision_jours} min={1} max={365} label="Jours pour décider" off={off} changer={(v) => maj((x) => void (x.mesure_decision_jours = v ?? 1))} />, "jours")}
           {ligne("Certificat de conformité valable", <Nombre valeur={p.certificat_validite_mois} min={1} max={120} label="Mois de validité" off={off} changer={(v) => maj((x) => void (x.certificat_validite_mois = v ?? 1))} />, "mois")}
         </Carte>

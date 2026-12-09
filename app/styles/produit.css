@@ -767,3 +767,29 @@ a.cherche{text-decoration:none}
 .rt-li small{color:var(--ink-3);font-size:12.5px}
 .rt-li .rt-o{color:var(--ink-2)}
 .rt-li li>.v-tag{flex-shrink:0}
+/* signalements (IP-POS-0001) : guichet public, suivi, fiche */
+.cnx-pub{padding-top:14px;border-top:1px solid var(--line-2)}
+.sgn-pub .v-card{width:min(100%,680px)}
+.sgn-f{display:grid;gap:14px}
+.sgn-f .v-field{display:grid;gap:6px}
+.sgn-f .v-field>span,.sgn-o legend,.sgn-c legend{font-size:13.5px;font-weight:500;color:var(--ink-2)}
+.sgn-2{display:grid;gap:14px}
+@media (min-width:600px){.sgn-2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.sgn-o,.sgn-c{border:0;margin:0;padding:0;min-width:0}
+.sgn-o legend,.sgn-c legend{padding:0;margin-bottom:8px}
+.sgn-c{margin-top:6px}
+.sgn-c p{margin:0 0 12px}
+.sgn-o .chip:has(input:checked){background:var(--accent);border-color:var(--accent);color:#fff}
+.sgn-o .chip:has(input:focus-visible){outline:2px solid var(--accent-texte);outline-offset:2px}
+.sgn-piege{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.sgn-ok{display:grid;gap:14px;animation:leve .4s var(--ease-o) backwards}
+.sgn-code{display:grid;gap:10px;margin:0;padding:16px;border:1.5px dashed color-mix(in srgb,var(--accent-texte) 45%,transparent);border-radius:16px}
+@media (min-width:600px){.sgn-code{grid-template-columns:auto minmax(0,1fr)}}
+.sgn-code div{display:grid;gap:2px}
+.sgn-code dt{font-size:12.5px;color:var(--ink-3)}
+.sgn-code dd{margin:0;font-size:19px;color:var(--ink)}
+.sgn-j{margin:0 0 18px}
+.sgn-s{margin-bottom:18px}
+.sgn-d{margin:14px 0 0;padding:12px 14px;border-radius:12px;background:var(--bg);font-size:14.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.sgn-g{display:grid;gap:12px}
+.dec-c{white-space:pre-wrap}
