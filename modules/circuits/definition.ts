@@ -64,6 +64,9 @@ export const schemaDefinition = z.object({
   transitions: z.array(transition).max(300),
 });
 
+export const schemaEtape = etape;
+export const schemaTransition = transition;
+
 export type Definition = z.infer<typeof schemaDefinition>;
 export type Etape = Definition["etapes"][number];
 export type Transition = Definition["transitions"][number];

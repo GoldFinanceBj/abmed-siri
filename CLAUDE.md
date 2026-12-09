@@ -103,7 +103,9 @@ app/
   (agents)/dossiers/           dossiers lisibles ; fiche d'un dossier (/dossiers/RS-2027-00001)
   (agents)/referentiels/       produits et AMM, établissements, organisations : liste, fiche et saisie
                                en panneau (?id=, &vue=modifier|nouveau|autorisation)
-  (agents)/parametrage/        listes des formulaires (?liste=, &code=, &vue=nouveau), jours fériés (?annee=)
+  (agents)/parametrage/        listes des formulaires (?liste=, &code=, &vue=nouveau), jours fériés (?annee=),
+                               circuits (liste ; fiche /parametrage/circuits/[code] : parcours, brouillon,
+                               panneaux ?vue=etape|suite|reglages, ?etape=, ?suite=de/action)
   (agents)/administration/     journal d'audit (chaîne vérifiée), comptes…
   (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
   verifier/                    page publique « Vérifier un document » (code ou QR code), sans compte
@@ -112,6 +114,7 @@ app/
   actions/notifications.ts     ouvrir une notification (lue, puis le dossier), tout marquer comme lu
   actions/referentiels.ts      saisie des référentiels (droit referentiels.modifier, relu à chaque geste)
   actions/parametrage.ts       listes et jours fériés (droit parametrage.referentiels, relu à chaque geste)
+  actions/circuits.ts          brouillon d'un circuit, étapes, suites, publication (droit parametrage.circuits)
   api/auth/{connexion,retour,deconnexion,fermeture/[espace]}/   OpenID Connect (fermeture : appelée par Keycloak)
   api/envois/                  dépôt d'une pièce par morceaux (ouvrir, morceaux/[n], fin)
   api/pieces/versions/[id]     téléchargement : droits, antivirus, journal, URL signée 60 s
@@ -140,7 +143,8 @@ modules/
                                gestes (droits : production à la demande, annulation, téléchargement)
   notifications/               cloche (résumé, liste, lecture) et courriel récapitulatif
   referentiels/                referentiels.ts (lecture, recherche), saisie.ts (contrôle zod, journal)
-  parametrage/                 listes.ts : éléments des listes (retrait sans effacement), jours fériés
+  parametrage/                 listes.ts : éléments des listes (retrait sans effacement), jours fériés ;
+                               circuits.ts : brouillon, contrôle (rôles, modèles), publication, ordre du parcours
   echeancier/                  tâches de fond d'un pays (cron et pnpm echeancier)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
@@ -345,3 +349,21 @@ qu'appeler les server actions).
   entités `nomenclature` (`liste:code`) et `calendrier_ferie`. Une date
   inexistante (30/02) est refusée par une phrase, plus par la base
   (`estDateIso`, aussi pour les référentiels).
+- **09/12/2026** : paramétrage des circuits (lot 1), droit
+  `parametrage.circuits` (sinon 404). Une version publiée ne se modifie
+  pas : on ouvre un **brouillon** (copie de la version en vigueur, numéro
+  suivant), on y ajoute ou corrige étapes (code figé une fois créé), suites
+  (action, motif, documents), réglages (libellé, étape initiale, délai
+  global), puis on **publie**. Un brouillon par circuit au plus (migration
+  0010, index unique) ; il s'abandonne (effacé : rien ne s'y rattache). La
+  publication relit le numéro du brouillon, refuse s'il reste une erreur
+  (définition incomplète, rôle inconnu ou inactif, modèle de document
+  absent ; un rôle sans titulaire n'est qu'un avertissement), retire
+  l'ancienne version et publie la nouvelle d'un trait. Les dossiers en
+  cours restent sur leur version ; les nouveaux prennent la publiée.
+  Journal : action `parametrage`, entité `circuit` — création, ouverture et
+  abandon du brouillon, publication avec la liste des changements
+  (`changements` : étapes et suites ajoutées, retirées, modifiées) ; les
+  retouches du brouillon ne sont pas journalisées une à une. Le parcours
+  s'affiche dans l'ordre logique (depuis l'étape initiale, issues en
+  dernier).

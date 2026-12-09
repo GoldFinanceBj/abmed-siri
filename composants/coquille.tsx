@@ -39,6 +39,9 @@ export function menuDe(c: Compte, nombres: { taches?: number } = {}): [string, E
     ]);
   }
   const parametrage: Entree[] = [];
+  if (peut(c, "parametrage.circuits")) {
+    parametrage.push({ href: "/parametrage/circuits", libelle: "Circuits", icone: "flux" });
+  }
   if (peut(c, "parametrage.referentiels")) {
     parametrage.push(
       { href: "/parametrage/nomenclatures", libelle: "Listes des formulaires", court: "Listes", icone: "liste" },
