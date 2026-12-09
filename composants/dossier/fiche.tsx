@@ -9,6 +9,7 @@ import { peut, peutAgirSurEtape, peutEcrireSurDossier, type Compte } from "@/lib
 import { formatDate, formatHorodatage } from "@/lib/format";
 import { LIBELLES_ACTION } from "@/lib/journal";
 import type { Pays } from "@/lib/pays";
+import { libelleDeclencheur } from "@/modules/circuits/declencheurs";
 import type { Etape } from "@/modules/circuits/definition";
 import { situation, type Niveau } from "@/modules/circuits/corbeille";
 import { joursOuvresEntre } from "@/modules/circuits/jours-ouvres";
@@ -150,11 +151,11 @@ function Bandeau({ p }: { p: ProprietesFiche }) {
               <b>{sit.reste}</b>
             </span>
           ) : null}
-          {moi && o ? (
+          {moi && o && o.transitions.some((t) => !t.declencheur) ? (
             <IssuesEtape
               dossier={f.id}
               etape={o.ligne.code}
-              issues={o.transitions.map((t) => ({
+              issues={o.transitions.filter((t) => !t.declencheur).map((t) => ({
                 action: t.action,
                 libelle: t.libelle,
                 motif: t.motif,
@@ -299,8 +300,9 @@ function Chrono({ p }: { p: ProprietesFiche }) {
               <ul>
                 {o.transitions.map((t) => (
                   <li key={t.action}>
-                    <Icone n="cible" s={14} />
+                    <Icone n={t.declencheur ? "horloge" : "cible"} s={14} />
                     {t.libelle}
+                    {t.declencheur ? <span className="v-help"> · d&apos;elle-même : {libelleDeclencheur(f.fonction, t.declencheur).toLowerCase()}</span> : null}
                   </li>
                 ))}
               </ul>

@@ -6,6 +6,7 @@ import type { Sql } from "@/lib/base";
 import { ErreurMetier, Introuvable } from "@/lib/erreurs";
 import { aujourdhui } from "@/lib/format";
 import { journaliser, type Evenement } from "@/lib/journal";
+import { avancerMission } from "@/modules/inspection/avancement";
 import { ficheMission, type EtablissementMission, type FicheMission } from "@/modules/inspection/missions";
 import {
   bilan,
@@ -35,6 +36,9 @@ type Tx = postgres.TransactionSql<{ dateSeule: string }>;
 type Executeur = Sql | Tx;
 
 export type ContexteRapport = { sql: Sql; compte: Compte; jour: string; fuseau: string; adresseIp?: string | null };
+
+/** Qui agit, pour les étapes que le geste fait franchir au dossier de la mission. */
+export const auteur = (ctx: Pick<ContexteRapport, "compte" | "jour" | "adresseIp">) => ({ compteId: ctx.compte.id, jour: ctx.jour, adresseIp: ctx.adresseIp ?? null });
 
 // ─── Lecture ───────────────────────────────────────────────────────────────
 
@@ -341,7 +345,7 @@ export async function ouvrirRapport(ctx: ContexteRapport, reference: string, eta
                 ${x.gravite}, ${x.gravite}, ${x.discussion?.le ?? null}, ${x.discussion?.avec ?? null}, ${ctx.compte.id})`;
     }
     await inscrireEtapeRapport(tx, r!.id, "ouverture", ctx.compte.id);
-    await journaliser(tx, trace(ctx, r!.id, f, e, { operation: "rapport_ouvert", ecarts_verses: n, ecarts_a_verser: l.length - n }));
+    await journaliser(tx, [trace(ctx, r!.id, f, e, { operation: "rapport_ouvert", ecarts_verses: n, ecarts_a_verser: l.length - n }), ...(await avancerMission(tx, f.id, auteur(ctx)))]);
     return { verses: n, restants: l.length - n };
   });
 }
@@ -483,7 +487,7 @@ export async function remettrePreliminaire(ctx: ContexteRapport, reference: stri
     if (r.preliminaire_le) throw new ErreurMetier("Le rapport préliminaire est déjà remis.");
     await tx`update rapport_inspection set preliminaire_le = now(), preliminaire_par = ${ctx.compte.id} where id = ${r.id}`;
     await inscrireEtapeRapport(tx, r.id, "preliminaire", ctx.compte.id);
-    await journaliser(tx, trace(ctx, r.id, f, e, { operation: "preliminaire_remis" }));
+    await journaliser(tx, [trace(ctx, r.id, f, e, { operation: "preliminaire_remis" }), ...(await avancerMission(tx, f.id, auteur(ctx)))]);
   });
 }
 
@@ -503,7 +507,7 @@ export async function soumettreRapport(ctx: ContexteRapport, reference: string, 
         soumis_le = now(), soumis_par = ${ctx.compte.id}, relu_le = null, relu_par = null, motif_renvoi = null
       where id = ${r.id}`;
     await inscrireEtapeRapport(tx, r.id, "soumission", ctx.compte.id);
-    await journaliser(tx, trace(ctx, r.id, f, e, { operation: "rapport_soumis", conclusion: retenue, conclusion_calculee: calculee, ...comptes }));
+    await journaliser(tx, [trace(ctx, r.id, f, e, { operation: "rapport_soumis", conclusion: retenue, conclusion_calculee: calculee, ...comptes }), ...(await avancerMission(tx, f.id, auteur(ctx)))]);
     return { conclusion: retenue };
   });
 }

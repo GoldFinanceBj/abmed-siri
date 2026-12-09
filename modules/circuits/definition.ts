@@ -54,6 +54,11 @@ const transition = z.object({
   motif: z.enum(["interdit", "facultatif", "obligatoire"]).default("facultatif"),
   /** Documents produits en franchissant l'étape (codes de modèles : AMM, lettre de refus…). */
   documents: z.array(code).max(5).default([]),
+  /**
+   * Stade du travail métier qui fait franchir la suite d'elle-même
+   * (modules/circuits/declencheurs.ts) ; sans lui, un agent la franchit.
+   */
+  declencheur: code.optional(),
 });
 
 export const schemaDefinition = z.object({
@@ -99,6 +104,14 @@ export function controlerDefinition(brut: unknown): { ok: true; definition: Defi
     if (codes.get(t.de)?.finale) erreurs.push(`Transition « ${t.action} » : une étape finale n'a pas de suite.`);
     const cle = `${t.de}/${t.action}`;
     if (vues.has(cle)) erreurs.push(`Action « ${t.action} » en double sur l'étape « ${t.de} ».`);
+    if (t.declencheur) {
+      // Franchie par SIRI : personne pour motiver, et les documents naissent des gestes eux-mêmes.
+      if (t.motif === "obligatoire") erreurs.push(`Suite « ${t.action} » : franchie d'elle-même, elle ne peut pas exiger de motif.`);
+      if (t.documents.length) erreurs.push(`Suite « ${t.action} » : franchie d'elle-même, elle ne produit pas de document.`);
+      const meme = `${t.de}#${t.declencheur}`;
+      if (vues.has(meme)) erreurs.push(`Étape « ${t.de} » : deux suites suivent le même déclencheur.`);
+      vues.add(meme);
+    }
     vues.add(cle);
     sorties.set(t.de, [...(sorties.get(t.de) ?? []), t]);
   }
@@ -142,6 +155,11 @@ export function etapeDe(d: Definition, codeEtape: string): Etape {
 /** Actions possibles depuis une étape. */
 export function actionsDe(d: Definition, codeEtape: string): Transition[] {
   return d.transitions.filter((t) => t.de === codeEtape);
+}
+
+/** Les suites qu'un agent franchit : celles qui suivent un déclencheur avancent d'elles-mêmes. */
+export function actionsManuelles(d: Definition, codeEtape: string): Transition[] {
+  return actionsDe(d, codeEtape).filter((t) => !t.declencheur);
 }
 
 export type Planification = {

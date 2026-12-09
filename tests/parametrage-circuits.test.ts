@@ -152,12 +152,12 @@ describe.skipIf(!ESSAI_PG_URL)("circuits en base", () => {
     expect(f.enVigueur).toBeNull();
     expect(f.brouillon!.numero).toBe(1);
     // Le squelette n'a pas de rôle : la publication est refusée, la raison est dite.
-    expect((await etatBrouillon(sql, f.brouillon!.definition)).erreurs).toEqual(["Étape « instruction » : indiquer le rôle qui agit."]);
+    expect((await etatBrouillon(sql, f.brouillon!.definition, f.fonction)).erreurs).toEqual(["Étape « instruction » : indiquer le rôle qui agit."]);
     await expect(publierBrouillon(sql, qui, "li-officine", 1)).rejects.toThrow(/1 point\(s\) à corriger/);
 
     await enregistrerEtape(sql, "li-officine", "instruction", { ...ETAPE, libelle: "Instruction", role: "inconnu", relances: "" });
     f = (await ficheCircuit(sql, "li-officine"))!;
-    expect((await etatBrouillon(sql, f.brouillon!.definition)).erreurs).toEqual([
+    expect((await etatBrouillon(sql, f.brouillon!.definition, f.fonction)).erreurs).toEqual([
       "Rôle « inconnu » inconnu ou inactif : le créer dans Paramétrage → Rôles.",
     ]);
     await enregistrerEtape(sql, "li-officine", "instruction", {
@@ -168,7 +168,7 @@ describe.skipIf(!ESSAI_PG_URL)("circuits en base", () => {
     await enregistrerEtape(sql, "li-officine", null, { ...ETAPE, libelle: "Refusé", acteur: "systeme", role: "", delai: "", relances: "", finale: true, issue: "clos" });
     // Une étape non reliée est signalée.
     f = (await ficheCircuit(sql, "li-officine"))!;
-    expect((await etatBrouillon(sql, f.brouillon!.definition)).erreurs).toContain("Étape « visite_des_locaux » : aucune suite, et elle n'est pas finale.");
+    expect((await etatBrouillon(sql, f.brouillon!.definition, f.fonction)).erreurs).toContain("Étape « visite_des_locaux » : aucune suite, et elle n'est pas finale.");
 
     expect(await enregistrerTransition(sql, "li-officine", null, { de: "instruction", vers: "visite_des_locaux", action: "", libelle: "Programmer la visite", motif: "facultatif", documents: [] })).toBe(
       "instruction/programmer_la_visite",
@@ -182,16 +182,23 @@ describe.skipIf(!ESSAI_PG_URL)("circuits en base", () => {
       enregistrerTransition(sql, "li-officine", null, { de: "instruction", vers: "cloture", action: "", libelle: "Autre", motif: "facultatif", documents: ["inexistant"] }),
     ).resolves.toBe("instruction/autre");
     f = (await ficheCircuit(sql, "li-officine"))!;
-    expect((await etatBrouillon(sql, f.brouillon!.definition)).erreurs).toEqual([
+    expect((await etatBrouillon(sql, f.brouillon!.definition, f.fonction)).erreurs).toEqual([
       "Modèle de document « inexistant » inconnu ou inactif (Paramétrage → Modèles).",
     ]);
+    // Les déclencheurs sont ceux de la fonction : l'inspection en a, pas encore les licences.
+    await expect(
+      enregistrerTransition(sql, "li-officine", null, { de: "instruction", vers: "cloture", action: "", libelle: "Suivre", motif: "facultatif", documents: [], declencheur: "visites_closes" }),
+    ).rejects.toThrow(/Déclencheur inconnu pour cette fonction/);
+    await expect(
+      enregistrerTransition(sql, "li-officine", null, { de: "instruction", vers: "cloture", action: "", libelle: "Suivre", motif: "obligatoire", documents: [], declencheur: "visites_closes" }),
+    ).rejects.toThrow(/ne peut pas exiger de motif/);
     await retirerTransition(sql, "li-officine", "instruction/autre");
     await retirerTransition(sql, "li-officine", "instruction/clore");
     await expect(retirerEtape(sql, "li-officine", "instruction")).rejects.toThrow(/étape initiale/);
     await reglerBrouillon(sql, "li-officine", { libelle: "Autorisation d'ouverture d'une officine", initiale: "instruction", delai_global: "60", unite: "ouvres" });
 
     f = (await ficheCircuit(sql, "li-officine"))!;
-    expect(await etatBrouillon(sql, f.brouillon!.definition)).toEqual({
+    expect(await etatBrouillon(sql, f.brouillon!.definition, f.fonction)).toEqual({
       erreurs: [],
       avertissements: ["Personne n'a aujourd'hui le rôle « chef_service » : ses tâches n'auraient pas de titulaire."],
     });

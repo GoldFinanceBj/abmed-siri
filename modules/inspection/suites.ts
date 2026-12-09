@@ -16,8 +16,9 @@ import { journaliser, type Evenement } from "@/lib/journal";
 import type { CodePays } from "@/lib/pays";
 import { demanderDocument, modelesAbsents, valeursEtablissement } from "@/modules/documents/documents";
 import type { Champ } from "@/modules/documents/gabarit";
+import { avancerMission } from "@/modules/inspection/avancement";
 import { ficheMission, type EtablissementMission, type FicheMission } from "@/modules/inspection/missions";
-import { finInspection, inscrireEtapeRapport, type ContexteRapport } from "@/modules/inspection/rapport";
+import { auteur, finInspection, inscrireEtapeRapport, type ContexteRapport } from "@/modules/inspection/rapport";
 import { codesEcarts, trierEcarts } from "@/modules/inspection/rapport-regles";
 import { GRAVITES, LIBELLES_GRAVITE, type Gravite, type Parametre } from "@/modules/inspection/regles";
 import { presencesEtDocuments } from "@/modules/inspection/releve";
@@ -471,7 +472,7 @@ export async function envoyerTransmission(ctx: ContexteSuites, reference: string
     await inscrireEtapeRapport(tx, rapportId, "diffusion", ctx.compte.id);
     const evts: Evenement[] = [trace(ctx, rapportId, f, e, { operation: "rapport_diffuse", le: x.envoye_le, canal: x.canal })];
     if (x.recu_le) evts.push(await inscrireReception(tx, ctx, reglages, e, p.id, l!.id, x.recu_le, rapportId, f));
-    await journaliser(tx, evts);
+    await journaliser(tx, [...evts, ...(await avancerMission(tx, f.id, auteur(ctx)))]);
   });
 }
 
@@ -618,8 +619,7 @@ export async function saisirReponse(ctx: ContexteSuites, reference: string, etab
         values (${r!.id}, ${a.ecart}, ${a.cause}, ${a.correction}, ${a.action}, ${a.responsable}, ${a.echeance}, ${a.preuve})`;
     }
     await tx`update plan_actions set statut = 'evaluation' where id = ${p.id}`;
-    await journaliser(
-      tx,
+    await journaliser(tx, [
       trace(ctx, rapportId, f, e, {
         operation: "reponse_recue",
         reponse: n!.n,
@@ -628,7 +628,8 @@ export async function saisirReponse(ctx: ContexteSuites, reference: string, etab
         dans_le_delai: c.recue_le <= p.echeance!,
         actions: c.actions.length,
       }),
-    );
+      ...(await avancerMission(tx, f.id, auteur(ctx))),
+    ]);
     return n!.n;
   });
 }
@@ -680,7 +681,7 @@ export async function terminerEvaluation(ctx: ContexteSuites, reference: string,
     await tx`update reponse_plan set evaluee_le = now(), evaluee_par = ${ctx.compte.id}, issue = ${issue} where id = ${r.id}`;
     if (issue === "acceptee") {
       await tx`update plan_actions set statut = 'accepte', echeance = null where id = ${p.id}`;
-      await journaliser(tx, trace(ctx, rapportId, f, e, { operation: "evaluation_terminee", reponse: r.numero, issue }));
+      await journaliser(tx, [trace(ctx, rapportId, f, e, { operation: "evaluation_terminee", reponse: r.numero, issue }), ...(await avancerMission(tx, f.id, auteur(ctx)))]);
       return { issue, documents: [] };
     }
     const s = schemaEnvoiSimple.safeParse(brut);
@@ -710,6 +711,7 @@ export async function terminerEvaluation(ctx: ContexteSuites, reference: string,
     await journaliser(tx, [
       d.evenement,
       trace(ctx, rapportId, f, e, { operation: "evaluation_terminee", reponse: r.numero, issue, lettre: d.numero, le: s.data.envoye_le, canal: s.data.canal, echeance }),
+      ...(await avancerMission(tx, f.id, auteur(ctx))),
     ]);
     return { issue, documents: [d.id] };
   });
@@ -819,6 +821,9 @@ export async function cloturerInspection(ctx: ContexteSuites, reference: string,
       update plan_actions set statut = 'cloture', issue = ${issue}, suivi = ${x.suivi}, suivi_le = ${x.suivi ? x.suivi_le : null},
         echeance = null, cloture_le = now(), cloture_par = ${ctx.compte.id}
       where id = ${p.id}`;
-    await journaliser(tx, trace(ctx, rapportId, f, e, { operation: "inspection_close", issue, le: x.envoye_le, canal: x.canal, suivi: x.suivi, suivi_le: x.suivi ? x.suivi_le : null }));
+    await journaliser(tx, [
+      trace(ctx, rapportId, f, e, { operation: "inspection_close", issue, le: x.envoye_le, canal: x.canal, suivi: x.suivi, suivi_le: x.suivi ? x.suivi_le : null }),
+      ...(await avancerMission(tx, f.id, auteur(ctx))),
+    ]);
   });
 }

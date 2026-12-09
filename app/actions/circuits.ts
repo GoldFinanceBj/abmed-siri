@@ -117,6 +117,7 @@ export async function enregistrerTransitionAction(_: EtatForm, fd: FormData): Pr
       libelle: s(fd, "libelle"),
       motif: s(fd, "motif"),
       documents: fd.getAll("documents").map(String),
+      declencheur: s(fd, "declencheur"),
     });
   } catch (x) {
     return refus(x, fd);

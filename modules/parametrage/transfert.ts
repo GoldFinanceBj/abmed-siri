@@ -899,7 +899,7 @@ async function importerCircuits(ctx: Ctx, elements: NonNullable<Contenu["circuit
       continue;
     }
     // Rôles et modèles cités : ceux de cette base, y compris ceux que l'import vient d'ajouter.
-    const etat = await etatBrouillon(tx, ctl.definition);
+    const etat = await etatBrouillon(tx, ctl.definition, e.fonction);
     if (etat.erreurs.length) {
       lignes.push(ecarter(l, etat.erreurs.slice(0, 3).join(" ")));
       continue;

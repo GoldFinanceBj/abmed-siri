@@ -14,6 +14,7 @@ import {
   type Fonction,
   type Transition,
 } from "@/modules/circuits/definition";
+import { declencheursDe } from "@/modules/circuits/declencheurs";
 import { modelesAbsents } from "@/modules/documents/documents";
 import { valider, type Auteur } from "@/modules/referentiels/saisie";
 
@@ -149,10 +150,14 @@ function citations(d: DefinitionBrouillon) {
 export type EtatBrouillon = { erreurs: string[]; avertissements: string[] };
 
 /** Ce qui empêche la publication (erreurs) et ce qui mérite attention (avertissements). */
-export async function etatBrouillon(sql: Sql | Tx, brut: unknown): Promise<EtatBrouillon> {
+export async function etatBrouillon(sql: Sql | Tx, brut: unknown, fonction: string): Promise<EtatBrouillon> {
   const c = controlerDefinition(brut);
   const erreurs = c.ok ? [] : [...c.erreurs];
   const d = lireBrouillon(brut);
+  const suivis = new Set(declencheursDe(fonction).map((x) => x.code));
+  for (const t of d.transitions) {
+    if (t.declencheur && !suivis.has(t.declencheur)) erreurs.push(`Suite « ${t.libelle} » : le déclencheur « ${t.declencheur} » n'existe pas pour cette fonction.`);
+  }
   const { roles, modeles } = citations(d);
   const avertissements: string[] = [];
   if (roles.length) {
@@ -223,8 +228,8 @@ export async function creerCircuit(sql: Sql, qui: Auteur, donnees: unknown): Pro
   });
 }
 
-async function circuitVerrouille(tx: Tx, code: string): Promise<{ id: string; libelle: string }> {
-  const [c] = await tx<{ id: string; libelle: string }[]>`select id, libelle from circuit where code = ${code}`;
+async function circuitVerrouille(tx: Tx, code: string): Promise<{ id: string; libelle: string; fonction: Fonction }> {
+  const [c] = await tx<{ id: string; libelle: string; fonction: Fonction }[]>`select id, libelle, fonction from circuit where code = ${code}`;
   if (!c) throw new Introuvable();
   await tx`select pg_advisory_xact_lock(hashtext(${"circuit:" + c.id}))`;
   return c;
@@ -251,14 +256,14 @@ export async function ouvrirBrouillon(sql: Sql, qui: Auteur, code: string): Prom
 }
 
 /** Applique une modification au brouillon, sous verrou. */
-async function modifierBrouillon(sql: Sql, code: string, f: (d: DefinitionBrouillon) => void): Promise<void> {
+async function modifierBrouillon(sql: Sql, code: string, f: (d: DefinitionBrouillon, fonction: Fonction) => void): Promise<void> {
   await sql.begin(async (tx) => {
     const c = await circuitVerrouille(tx, code);
     const [b] = await tx<{ id: string; definition: unknown }[]>`
       select id, definition from circuit_version where circuit_id = ${c.id} and statut = 'brouillon'`;
     if (!b) throw new ErreurMetier("Ce brouillon a été publié ou abandonné entre-temps : rechargez la page.");
     const d = lireBrouillon(b.definition);
-    f(d);
+    f(d, c.fonction);
     await tx`update circuit_version set definition = ${tx.json(d as postgres.JSONValue)} where id = ${b.id}`;
   });
 }
@@ -364,6 +369,8 @@ export const schemaSaisieTransition = z.object({
   libelle: z.string().trim().min(2, "Renseigner le nom de l'action (2 caractères au moins).").max(120, "120 caractères au plus."),
   motif: z.enum(["interdit", "facultatif", "obligatoire"], "Choisir si un motif est demandé."),
   documents: z.array(z.string()).max(5, "Cinq documents au plus."),
+  /** Vide : un agent franchit la suite ; sinon, elle suit le travail (modules/circuits/declencheurs.ts). */
+  declencheur: z.string().trim().default(""),
 });
 
 /** Ajoute ou corrige une suite ; « ancienne » vaut « de/action ». Rend la clé de la suite. */
@@ -373,8 +380,16 @@ export async function enregistrerTransition(sql: Sql, code: string, ancienne: st
   const action = aAction ?? (s.action || codeEtapeDe(s.libelle));
   const de = aDe ?? s.de;
   if (!/^[a-z0-9][a-z0-9_]{1,40}$/.test(action)) throw new ErreurMetier("Code de l'action : minuscules, chiffres et « _ », 2 à 41 caractères.");
-  const t = schemaTransition.parse({ de, vers: s.vers, action, libelle: s.libelle, motif: s.motif, documents: [...new Set(s.documents)] });
-  await modifierBrouillon(sql, code, (d) => {
+  if (s.declencheur && s.motif === "obligatoire") throw new ErreurMetier("Une suite qui avance d'elle-même ne peut pas exiger de motif : choisissez « facultatif » ou « interdit ».");
+  if (s.declencheur && s.documents.length) throw new ErreurMetier("Une suite qui avance d'elle-même ne produit pas de document : retirez les documents ou laissez-la à un agent.");
+  const t = schemaTransition.parse({
+    de, vers: s.vers, action, libelle: s.libelle, motif: s.motif, documents: [...new Set(s.documents)],
+    ...(s.declencheur ? { declencheur: s.declencheur } : {}),
+  });
+  await modifierBrouillon(sql, code, (d, fonction) => {
+    if (t.declencheur && !declencheursDe(fonction).some((x) => x.code === t.declencheur)) throw new ErreurMetier("Déclencheur inconnu pour cette fonction : rechargez la page.");
+    if (t.declencheur && d.transitions.some((x) => x.de === t.de && x.action !== t.action && x.declencheur === t.declencheur))
+      throw new ErreurMetier("Une autre suite de cette étape suit déjà ce déclencheur.");
     const depart = d.etapes.find((x) => x.code === t.de);
     if (!depart || !d.etapes.some((x) => x.code === t.vers)) throw new ErreurMetier("Étape inconnue : rechargez la page.");
     if (depart.finale) throw new ErreurMetier("Une étape finale n'a pas de suite.");
@@ -488,7 +503,7 @@ export async function publierBrouillon(sql: Sql, qui: Auteur, code: string, nume
     const [b] = await tx<{ id: string; numero: number; definition: unknown }[]>`
       select id, numero, definition from circuit_version where circuit_id = ${c.id} and statut = 'brouillon'`;
     if (!b || b.numero !== numeroLu) throw new ErreurMetier("Le brouillon a changé entre-temps : rechargez la page.");
-    const etat = await etatBrouillon(tx, b.definition);
+    const etat = await etatBrouillon(tx, b.definition, c.fonction);
     if (etat.erreurs.length) throw new ErreurMetier(`Publication refusée : ${etat.erreurs.length} point(s) à corriger, listés sur la page.`);
     const ctl = controlerDefinition(b.definition);
     if (!ctl.ok) throw new ErreurMetier("Publication refusée : rechargez la page.");

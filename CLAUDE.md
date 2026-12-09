@@ -1012,3 +1012,33 @@ qu'appeler les server actions).
   instance** : donner `referentiels.lire` aux rôles de l'inspection qui
   consultent le répertoire (en dev : inspecteur et directeur de
   l'inspection) ; la fiche d'inspection, elle, ne l'exige pas.
+- **09/12/2026** : critère de sortie du lot 2 et dossier de la mission qui
+  suit le travail. **Parcours** (`tests/inspection-parcours.test.ts`,
+  base réelle, rejoué en CI) : programme signé, mission validée et son
+  ordre signé, relevé hors réseau sur deux tablettes (renvoi sans
+  doublon, conflit tranché), rapports versés, discutés, soumis, relus,
+  approuvés, lettres signées, plan d'actions accepté, clôtures,
+  certificat notifié, contre-visite programmée, fiche d'inspection,
+  journal intact. Calendrier ancré sur la date du jour (les signatures
+  sont contrôlées contre l'horloge de la base). **Déclencheurs** : une
+  suite de circuit peut avancer d'elle-même (`transition.declencheur`,
+  liste fermée par fonction dans `modules/circuits/declencheurs.ts`,
+  aujourd'hui l'inspection seule) ; elle n'a alors ni bouton, ni motif
+  obligatoire, ni document, et deux suites d'une étape ne suivent pas le
+  même déclencheur (`controlerDefinition`, contrôlé aussi à la
+  publication contre la fonction du circuit). Paramétrage → Circuits →
+  suite : « Qui la fait avancer » (un agent, ou un déclencheur).
+  **Avancement** (`modules/inspection/avancement.ts`) : chaque geste qui
+  change le stade d'un établissement (synchronisation, rapport ouvert,
+  préliminaire remis, rapport soumis, lettre envoyée, réponse saisie,
+  évaluation terminée, inspection close) recalcule les déclencheurs
+  atteints et fait franchir au dossier, dans la même transaction, les
+  suites qui en dépendent, une après l'autre ; le journal inscrit le
+  déclencheur de chaque passage. Le premier relevé suffit à partir ; les
+  autres attendent tous les établissements ; un stade atteint vaut pour
+  les précédents (mission documentaire) ; sans écart appelant une action,
+  le plan est réputé accepté dès la diffusion. Un dossier reste attaché à
+  sa version de circuit : seules les missions validées après la
+  publication d'une version à déclencheurs avancent seules. **À faire
+  dans chaque instance** : publier une nouvelle version du circuit
+  « inspection » avec ses déclencheurs (fait en dev, version 2).

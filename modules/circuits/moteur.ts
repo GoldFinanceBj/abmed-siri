@@ -187,6 +187,24 @@ export type Franchissement = {
 
 export async function franchir(sql: Sql, p: Franchissement): Promise<{ etape: string; statut: string; documents: string[] }> {
   return sql.begin(async (tx) => {
+    const { evenements, ...r } = await franchirTx(tx, p);
+    await journaliser(tx, evenements);
+    return r;
+  });
+}
+
+/**
+ * Franchissement dans la transaction de l'appelant, qui écrit les événements
+ * rendus avec les siens, en dernier. `declencheur` : franchi par SIRI parce
+ * que le travail métier a atteint ce stade (seule voie pour une suite qui
+ * suit un déclencheur) ; à une date antérieure à l'entrée dans l'étape, la
+ * sortie se date de l'entrée.
+ */
+export async function franchirTx(
+  tx: Tx,
+  p: Franchissement & { declencheur?: string },
+): Promise<{ etape: string; statut: string; documents: string[]; evenements: Evenement[] }> {
+  {
     const [d] = await tx<(EtatDossier & { definition: unknown })[]>`
       select d.id, d.numero, d.statut, d.etape_code, d.demandeur_id, d.date_depot, d.jours_arret,
              d.delai_global_jours, cv.definition
@@ -205,6 +223,10 @@ export async function franchir(sql: Sql, p: Franchissement): Promise<{ etape: st
     }
     const t = actionsDe(def, d.etape_code).find((x) => x.action === p.action);
     if (!t) throw new ErreurMetier("Cette action n'est pas possible à cette étape.");
+    if (t.declencheur !== p.declencheur) {
+      throw new ErreurMetier(t.declencheur ? `« ${t.libelle} » avance d'elle-même, au rythme du travail : rien à faire ici.` : "Cette action n'est pas possible à cette étape.");
+    }
+    if (p.declencheur && p.jour < ouverte.date_entree) p = { ...p, jour: ouverte.date_entree };
     const motif = p.motif?.trim() || null;
     if (t.motif === "obligatoire" && !motif) throw new ErreurMetier(`Indiquer le motif pour « ${t.libelle} ».`);
     if (t.motif === "interdit" && motif) throw new ErreurMetier(`« ${t.libelle} » ne prend pas de motif.`);
@@ -268,19 +290,19 @@ export async function franchir(sql: Sql, p: Franchissement): Promise<{ etape: st
         }),
       );
     }
-    await journaliser(tx, [
+    const evenements: Evenement[] = [
       {
         action: "transition",
         compteId: p.compteId,
         entite: "dossier",
         entiteId: d.id,
         adresseIp: p.adresseIp,
-        details: { numero: d.numero, de: d.etape_code, vers: suivante.code, action: t.action, ...(motif ? { motif } : {}) },
+        details: { numero: d.numero, de: d.etape_code, vers: suivante.code, action: t.action, ...(motif ? { motif } : {}), ...(p.declencheur ? { declencheur: p.declencheur } : {}) },
       },
       ...documents.map((x) => ({ ...x.evenement, adresseIp: p.adresseIp })),
-    ]);
-    return { etape: suivante.code, statut, documents: documents.map((x) => x.id) };
-  });
+    ];
+    return { etape: suivante.code, statut, documents: documents.map((x) => x.id), evenements };
+  }
 }
 
 export type Attribution = {

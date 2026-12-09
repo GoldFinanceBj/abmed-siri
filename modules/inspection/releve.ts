@@ -10,6 +10,7 @@ import type { Stockage } from "@/lib/stockage";
 import type { ReglageAntivirus } from "@/modules/ged/analyse";
 import { analyserFlux } from "@/modules/ged/antivirus";
 import { demanderProcesVerbaux, inscrireActionsImmediates, jourDeTablette } from "@/modules/inspection/mesures";
+import { avancerMission } from "@/modules/inspection/avancement";
 import { ficheMission, type FicheMission, type Personne } from "@/modules/inspection/missions";
 import { slugMission } from "@/modules/inspection/programmation";
 import type { Gravite, PointGrille } from "@/modules/inspection/regles";
@@ -662,6 +663,7 @@ export async function synchroniser(ctx: Contexte, reference: string, brut: unkno
             etats_documents: etatsDocuments,
           },
         },
+        ...(await avancerMission(tx, f.id, { compteId: ctx.compte.id, jour: ctx.jour, adresseIp: ctx.adresseIp ?? null })),
       ]);
     }
     return {

@@ -19,6 +19,7 @@ import { exigerCompte, peut } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { formatHorodatage, pluriel } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
+import { declencheursDe, libelleDeclencheur } from "@/modules/circuits/declencheurs";
 import { LIBELLES_FONCTIONS, type Etape, type Transition } from "@/modules/circuits/definition";
 import {
   ecartsDefinition,
@@ -84,7 +85,7 @@ export default async function CircuitPage({ params, searchParams }: { params: Pr
   const [roles, modeles, etat] = await Promise.all([
     rolesAgents(sql),
     modelesActifs(sql, fiche.fonction),
-    brouillon ? etatBrouillon(sql, brouillon.definition) : null,
+    brouillon ? etatBrouillon(sql, brouillon.definition, fiche.fonction) : null,
   ]);
   const nomRole = (r: string) => roles.find((x) => x.code === r)?.libelle ?? `${r} (inconnu)`;
   const nomEtape = (c: string) => d.etapes.find((x) => x.code === c)?.libelle ?? `${c} (inconnue)`;
@@ -132,6 +133,7 @@ export default async function CircuitPage({ params, searchParams }: { params: Pr
     finale: e.finale ? "on" : "",
     issue: e.issue ?? "",
   });
+  const declencheurs = declencheursDe(fiche.fonction);
   const champsSuite = (nouvelle: boolean): Champ[] => [
     ...(nouvelle
       ? [{ nom: "de", libelle: "Depuis l'étape", type: "choix", options: d.etapes.filter((e) => !e.finale).map((e) => ({ code: e.code, libelle: e.libelle })), requis: true } satisfies Champ]
@@ -140,6 +142,19 @@ export default async function CircuitPage({ params, searchParams }: { params: Pr
     ...(nouvelle ? [{ nom: "action", libelle: "Code", max: 41, span: 6, exemple: "Tiré du nom" } satisfies Champ] : []),
     { nom: "vers", libelle: "Mène à l'étape", type: "choix", options: optionsEtapes, requis: true },
     { nom: "motif", libelle: "Motif", type: "choix", options: opts(MOTIFS), requis: true, aide: "Obligatoire pour un refus ou une demande de compléments." },
+    ...(declencheurs.length
+      ? [
+          {
+            nom: "declencheur",
+            libelle: "Qui la fait avancer",
+            type: "choix",
+            vide: "Un agent, par le bouton",
+            options: declencheurs.map((x) => ({ code: x.code, libelle: `D'elle-même : ${x.libelle.charAt(0).toLowerCase()}${x.libelle.slice(1)}` })),
+            large: true,
+            aide: "D'elle-même : le dossier suit le travail réel, sans bouton ; motif « obligatoire » et documents impossibles.",
+          } satisfies Champ,
+        ]
+      : []),
     modeles.length
       ? { nom: "documents", libelle: "Documents produits", type: "cases", options: modeles.map((m) => ({ code: m.code, libelle: m.libelle })), aide: "Produits en franchissant l'étape (cinq au plus)." }
       : { titre: "Documents produits", aide: "Aucun modèle actif pour cette fonction (Paramétrage → Modèles de documents)." },
@@ -196,7 +211,7 @@ export default async function CircuitPage({ params, searchParams }: { params: Pr
           <Formulaire
             action={enregistrerTransitionAction}
             champs={champsSuite(false)}
-            valeurs={{ libelle: t.libelle, vers: t.vers, motif: t.motif, documents: t.documents }}
+            valeurs={{ libelle: t.libelle, vers: t.vers, motif: t.motif, documents: t.documents, declencheur: t.declencheur ?? "" }}
             cache={{ ...cache, ancienne: suiteCle, de: t.de }}
             envoyer="Enregistrer la suite"
             annuler={fermer}
@@ -358,6 +373,7 @@ export default async function CircuitPage({ params, searchParams }: { params: Pr
                                 <b>{t.libelle}</b> → <a href={`#etape-${t.vers}`}>{nomEtape(t.vers)}</a>
                                 <small>
                                   {MOTIFS[t.motif]}
+                                  {t.declencheur ? ` · d'elle-même : ${libelleDeclencheur(fiche.fonction, t.declencheur).toLowerCase()}` : ""}
                                   {t.documents.length ? ` · produit : ${t.documents.map((x) => modeles.find((m) => m.code === x)?.libelle ?? x).join(", ")}` : ""}
                                 </small>
                               </span>
