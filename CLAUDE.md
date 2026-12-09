@@ -1042,3 +1042,11 @@ qu'appeler les server actions).
   publication d'une version à déclencheurs avancent seules. **À faire
   dans chaque instance** : publier une nouvelle version du circuit
   « inspection » avec ses déclencheurs (fait en dev, version 2).
+- **09/12/2026** : **jour de préparation** (migration 0023) des lettres,
+  décisions et ordres de mission (`prepare_le`, une date, le jour du
+  métier à la préparation ; figé par les triggers). La règle « la
+  signature ne précède pas la préparation » le compare à la date de
+  signature, au lieu de l'horodatage système `cree_le` lu dans le fuseau :
+  une seule horloge pour la règle, et des tests datés qui ne cassent plus
+  le jour où leur date passe. Contrainte `check` en base. Reprise :
+  jour de `cree_le` en UTC+1.

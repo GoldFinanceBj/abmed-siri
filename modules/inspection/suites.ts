@@ -403,8 +403,8 @@ export async function preparerTransmission(ctx: ContexteSuites, reference: strin
     const dr = await demanderDocument(tx, demande(ctx, dossierId, MODELES_SUITES.rapport, v));
     const dl = await demanderDocument(tx, demande(ctx, dossierId, MODELES_SUITES.transmission, v));
     await tx`
-      insert into courrier_inspection (plan_id, nature, document_id, piece_jointe_id, signature_requise, cree_par)
-      values (${plan!.id}, 'transmission', ${dl.id}, ${dr.id}, true, ${ctx.compte.id})`;
+      insert into courrier_inspection (plan_id, nature, document_id, piece_jointe_id, signature_requise, cree_par, prepare_le)
+      values (${plan!.id}, 'transmission', ${dl.id}, ${dr.id}, true, ${ctx.compte.id}, ${ctx.jour})`;
     await journaliser(tx, [dr.evenement, dl.evenement, trace(ctx, rapportId, f, e, { operation: "transmission_preparee", lettre: dl.numero, rapport: dr.numero })]);
     return { documents: [dr.id, dl.id] };
   });
@@ -414,8 +414,8 @@ const schemaJour = (quoi: string) => z.string().regex(/^\d{4}-\d{2}-\d{2}$/, `In
 
 async function courrierDuPlan(tx: Tx, planId: string, courrierId: string) {
   if (!z.uuid().safeParse(courrierId).success) throw new Introuvable();
-  const [l] = await tx<{ id: string; nature: NatureCourrier; signature_requise: boolean; signee_le: string | null; envoye_le: string | null; recu_le: string | null; cree_le: Date }[]>`
-    select id, nature, signature_requise, signee_le, envoye_le, recu_le, cree_le from courrier_inspection
+  const [l] = await tx<{ id: string; nature: NatureCourrier; signature_requise: boolean; signee_le: string | null; envoye_le: string | null; recu_le: string | null; prepare_le: string }[]>`
+    select id, nature, signature_requise, signee_le, envoye_le, recu_le, prepare_le from courrier_inspection
     where id = ${courrierId} and plan_id = ${planId} for update`;
   if (!l) throw new ErreurMetier("Cette lettre n'est plus au dossier : rechargez la page.");
   return l;
@@ -436,7 +436,7 @@ export async function attesterSignature(ctx: ContexteSuites, reference: string, 
     const l = await courrierDuPlan(tx, p.id, courrierId);
     if (!l.signature_requise) throw new ErreurMetier("Cette lettre ne se signe pas.");
     if (l.signee_le) throw new ErreurMetier("La signature de cette lettre est déjà inscrite.");
-    if (s.data.le < aujourdhui(l.cree_le, ctx.fuseau)) throw new ErreurMetier("La lettre ne peut pas être signée avant d'avoir été préparée.");
+    if (s.data.le < l.prepare_le) throw new ErreurMetier("La lettre ne peut pas être signée avant d'avoir été préparée.");
     await tx`update courrier_inspection set signee_le = ${s.data.le}, signee_par = ${ctx.compte.id} where id = ${l.id}`;
     await journaliser(tx, trace(ctx, rapportId, f, e, { operation: "courrier_signe", courrier: l.nature, le: s.data.le }));
   });
@@ -574,8 +574,8 @@ export async function relancer(ctx: ContexteSuites, reference: string, etablisse
     const v = await valeursSuites(tx, ctx, f, e, rapportId, { "plan.echeance": formatDate(echeance), "plan.relances": String(p.relances + 1) });
     const d = await demanderDocument(tx, demande(ctx, dossierId, MODELES_SUITES.relance, v));
     await tx`
-      insert into courrier_inspection (plan_id, nature, document_id, signature_requise, envoye_le, canal, envoye_par, cree_par)
-      values (${p.id}, 'relance', ${d.id}, false, ${s.data.envoye_le}, ${s.data.canal}, ${ctx.compte.id}, ${ctx.compte.id})`;
+      insert into courrier_inspection (plan_id, nature, document_id, signature_requise, envoye_le, canal, envoye_par, cree_par, prepare_le)
+      values (${p.id}, 'relance', ${d.id}, false, ${s.data.envoye_le}, ${s.data.canal}, ${ctx.compte.id}, ${ctx.compte.id}, ${ctx.jour})`;
     await journaliser(tx, [d.evenement, trace(ctx, rapportId, f, e, { operation: "relance", lettre: d.numero, le: s.data.envoye_le, canal: s.data.canal, echeance })]);
     return { documents: [d.id] };
   });
@@ -706,8 +706,8 @@ export async function terminerEvaluation(ctx: ContexteSuites, reference: string,
     const v = await valeursSuites(tx, ctx, f, e, rapportId, { "plan.echeance": formatDate(echeance), "plan.ecarts_a_completer": aCompleter });
     const d = await demanderDocument(tx, demande(ctx, dossierId, MODELES_SUITES.complement, v));
     await tx`
-      insert into courrier_inspection (plan_id, nature, document_id, signature_requise, envoye_le, canal, envoye_par, cree_par)
-      values (${p.id}, 'complement', ${d.id}, false, ${s.data.envoye_le}, ${s.data.canal}, ${ctx.compte.id}, ${ctx.compte.id})`;
+      insert into courrier_inspection (plan_id, nature, document_id, signature_requise, envoye_le, canal, envoye_par, cree_par, prepare_le)
+      values (${p.id}, 'complement', ${d.id}, false, ${s.data.envoye_le}, ${s.data.canal}, ${ctx.compte.id}, ${ctx.compte.id}, ${ctx.jour})`;
     await journaliser(tx, [
       d.evenement,
       trace(ctx, rapportId, f, e, { operation: "evaluation_terminee", reponse: r.numero, issue, lettre: d.numero, le: s.data.envoye_le, canal: s.data.canal, echeance }),
@@ -765,8 +765,8 @@ export async function preparerCloture(ctx: ContexteSuites, reference: string, et
     });
     const d = await demanderDocument(tx, demande(ctx, dossierId, MODELES_SUITES.cloture, v));
     await tx`
-      insert into courrier_inspection (plan_id, nature, document_id, signature_requise, cree_par)
-      values (${p.id}, 'cloture', ${d.id}, true, ${ctx.compte.id})`;
+      insert into courrier_inspection (plan_id, nature, document_id, signature_requise, cree_par, prepare_le)
+      values (${p.id}, 'cloture', ${d.id}, true, ${ctx.compte.id}, ${ctx.jour})`;
     await journaliser(tx, [d.evenement, trace(ctx, rapportId, f, e, { operation: "cloture_preparee", lettre: d.numero, sans_plan_accepte: motif !== null, motif, suivi: suivi.requis })]);
     return { documents: [d.id] };
   });

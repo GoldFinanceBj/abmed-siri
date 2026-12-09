@@ -362,8 +362,8 @@ export async function preparerCertificat(ctx: ContexteDecisions, rapportId: stri
     });
     const doc = await demanderDocument(tx, demande(ctx, dossierId, MODELES_DECISIONS.certificat, v));
     await tx`
-      insert into decision_inspection (rapport_id, nature, conclusion, statut, perimetre, document_id, cree_par)
-      values (${rapportId}, 'certificat', ${c.conclusion}, 'preparee', ${perimetre}, ${doc.id}, ${ctx.compte.id})`;
+      insert into decision_inspection (rapport_id, nature, conclusion, statut, perimetre, document_id, cree_par, prepare_le)
+      values (${rapportId}, 'certificat', ${c.conclusion}, 'preparee', ${perimetre}, ${doc.id}, ${ctx.compte.id}, ${ctx.jour})`;
     await journaliser(tx, [doc.evenement, trace(ctx, rapportId, c.f, c.e, { operation: "certificat_prepare", document: doc.numero })]);
     return { documents: [doc.id] };
   });
@@ -392,8 +392,8 @@ export async function preparerDecision(ctx: ContexteDecisions, rapportId: string
     });
     const doc = await demanderDocument(tx, demande(ctx, dossierId, MODELES_DECISIONS.decision, v));
     const [d] = await tx<{ id: string }[]>`
-      insert into decision_inspection (rapport_id, nature, conclusion, statut, motivation, document_id, cree_par)
-      values (${rapportId}, 'decision', ${c.conclusion}, 'preparee', ${r.motivation}, ${doc.id}, ${ctx.compte.id})
+      insert into decision_inspection (rapport_id, nature, conclusion, statut, motivation, document_id, cree_par, prepare_le)
+      values (${rapportId}, 'decision', ${c.conclusion}, 'preparee', ${r.motivation}, ${doc.id}, ${ctx.compte.id}, ${ctx.jour})
       returning id`;
     for (const s of r.suites) {
       await tx`
@@ -421,8 +421,8 @@ export async function deciderSuivi(ctx: ContexteDecisions, rapportId: string, br
   await ctx.sql.begin(async (tx) => {
     await sansDecision(tx, rapportId);
     await tx`
-      insert into decision_inspection (rapport_id, nature, conclusion, statut, suivi_le, cree_par)
-      values (${rapportId}, 'suivi', ${c.conclusion}, 'decidee', ${s.data.suivi_le}, ${ctx.compte.id})`;
+      insert into decision_inspection (rapport_id, nature, conclusion, statut, suivi_le, cree_par, prepare_le)
+      values (${rapportId}, 'suivi', ${c.conclusion}, 'decidee', ${s.data.suivi_le}, ${ctx.compte.id}, ${ctx.jour})`;
     await journaliser(tx, trace(ctx, rapportId, c.f, c.e, { operation: "suivi_decide", suivi_le: s.data.suivi_le }));
   });
 }
@@ -437,13 +437,13 @@ export async function classer(ctx: ContexteDecisions, rapportId: string, brut: u
   await ctx.sql.begin(async (tx) => {
     await sansDecision(tx, rapportId);
     await tx`
-      insert into decision_inspection (rapport_id, nature, conclusion, statut, motivation, cree_par)
-      values (${rapportId}, 'classement', ${c.conclusion}, 'decidee', ${s.data.motif}, ${ctx.compte.id})`;
+      insert into decision_inspection (rapport_id, nature, conclusion, statut, motivation, cree_par, prepare_le)
+      values (${rapportId}, 'classement', ${c.conclusion}, 'decidee', ${s.data.motif}, ${ctx.compte.id}, ${ctx.jour})`;
     await journaliser(tx, trace(ctx, rapportId, c.f, c.e, { operation: "classement" }));
   });
 }
 
-type DecisionVerrouillee = { id: string; rapport_id: string; nature: NatureDecision; statut: StatutDecision; cree_le: Date; signee_le: string | null; document_id: string | null };
+type DecisionVerrouillee = { id: string; rapport_id: string; nature: NatureDecision; statut: StatutDecision; prepare_le: string; signee_le: string | null; document_id: string | null };
 
 async function chargerDecision(ctx: ContexteDecisions, decisionId: string): Promise<Charge & { decisionId: string }> {
   if (!peutVoirInspection(ctx.compte) || !z.uuid().safeParse(decisionId).success) throw new Introuvable();
@@ -454,7 +454,7 @@ async function chargerDecision(ctx: ContexteDecisions, decisionId: string): Prom
 
 async function verrouillerDecision(tx: Tx, decisionId: string, attendus: readonly StatutDecision[]): Promise<DecisionVerrouillee> {
   const [d] = await tx<DecisionVerrouillee[]>`
-    select id, rapport_id, nature, statut, cree_le, signee_le, document_id from decision_inspection where id = ${decisionId} for update`;
+    select id, rapport_id, nature, statut, prepare_le, signee_le, document_id from decision_inspection where id = ${decisionId} for update`;
   if (!d || !attendus.includes(d.statut)) throw new ErreurMetier("La décision a changé entre-temps : rechargez la page avant d'agir.");
   return d;
 }
@@ -468,7 +468,7 @@ export async function signerDecision(ctx: ContexteDecisions, decisionId: string,
   if (s.data.le > ctx.jour) throw new ErreurMetier("La date de signature ne peut pas être dans le futur.");
   await ctx.sql.begin(async (tx) => {
     const d = await verrouillerDecision(tx, decisionId, ["preparee"]);
-    if (s.data.le < aujourdhui(d.cree_le, ctx.fuseau)) throw new ErreurMetier("La signature ne peut pas précéder la préparation du document.");
+    if (s.data.le < d.prepare_le) throw new ErreurMetier("La signature ne peut pas précéder la préparation du document.");
     const v = d.nature === "certificat" ? validiteCertificat(c.p, s.data.le) : null;
     await tx`
       update decision_inspection set statut = 'signee', signee_le = ${s.data.le}, signee_par = ${ctx.compte.id},

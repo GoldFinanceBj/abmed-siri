@@ -121,10 +121,10 @@ async function chargerOrdre(ctx: ContexteOrdre, ordreId: string): Promise<FicheM
   return charger(ctx, o.reference);
 }
 
-type OrdreVerrouille = { id: string; statut: OrdreLu["statut"]; cree_le: Date; document_id: string };
+type OrdreVerrouille = { id: string; statut: OrdreLu["statut"]; prepare_le: string; document_id: string };
 
 async function verrouiller(tx: Tx, ordreId: string): Promise<OrdreVerrouille> {
-  const [o] = await tx<OrdreVerrouille[]>`select id, statut, cree_le, document_id from ordre_mission where id = ${ordreId} for update`;
+  const [o] = await tx<OrdreVerrouille[]>`select id, statut, prepare_le, document_id from ordre_mission where id = ${ordreId} for update`;
   if (!o || o.statut !== "prepare") throw new ErreurMetier("L'ordre de mission a changé entre-temps : rechargez la page avant d'agir.");
   return o;
 }
@@ -149,7 +149,7 @@ export async function genererOrdreMission(ctx: ContexteOrdre, reference: string)
       origine: ctx.origine,
       complements: await valeursOrdre(tx, f),
     });
-    await tx`insert into ordre_mission (mission_id, document_id, cree_par) values (${f.id}, ${doc.id}, ${ctx.compte.id})`;
+    await tx`insert into ordre_mission (mission_id, document_id, cree_par, prepare_le) values (${f.id}, ${doc.id}, ${ctx.compte.id}, ${ctx.jour})`;
     await journaliser(tx, [doc.evenement, trace(ctx, f, { operation: "ordre_prepare", document: doc.numero })]);
     return { documents: [doc.id] };
   });
@@ -169,7 +169,7 @@ export async function signerOrdreMission(ctx: ContexteOrdre, ordreId: string, br
   if (s.data.le > ctx.jour) throw new ErreurMetier("La date de signature ne peut pas être dans le futur.");
   await ctx.sql.begin(async (tx) => {
     const o = await verrouiller(tx, ordreId);
-    if (s.data.le < aujourdhui(o.cree_le, ctx.fuseau)) throw new ErreurMetier("La signature ne peut pas précéder la préparation de l'ordre de mission.");
+    if (s.data.le < o.prepare_le) throw new ErreurMetier("La signature ne peut pas précéder la préparation de l'ordre de mission.");
     await tx`update ordre_mission set statut = 'signe', signe_le = ${s.data.le}, signe_par = ${ctx.compte.id} where id = ${o.id}`;
     // Le point de préparation, s'il est prévu par les réglages de la mission et pas encore fait.
     const point = f.parametre.parametre.preparation.some((x) => x.code === POINT_ORDRE) && !f.faits.has(POINT_ORDRE);
