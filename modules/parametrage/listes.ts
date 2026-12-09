@@ -20,6 +20,16 @@ export const LISTES = {
     element: "catégorie",
     aide: "Proposées à la saisie d'un établissement ; elles servent aussi au programme d'inspection.",
   },
+  type_inspection: {
+    libelle: "Types d'inspection",
+    element: "type",
+    aide: "Proposés à la programmation d'une mission ; les délais des rapports peuvent en dépendre (Grilles d'inspection).",
+  },
+  texte_reference: {
+    libelle: "Textes de référence",
+    element: "texte",
+    aide: "Textes opposables cités par les écarts d'inspection : sans référence opposable, pas d'écart.",
+  },
 } as const;
 export type Liste = keyof typeof LISTES;
 export const estListe = (x: string | undefined): x is Liste => !!x && Object.hasOwn(LISTES, x);

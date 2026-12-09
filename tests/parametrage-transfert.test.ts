@@ -6,6 +6,9 @@ import { ErreurMetier } from "@/lib/erreurs";
 import { verifierJournal } from "@/lib/journal";
 import type { Definition } from "@/modules/circuits/definition";
 import { publierCircuit } from "@/modules/circuits/moteur";
+import { PARAMETRE_EXEMPLE } from "@/modules/inspection/exemple";
+import { ouvrirBrouillon as ouvrirBrouillonInspection } from "@/modules/inspection/parametrage";
+import type { Parametre } from "@/modules/inspection/regles";
 import { ouvrirBrouillon } from "@/modules/parametrage/circuits";
 import { MODELE_VIERGE } from "@/modules/parametrage/modeles";
 import { exporterParametrage, importerParametrage, lireFichier, type Bilan, type Fichier } from "@/modules/parametrage/transfert";
@@ -76,22 +79,26 @@ describe.skipIf(!ESSAI_PG_URL)("export et import du paramétrage (base réelle)"
     await publierCircuit(a, { code: "essai_doc", fonction: "rs", libelle: "Circuit avec lettre", definition: AVEC_DOCUMENT, compteId: null });
     await a`insert into calendrier_ferie (jour, libelle) values ('2027-08-01', 'Fête de l''indépendance')`;
     await a`insert into nomenclature (liste, code, libelle, ordre) values ('forme', 'LYOPHILISAT', 'Lyophilisat', 150)`;
+    // Réglages d'inspection en vigueur, sans circuit (simple avertissement).
+    const reglages: Parametre = { ...PARAMETRE_EXEMPLE, circuit: null };
+    await a`insert into parametre_inspection (numero, statut, contenu, publiee_le) values (1, 'publiee', ${a.json(reglages)}, now())`;
   });
 
   afterAll(async () => {
     await Promise.all([a?.end(), b?.end()]);
   });
 
-  it("exporte les six sections dans un fichier vérifiable, journalisé", async () => {
+  it("exporte les sept sections dans un fichier vérifiable, journalisé", async () => {
     const e = await exporterParametrage(a, adminA, qui(adminA), JOUR);
     texte = e.texte;
     expect(e.nom).toBe(`parametrage-siri-bj-${JOUR}.json`);
-    expect(e.sections).toEqual(["listes", "jours_feries", "directions", "roles", "modeles", "circuits"]);
+    expect(e.sections).toEqual(["listes", "jours_feries", "directions", "roles", "modeles", "circuits", "inspection"]);
     const { fichier, conforme } = lireFichier(e.texte);
     expect(conforme).toBe(true);
     expect(fichier.contenu.circuits!.map((c) => c.code)).toEqual(["essai", "essai_doc"]);
     expect(fichier.contenu.roles!.find((r) => r.code === "redacteur")!.droits).toEqual(["parametrage.modeles"]);
     expect(fichier.contenu.directions!.find((d) => d.code === "sec-dpm")!.parent).toBe("dpm");
+    expect(fichier.contenu.inspection!.map((i) => i.version)).toEqual([1]);
     expect(JSON.stringify(fichier)).not.toMatch(/@a\.invalid/);
     const [j] = await a<{ details: { empreinte: string } }[]>`select details from evenement where action = 'export' and entite = 'parametrage'`;
     expect(j!.details.empreinte).toBe(e.empreinte);
@@ -121,6 +128,8 @@ describe.skipIf(!ESSAI_PG_URL)("export et import du paramétrage (base réelle)"
     expect(compte(bilan, "modeles", "nouveau")).toBe(1);
     // Les circuits citent des rôles et un modèle que l'import ajoute : l'aperçu en tient compte.
     expect(compte(bilan, "circuits", "nouveau")).toBe(2);
+    expect(compte(bilan, "inspection", "nouveau")).toBe(1);
+    expect(ligneDe(bilan, "inspection", "reglages").notes).toEqual(expect.arrayContaining([expect.stringMatching(/Aucun circuit des missions/)]));
     const roles = (await b<{ n: number }[]>`select count(*)::int as n from role`)[0]!.n;
     const apres = (await b<{ n: number }[]>`select count(*)::int as n from evenement`)[0]!.n;
     expect(roles).toBe(1);
@@ -138,6 +147,8 @@ describe.skipIf(!ESSAI_PG_URL)("export et import du paramétrage (base réelle)"
     expect(dir!.parent).toBe("dpm");
     const droits = await b<{ droit: string }[]>`select d.droit from role_droit d join role r on r.id = d.role_id where r.code = 'redacteur'`;
     expect(droits.map((x) => x.droit)).toEqual(["parametrage.modeles"]);
+    const reglages = await b<{ numero: number; statut: string; publiee_par: string }[]>`select numero, statut, publiee_par from parametre_inspection`;
+    expect(reglages).toEqual([{ numero: 1, statut: "publiee", publiee_par: adminB.id }]);
     const [resume] = await b<{ details: { fichier: { conforme: boolean }; sections: { section: string; nouveaux: number }[] } }[]>`
       select details from evenement where entite = 'import'`;
     expect(resume!.details.fichier.conforme).toBe(true);
@@ -166,6 +177,9 @@ describe.skipIf(!ESSAI_PG_URL)("export et import du paramétrage (base réelle)"
     def.etapes[0]!.delai = { jours: 7, unite: "ouvres" };
     essai.definition = def;
     c.directions!.find((d) => d.code === "sec-dpm")!.parent = "dg";
+    const ins = structuredClone(c.inspection![0]!.contenu) as Parametre;
+    ins.seuils[0]!.majeurs = 4;
+    c.inspection![0]!.contenu = ins;
     const retouche = JSON.stringify({ ...f, contenu: c } satisfies Fichier);
 
     const bilan = await importerParametrage(b, adminB, qui(adminB), JOUR, retouche, null, true);
@@ -184,6 +198,12 @@ describe.skipIf(!ESSAI_PG_URL)("export et import du paramétrage (base réelle)"
     const versions = await b<{ numero: number; statut: string }[]>`
       select v.numero, v.statut from circuit c join circuit_version v on v.circuit_id = c.id where c.code = 'essai' order by v.numero`;
     expect(versions).toEqual([{ numero: 1, statut: "retiree" }, { numero: 2, statut: "publiee" }]);
+    expect(ligneDe(bilan, "inspection", "reglages")).toMatchObject({
+      etat: "modifie",
+      details: ["publié en version 2, remplace la version 1 : Seuils"],
+    });
+    const reglages = await b<{ numero: number; statut: string }[]>`select numero, statut from parametre_inspection order by numero`;
+    expect(reglages).toEqual([{ numero: 1, statut: "retiree" }, { numero: 2, statut: "publiee" }]);
     expect(await verifierJournal(b)).toEqual([]);
   });
 
@@ -196,8 +216,17 @@ describe.skipIf(!ESSAI_PG_URL)("export et import du paramétrage (base réelle)"
     const def = structuredClone(doc.definition) as Definition;
     def.etapes[0]!.delai = { jours: 9, unite: "ouvres" };
     doc.definition = def;
+    const ins = structuredClone(c.inspection![0]!.contenu) as Parametre;
+    ins.photos_max = 12;
+    c.inspection![0]!.contenu = ins;
     c.circuits!.push({ code: "orphelin", fonction: "ri", libelle: "Circuit orphelin", definition: { ...CIRCUIT_ESSAI, etapes: CIRCUIT_ESSAI.etapes.map((e) => (e.role === "evaluateur" ? { ...e, role: "inconnu" } : e)) } });
-    const bilan = await importerParametrage(b, adminB, qui(adminB), JOUR, JSON.stringify({ ...f, contenu: c }), null, false);
+    await ouvrirBrouillonInspection(b, qui(adminB));
+    let bilan = await importerParametrage(b, adminB, qui(adminB), JOUR, JSON.stringify({ ...f, contenu: c }), null, false);
+    expect(ligneDe(bilan, "inspection", "reglages").details[0]).toMatch(/brouillon \(version 3\) est en cours/);
+    // Des réglages incohérents sont écartés avec leur raison.
+    ins.grilles.INCONNUE = ins.grilles.DEPOT!;
+    bilan = await importerParametrage(b, adminB, qui(adminB), JOUR, JSON.stringify({ ...f, contenu: c }), null, false);
+    expect(ligneDe(bilan, "inspection", "reglages")).toMatchObject({ etat: "ignore", details: [expect.stringMatching(/INCONNUE/)] });
     expect(ligneDe(bilan, "roles", "Mauvais Code")).toMatchObject({ etat: "ignore", details: [expect.stringMatching(/Code invalide/)] });
     expect(ligneDe(bilan, "circuits", "essai_doc").details[0]).toMatch(/brouillon \(version 2\) est en cours/);
     expect(ligneDe(bilan, "circuits", "orphelin").details[0]).toMatch(/Rôle « inconnu » inconnu/);

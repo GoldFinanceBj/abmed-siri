@@ -108,7 +108,9 @@ app/
                                panneaux ?vue=etape|suite|reglages, ?etape=, ?suite=de/action)
                                modèles de documents (liste ; fiche /parametrage/modeles/[code] : éditeur,
                                aperçu rempli, versions, ?depuis=N, ?vue=reglages), export et import du paramétrage
-                               (/parametrage/transfert : téléchargement, aperçu puis import d'un fichier)
+                               (/parametrage/transfert : téléchargement, aperçu puis import d'un fichier),
+                               réglages de l'inspection (/parametrage/inspection : version en vigueur ?v=vigueur,
+                               brouillon, éditeur en onglets, historique des versions)
   (agents)/administration/     organigramme (/administration/directions : arbre, panneau ?d=code, ?vue=nouveau
                                &parent=), rôles et droits (liste ; fiche /administration/roles/[code] : droits par
                                familles, titulaires, circuits, retrait, ?vue=reglages), comptes des agents
@@ -125,6 +127,8 @@ app/
   actions/parametrage.ts       listes et jours fériés (droit parametrage.referentiels, relu à chaque geste)
   actions/circuits.ts          brouillon d'un circuit, étapes, suites, publication (droit parametrage.circuits)
   actions/modeles.ts           modèles de documents : création, version, réglages, retrait, aperçu (parametrage.modeles)
+  actions/inspection-parametrage.ts  réglages de l'inspection : brouillon, enregistrement, abandon, publication
+                               (parametrage.inspection)
   actions/roles.ts             rôles : création, réglages, droits, retrait (administration.roles)
   actions/directions.ts        organigramme : création, nom et rattachement, retrait (administration.roles)
   actions/comptes.ts           comptes des agents : ouverture, nom, affectations, suppléances, désactivation,
@@ -172,11 +176,16 @@ modules/
                                boucle, retrait d'une direction vide ; comptes.ts : ouverture, affectations
                                datées, suppléances, désactivation, même garde du dernier administrateur
   echeancier/                  tâches de fond d'un pays (cron et pnpm echeancier)
+  inspection/                  regles.ts (pur : forme zod du réglage, cohérence, conclusion calculée, gravité
+                               proposée, délais, note de risque, rubriques modifiées), exemple.ts (valeurs
+                               fictives de la maquette, point de départ d'une première version),
+                               parametrage.ts (versions : brouillon, contrôle en base, publication)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « / »), cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
                                par ses champs (saisie refusée rendue telle quelle), référentiels/,
                                parametrage/editeur-modele.tsx (texte, champs à insérer, aperçu A4 isolé),
-                               parametrage/import-parametrage.tsx (fichier, sections à cocher, aperçu, confirmation)
+                               parametrage/import-parametrage.tsx (fichier, sections à cocher, aperçu, confirmation),
+                               parametrage/editeur-inspection.tsx (grilles, conclusion, arbre, délais, préparation)
 migrations/                    NNNN_nom.sql, jamais modifiées une fois appliquées
 scripts/                       migrer.ts, amorcer.ts, echeancier.ts, verifier-journal.ts, publier-modele.ts ;
                                chargeur.mjs (alias « @/ » et server-only pour les scripts)
@@ -549,3 +558,36 @@ qu'appeler les server actions).
   l'écran (`creation`, `reglages`, `droits`, `version`, `publication`,
   `ajout`, `modification`, `reprise`) et `import` (empreinte courte), puis
   un résumé (entité `import` : fichier, empreinte, conformité, bilan).
+- **09/12/2026** : réglages de l'inspection (lot 2, PAR-05 ; socle de INS-04, 06, 10).
+  Écran Paramétrage → **Grilles d'inspection** (`/parametrage/inspection`),
+  droit nouveau `parametrage.inspection`. **Les arbitrages ouverts
+  deviennent des réglages**, rien n'est tranché dans le code : liste des
+  conclusions ; seuils ordonnés (critiques, majeurs, mineurs, en « ou » ; le
+  premier atteint l'emporte, sinon la conclusion par défaut) ; conclusion
+  **calculée** (proposée puis motivée) ou **motivée** ; statut → conclusion
+  → suite ; **arbre de gravité** (étapes, questions à gravité facultative,
+  combinaisons, cumuls ; la gravité proposée est la plus forte atteinte :
+  couvre le mode séquentiel comme le cumul) ; écart non discuté bloquant à
+  l'inscription ou à la soumission du rapport ; délais par document
+  (préliminaire, rapport, clôture) × type d'inspection (vide = tous) × avec
+  ou sans écart critique, en heures, jours ou jours ouvrés ; plan
+  d'actions ; barème du risque (notes, périodicité, poids, mois sans
+  inspection) ; préparation (points, bloquants ou non) ; équipe ; photos ;
+  alertes ; mesure conservatoire ; certificat ; **circuit des missions**
+  (fonction `ri`). Une grille par catégorie d'établissement (nomenclature),
+  points avec référence opposable et gravité par défaut.
+  **Un seul document JSON versionné** (migration 0012, `parametre_inspection`)
+  contrôlé par `modules/inspection/regles.ts` : un brouillon à la fois, une
+  version en vigueur, une version publiée **ne change plus** (trigger) ; une
+  mission gardera la version sous laquelle elle a été programmée. La
+  première version part de l'exemple **fictif** de la maquette, signalé
+  comme tel à l'écran. Contrôle avant publication : forme, cohérence
+  (codes uniques, seuils et statuts vers des conclusions connues, une ligne
+  « tous types » par document…), catégories, types et circuit connus dans
+  la base ; catégorie active sans grille, circuit absent ou non publié :
+  avertissement. Nomenclatures ajoutées : types d'inspection, textes de
+  référence (valeurs génériques). Journal : `brouillon`,
+  `abandon_brouillon`, `publication` (version, version remplacée, rubriques
+  modifiées, avertissements), entité `inspection`. **Export et import** :
+  septième section, la version en vigueur, publiée en version suivante à
+  l'import si elle diffère (même contrôle), sauf brouillon en cours ici.

@@ -1,0 +1,330 @@
+import { z } from "zod";
+
+// Réglages de l'inspection (Paramétrage → Inspection) : grilles par catégorie
+// d'établissement, règle de conclusion, arbre de gravité, délais des rapports,
+// plan d'actions, barème du risque, préparation. Un seul document JSON,
+// versionné (parametre_inspection, migration 0012) : une mission garde la
+// version sous laquelle elle a été programmée.
+//
+// Tout ce qui reste un arbitrage ouvert avec l'agence (liste des conclusions,
+// seuils, conclusion calculée ou motivée, délais selon la gravité ou le type
+// d'inspection, arbre de gravité, écart non discuté) se règle ici : rien n'est
+// tranché dans le code. Pur : testé seul.
+
+export const GRAVITES = ["critique", "majeur", "mineur"] as const;
+export type Gravite = (typeof GRAVITES)[number];
+export const LIBELLES_GRAVITE: Record<Gravite, string> = { critique: "Critique", majeur: "Majeur", mineur: "Mineur" };
+const RANG: Record<Gravite, number> = { critique: 3, majeur: 2, mineur: 1 };
+
+export const NIVEAUX_RISQUE = ["faible", "moyen", "eleve"] as const;
+export type NiveauRisque = (typeof NIVEAUX_RISQUE)[number];
+
+export const DOCUMENTS_DELAI = ["preliminaire", "rapport", "cloture"] as const;
+export type DocumentDelai = (typeof DOCUMENTS_DELAI)[number];
+export const LIBELLES_DOCUMENT_DELAI: Record<DocumentDelai, string> = {
+  preliminaire: "Rapport préliminaire",
+  rapport: "Rapport d'inspection",
+  cloture: "Clôture",
+};
+
+const code = z.string().regex(/^[a-z0-9][a-z0-9_]{0,40}$/, "Code : minuscules, chiffres et _ (41 caractères au plus).");
+const texte = (min: number, max: number) => z.string().trim().min(min, `${min} caractères au moins.`).max(max, `${max} caractères au plus.`);
+const entier = (min: number, max: number) => z.number().int().min(min).max(max);
+
+const point = z.object({
+  /** Identité du point d'une version à l'autre : les relevés y renvoient. */
+  code,
+  libelle: texte(2, 300),
+  reference: z.string().trim().max(200).default(""),
+  gravite: z.enum(GRAVITES),
+});
+
+const grille = z.object({
+  /** Durée sur site au barème (agenda et charge des missions). */
+  duree: z.object({ valeur: entier(1, 365), unite: z.enum(["heures", "jours"]) }),
+  points: z.array(point).min(1, "Une grille a au moins un point de contrôle.").max(200),
+});
+
+const conclusion = z.object({
+  code,
+  libelle: texte(2, 80),
+  /** Teinte de l'étiquette : favorable, avec réserve, défavorable. */
+  niveau: z.enum(["fait", "warn", "crit"]),
+});
+
+/** « <conclusion> dès <critiques> critique(s) ou <majeurs> majeur(s) ou <mineurs> mineur(s) ». */
+const seuil = z.object({
+  conclusion: code,
+  critiques: entier(1, 999).nullable().default(null),
+  majeurs: entier(1, 999).nullable().default(null),
+  mineurs: entier(1, 999).nullable().default(null),
+});
+
+const statut = z.object({
+  /** Vocabulaire de la procédure (« Niveau acceptable »…). */
+  libelle: texte(2, 120),
+  conclusion: code,
+  suite: z.string().trim().max(200).default(""),
+});
+
+const question = z.object({ code, libelle: texte(5, 300), gravite: z.enum(GRAVITES).nullable().default(null) });
+
+const arbre = z.object({
+  /** Définition du « critique » retenue pour ce type d'inspection. */
+  definition: z.string().trim().max(1000).default(""),
+  etapes: z.array(z.object({ libelle: texte(2, 120), questions: z.array(question).min(1).max(10) })).min(1).max(10),
+  /** Toutes ces questions à « oui » → cette gravité au moins. */
+  combinaisons: z.array(z.object({ questions: z.array(code).min(2).max(10), gravite: z.enum(GRAVITES) })).max(20).default([]),
+  /** Au moins n « oui » en tout → cette gravité au moins. */
+  cumuls: z.array(z.object({ nombre: entier(1, 100), gravite: z.enum(GRAVITES) })).max(10).default([]),
+});
+
+const delai = z.object({ valeur: entier(1, 3650), unite: z.enum(["heures", "jours_ouvres", "jours"]) });
+
+const regleDelai = z.object({
+  document: z.enum(DOCUMENTS_DELAI),
+  /** Type d'inspection (nomenclature type_inspection) ; nul : tous les autres types. */
+  type: z.string().regex(/^[A-Za-z0-9_.-]{1,40}$/).nullable().default(null),
+  critique: delai,
+  autre: delai,
+});
+
+const etapePreparation = z.object({
+  code,
+  libelle: texte(2, 120),
+  detail: z.string().trim().max(300).default(""),
+  /** Le départ sur site est bloqué tant que ce point n'est pas fait. */
+  bloquant: z.boolean().default(false),
+});
+
+export const schemaParametre = z.object({
+  /** Clés : codes de la nomenclature categorie_etablissement. */
+  grilles: z.record(z.string().regex(/^[A-Za-z0-9_.-]{1,40}$/), grille),
+  conclusions: z.array(conclusion).min(2, "Deux conclusions au moins.").max(10),
+  /** Dans l'ordre : la première qui s'applique l'emporte ; sinon, la conclusion par défaut. */
+  seuils: z.array(seuil).max(10),
+  conclusion_defaut: code,
+  /** « calculee » : la conclusion calculée est retenue, l'inspecteur la motive ; « motivee » : il la choisit, motif obligatoire si elle diffère. */
+  mode: z.enum(["calculee", "motivee"]),
+  statuts: z.array(statut).min(1).max(12),
+  arbre,
+  /** Un écart non discuté avec l'établissement : refusé dès l'inscription, ou seulement à la soumission du rapport. */
+  non_discute: z.enum(["inscription", "soumission"]),
+  delais: z.array(regleDelai).max(60),
+  plan: z.object({
+    reponse_jours: entier(1, 365),
+    complement_jours: entier(1, 365),
+    relance_jours: entier(1, 365),
+    prolongation_max_jours: entier(0, 365),
+    /** Action dont l'échéance dépasse ce nombre de mois après la visite : inspection de suivi. */
+    suivi_au_dela_mois: entier(1, 60),
+    /** Les écarts mineurs se corrigent sans action à proposer. */
+    mineurs_sans_action: z.boolean(),
+  }),
+  risque: z.object({
+    niveaux: z
+      .array(z.object({ code: z.enum(NIVEAUX_RISQUE), libelle: texte(2, 40), note: z.number().min(0).max(100), periodicite_mois: entier(1, 120) }))
+      .length(3),
+    /** Points ajoutés à la note par écart critique, par écart majeur de la dernière inspection. */
+    poids_critique: z.number().min(0).max(100),
+    poids_majeur: z.number().min(0).max(100),
+    /** Un établissement sans inspection depuis ce nombre de mois est proposé à la programmation. */
+    sans_inspection_mois: entier(1, 120),
+  }),
+  preparation: z.array(etapePreparation).max(20),
+  equipe: z.object({ min: entier(1, 10), max: entier(1, 20), bloquant: z.boolean() }),
+  photos_max: entier(1, 50),
+  alerte: z.object({ evaluation_heures: entier(1, 240), information_dg_heures: entier(1, 480) }),
+  mesure_decision_jours: entier(1, 365),
+  certificat_validite_mois: entier(1, 120),
+  /** Circuit des missions d'inspection (fonction « ri »). */
+  circuit: z.string().regex(/^[a-z0-9][a-z0-9_-]{1,60}$/).nullable(),
+});
+
+export type Parametre = z.infer<typeof schemaParametre>;
+export type Grille = Parametre["grilles"][string];
+export type PointGrille = Grille["points"][number];
+export type Conclusion = Parametre["conclusions"][number];
+export type Arbre = Parametre["arbre"];
+export type Delai = z.infer<typeof delai>;
+
+/** Contrôle complet : forme, puis cohérence (codes uniques, renvois connus). Rend la liste des erreurs (vide : valide). */
+export function controlerParametre(brut: unknown): { ok: true; parametre: Parametre } | { ok: false; erreurs: string[] } {
+  const r = schemaParametre.safeParse(brut);
+  if (!r.success) return { ok: false, erreurs: r.error.issues.map((i) => `${i.path.join(".") || "réglages"} : ${i.message}`) };
+  const p = r.data;
+  const erreurs: string[] = [];
+  const doublons = (l: string[]) => [...new Set(l.filter((x, i) => l.indexOf(x) !== i))];
+
+  const conclusions = new Set(p.conclusions.map((c) => c.code));
+  for (const c of doublons(p.conclusions.map((c) => c.code))) erreurs.push(`Conclusion « ${c} » en double.`);
+  for (const c of doublons(p.conclusions.map((c) => c.libelle.toLowerCase()))) erreurs.push(`Deux conclusions s'appellent « ${c} ».`);
+  if (!conclusions.has(p.conclusion_defaut)) erreurs.push(`Conclusion par défaut « ${p.conclusion_defaut} » inconnue.`);
+  p.seuils.forEach((s, i) => {
+    if (!conclusions.has(s.conclusion)) erreurs.push(`Seuil ${i + 1} : conclusion « ${s.conclusion} » inconnue.`);
+    if (s.critiques === null && s.majeurs === null && s.mineurs === null) erreurs.push(`Seuil ${i + 1} : indiquer au moins un nombre d'écarts.`);
+  });
+  p.statuts.forEach((s, i) => {
+    if (!conclusions.has(s.conclusion)) erreurs.push(`Statut ${i + 1} (« ${s.libelle} ») : conclusion « ${s.conclusion} » inconnue.`);
+  });
+
+  const questions = p.arbre.etapes.flatMap((e) => e.questions.map((q) => q.code));
+  for (const q of doublons(questions)) erreurs.push(`Question « ${q} » de l'arbre en double.`);
+  p.arbre.combinaisons.forEach((c, i) => {
+    for (const q of c.questions) if (!questions.includes(q)) erreurs.push(`Combinaison ${i + 1} : question « ${q} » inconnue.`);
+  });
+
+  for (const [categorie, g] of Object.entries(p.grilles)) {
+    for (const c of doublons(g.points.map((x) => x.code))) erreurs.push(`Grille ${categorie} : point « ${c} » en double.`);
+  }
+
+  for (const d of DOCUMENTS_DELAI) {
+    if (!p.delais.some((x) => x.document === d && x.type === null)) {
+      erreurs.push(`Délais : indiquer le délai du « ${LIBELLES_DOCUMENT_DELAI[d]} » pour tous les types d'inspection.`);
+    }
+  }
+  for (const c of doublons(p.delais.map((x) => `${x.document}/${x.type ?? "*"}`))) erreurs.push(`Délais : « ${c} » réglé deux fois.`);
+
+  if (doublons(p.risque.niveaux.map((n) => n.code)).length) erreurs.push("Risque : chaque niveau (faible, moyen, élevé) une seule fois.");
+  for (const c of doublons(p.preparation.map((x) => x.code))) erreurs.push(`Préparation : point « ${c} » en double.`);
+  if (p.equipe.min > p.equipe.max) erreurs.push("Équipe : le minimum dépasse le maximum.");
+
+  return erreurs.length ? { ok: false, erreurs } : { ok: true, parametre: p };
+}
+
+export type Comptes = { critiques: number; majeurs: number; mineurs: number };
+
+export function compter(gravites: Iterable<Gravite>): Comptes {
+  const c = { critiques: 0, majeurs: 0, mineurs: 0 };
+  for (const g of gravites) {
+    if (g === "critique") c.critiques++;
+    else if (g === "majeur") c.majeurs++;
+    else c.mineurs++;
+  }
+  return c;
+}
+
+/** La conclusion que donnent les écarts : premier seuil atteint, sinon la conclusion par défaut. */
+export function conclusionCalculee(p: Pick<Parametre, "seuils" | "conclusion_defaut">, c: Comptes): string {
+  for (const s of p.seuils) {
+    if ((s.critiques !== null && c.critiques >= s.critiques) || (s.majeurs !== null && c.majeurs >= s.majeurs) || (s.mineurs !== null && c.mineurs >= s.mineurs)) {
+      return s.conclusion;
+    }
+  }
+  return p.conclusion_defaut;
+}
+
+/** « Non conforme dès 1 critique ou 6 majeurs » : la règle lue en clair. */
+export function enClair(p: Pick<Parametre, "seuils" | "conclusion_defaut" | "conclusions">): string[] {
+  const nom = (code: string) => p.conclusions.find((c) => c.code === code)?.libelle ?? code;
+  const l = p.seuils.map((s) => {
+    const parts = [
+      s.critiques !== null ? `${s.critiques} critique${s.critiques > 1 ? "s" : ""}` : null,
+      s.majeurs !== null ? `${s.majeurs} majeur${s.majeurs > 1 ? "s" : ""}` : null,
+      s.mineurs !== null ? `${s.mineurs} mineur${s.mineurs > 1 ? "s" : ""}` : null,
+    ].filter(Boolean);
+    return `${nom(s.conclusion)} dès ${parts.join(" ou ")}`;
+  });
+  return [...l, `${nom(p.conclusion_defaut)} sinon`];
+}
+
+/** Gravité proposée par l'arbre, d'après les questions auxquelles on a répondu « oui ». */
+export function graviteProposee(a: Arbre, oui: Iterable<string>): Gravite {
+  const o = new Set(oui);
+  let g: Gravite = "mineur";
+  const monter = (x: Gravite) => {
+    if (RANG[x] > RANG[g]) g = x;
+  };
+  for (const e of a.etapes) for (const q of e.questions) if (q.gravite && o.has(q.code)) monter(q.gravite);
+  for (const c of a.combinaisons) if (c.questions.every((q) => o.has(q))) monter(c.gravite);
+  const n = a.etapes.reduce((s, e) => s + e.questions.filter((q) => o.has(q.code)).length, 0);
+  for (const c of a.cumuls) if (n >= c.nombre) monter(c.gravite);
+  return g;
+}
+
+/** Le délai d'un document : règle du type d'inspection s'il y en a une, sinon la règle commune. */
+export function delaiDe(p: Pick<Parametre, "delais">, document: DocumentDelai, type: string | null, critique: boolean): Delai | null {
+  const r = p.delais.find((x) => x.document === document && x.type !== null && x.type === type) ?? p.delais.find((x) => x.document === document && x.type === null);
+  return r ? (critique ? r.critique : r.autre) : null;
+}
+
+export function delaiEnClair(d: Delai): string {
+  if (d.unite === "heures") return `${d.valeur} h`;
+  const s = d.valeur > 1 ? "s" : "";
+  return d.unite === "jours_ouvres" ? `${d.valeur} jour${s} ouvré${s}` : `${d.valeur} jour${s}`;
+}
+
+/** Note de risque d'un établissement : note du niveau, plus les poids des écarts de sa dernière inspection. */
+export function noteRisque(p: Pick<Parametre, "risque">, niveau: NiveauRisque, dernier?: Pick<Comptes, "critiques" | "majeurs">): number {
+  const n = p.risque.niveaux.find((x) => x.code === niveau)!;
+  const note = n.note + (dernier ? dernier.critiques * p.risque.poids_critique + dernier.majeurs * p.risque.poids_majeur : 0);
+  return Math.round(note * 10) / 10;
+}
+
+/** Date (AAAA-MM-JJ) de la réinspection due : dernière inspection plus la périodicité du niveau. */
+export function reinspectionDue(p: Pick<Parametre, "risque">, niveau: NiveauRisque, derniere: string): string {
+  const mois = p.risque.niveaux.find((x) => x.code === niveau)!.periodicite_mois;
+  return ajouterMois(derniere, mois);
+}
+
+export function ajouterMois(jour: string, mois: number): string {
+  const [a, m, j] = jour.split("-").map(Number) as [number, number, number];
+  const total = a * 12 + (m - 1) + mois;
+  const an = Math.floor(total / 12);
+  const mo = total % 12;
+  const fin = new Date(Date.UTC(an, mo + 1, 0)).getUTCDate();
+  return `${an}-${String(mo + 1).padStart(2, "0")}-${String(Math.min(j, fin)).padStart(2, "0")}`;
+}
+
+/** Code d'un nouveau point tiré de son libellé, distinct de ceux déjà pris. */
+export function codeDeLibelle(libelle: string, pris: Iterable<string>): string {
+  const deja = new Set(pris);
+  const base =
+    libelle
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .slice(0, 32)
+      .replace(/_+$/, "") || "point";
+  const debut = /^[a-z0-9]/.test(base) ? base : `p_${base}`;
+  if (!deja.has(debut)) return debut;
+  for (let i = 2; ; i++) if (!deja.has(`${debut}_${i}`)) return `${debut}_${i}`;
+}
+
+/** Ce qui change entre deux versions, rubrique par rubrique (journal, écran de publication). */
+export function rubriquesModifiees(avant: Parametre | null, apres: Parametre): string[] {
+  if (!avant) return ["Première version"];
+  const j = (x: unknown) => JSON.stringify(x);
+  const l: string[] = [];
+  const categories = new Set([...Object.keys(avant.grilles), ...Object.keys(apres.grilles)]);
+  for (const c of [...categories].sort()) {
+    const a = avant.grilles[c];
+    const b = apres.grilles[c];
+    if (!a) l.push(`Grille ${c} ajoutée`);
+    else if (!b) l.push(`Grille ${c} retirée`);
+    else if (j(a) !== j(b)) l.push(`Grille ${c}`);
+  }
+  const rubriques: [keyof Parametre, string][] = [
+    ["conclusions", "Conclusions"],
+    ["seuils", "Seuils"],
+    ["conclusion_defaut", "Conclusion par défaut"],
+    ["mode", "Mode de conclusion"],
+    ["statuts", "Statuts et suites"],
+    ["arbre", "Arbre de gravité"],
+    ["non_discute", "Écart non discuté"],
+    ["delais", "Délais des rapports"],
+    ["plan", "Plan d'actions"],
+    ["risque", "Risque et périodicité"],
+    ["preparation", "Préparation"],
+    ["equipe", "Équipe"],
+    ["photos_max", "Photos"],
+    ["alerte", "Alertes"],
+    ["mesure_decision_jours", "Mesures conservatoires"],
+    ["certificat_validite_mois", "Certificat de conformité"],
+    ["circuit", "Circuit des missions"],
+  ];
+  for (const [k, lib] of rubriques) if (j(avant[k]) !== j(apres[k])) l.push(lib);
+  return l;
+}

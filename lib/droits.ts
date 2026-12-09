@@ -8,6 +8,7 @@ export const DROITS = {
   "parametrage.circuits": "Circuits, étapes, délais, relances et escalades",
   "parametrage.referentiels": "Nomenclatures et calendrier des jours fériés",
   "parametrage.modeles": "Modèles de documents (AMM, lettres, rapports, attestations)",
+  "parametrage.inspection": "Grilles d'inspection, règle de conclusion, arbre de gravité, délais et barèmes de l'inspection",
   "journal.lire": "Consulter le journal d'audit et vérifier sa chaîne",
   "referentiels.lire": "Consulter produits, établissements, organisations et autorisations",
   "referentiels.modifier": "Saisir et corriger les référentiels",

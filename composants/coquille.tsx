@@ -47,6 +47,9 @@ export function menuDe(c: Compte, nombres: { taches?: number } = {}): [string, E
   if (peut(c, "parametrage.modeles")) {
     parametrage.push({ href: "/parametrage/modeles", libelle: "Modèles de documents", court: "Modèles", icone: "fichier" });
   }
+  if (peut(c, "parametrage.inspection")) {
+    parametrage.push({ href: "/parametrage/inspection", libelle: "Grilles d'inspection", court: "Grilles", icone: "tablette" });
+  }
   if (peut(c, "parametrage.referentiels")) {
     parametrage.push(
       { href: "/parametrage/nomenclatures", libelle: "Listes des formulaires", court: "Listes", icone: "liste" },
