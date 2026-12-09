@@ -145,6 +145,60 @@ details[open]>summary.ch-pl .ic{transform:rotate(90deg)}
   .nt-d .nt-pt{order:2}
   .nt-d .ic{display:none}
 }
+/* Formulaires de saisie (composants/formulaire.tsx) : grille de douze colonnes. */
+.frm{display:grid;gap:16px}
+.frm-g{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px 16px}
+.frm-g>*{grid-column:span var(--s,6);min-width:0}
+.frm-t{grid-column:1/-1;padding-top:8px;border-top:1px solid var(--line-2)}
+.frm-t:first-child{border-top:0;padding-top:0}
+.frm-t h3{margin:0;font:500 17px/1.25 var(--serif);letter-spacing:-.01em}
+.frm-t .v-help{margin:3px 0 0}
+.frm fieldset{border:0;margin:0;padding:0;display:grid;gap:8px}
+.frm legend{padding:0;margin-bottom:8px;font-weight:500;font-size:14px}
+.frm-r{color:var(--crit)}
+.frm-cs{display:flex;flex-wrap:wrap;gap:8px}
+.frm-cc{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:16px;padding:6px 12px;background:var(--card);cursor:pointer;font-size:14px}
+.frm-cc:has(input:checked){border-color:var(--accent);background:var(--accent-l);color:var(--accent-texte)}
+.frm-cc input,.frm-c input{width:17px;height:17px;accent-color:var(--accent);margin:0;flex:none}
+.frm-c{display:flex!important;align-items:flex-start;gap:10px;cursor:pointer}
+.frm-c input{margin-top:2px}
+.frm-c>span{display:grid;gap:2px}
+.frm-c b{font-weight:500}
+.frm-e{margin:0;padding:12px 14px;border-radius:12px;background:var(--crit-l);color:var(--crit);font-size:14px}
+.frm-ok{margin:0;padding:12px 14px;border-radius:12px;background:var(--ok-l);color:var(--ok);font-size:14px}
+.frm-a{display:flex;flex-wrap:wrap;gap:10px;padding-top:4px}
+.app a.v-btn{color:#fff;text-decoration:none}.app a.v-btn.ghost{color:var(--ink)}
+.frm-g>.v-field{align-content:start}
+.frm.compact .frm-g{gap:10px 12px}
+.frm[aria-busy=true]{opacity:.75}
+/* Référentiels : recherche, filtres, fiches. */
+.rech{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.rech-c{flex:1 1 180px;display:flex;align-items:center;gap:10px;height:46px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink-3)}
+.rech-c:focus-within{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-l)}
+.rech-c input{flex:1;min-width:0;border:0;outline:0;background:none;font:inherit;color:var(--ink);height:100%}
+.rech-s{flex:0 1 240px;min-width:0}
+.rech .v-btn{height:46px}
+.ref-f{margin-bottom:16px}
+.ref-f a.chip{text-decoration:none}
+.lim{margin-top:12px}
+table.t tr[aria-current] td{background:var(--accent-l)}
+.ref-g{display:flex;flex-wrap:wrap;gap:8px}
+.ref-n{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pre{white-space:pre-wrap}
+.ref-a,.ref-l{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.ref-a>li{padding:14px 16px;display:grid;gap:10px}
+.ref-a-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.ref-a-h>span:first-child{display:grid;gap:2px}
+.ref-a-h small{color:var(--ink-3);font-size:13px}
+.ref-a-h .v-tag{flex:none}
+.ref-d summary{cursor:pointer;color:var(--accent-texte);font-weight:500;font-size:14px;width:max-content}
+.ref-d[open] summary{margin-bottom:12px}
+.ref-l{gap:0}
+.ref-l-a{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 2px;border-bottom:1px solid var(--line-2);color:inherit;text-decoration:none}
+.ref-l-a:hover b{color:var(--accent-texte)}
+.ref-l-a>span{display:grid;gap:1px;min-width:0}
+.ref-l-a small{color:var(--ink-3);font-size:13px}
+.tiroir .defs a{color:var(--accent-texte)}
 /* ---------- téléphone (≤ 760 px) : les règles « .mob » de la maquette, déclenchées par la largeur ---------- */
 .haut>.sceau,.barre-bas{display:none}
 .app a.bb,.app a.fm-b{text-decoration:none}
@@ -176,4 +230,10 @@ details[open]>summary.ch-pl .ic{transform:rotate(90deg)}
   table.t td:not([data-l]),table.t td[colspan]{display:block}
   table.t .nw{white-space:normal}
   table.t td>.v-tag{justify-self:start}
+  /* panneaux : bas de l'écran */
+  .tiroir,.tiroir.large{top:auto;left:0;right:0;bottom:0;width:auto;max-height:calc(100% - 16px);border-radius:26px 26px 0 0;padding:0 16px calc(30px + var(--sa-b));gap:14px;animation:monteBas .45s var(--ease-o) backwards}
+  .tiroir-h{top:0}
+  .tiroir>.poignee{margin-bottom:-14px;text-decoration:none}
+  .frm-g>*{grid-column:span var(--sm,12)}
+  .rech-s{flex:1 1 100%}
 }

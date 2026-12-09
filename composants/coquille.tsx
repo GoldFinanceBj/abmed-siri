@@ -28,6 +28,16 @@ export function menuDe(c: Compte, nombres: { taches?: number } = {}): [string, E
       ],
     ],
   ];
+  if (peut(c, "referentiels.lire")) {
+    groupes.push([
+      "Référentiels",
+      [
+        { href: "/referentiels/produits", libelle: "Produits et AMM", court: "Produits", icone: "produits" },
+        { href: "/referentiels/etablissements", libelle: "Établissements", court: "Sites", icone: "etab" },
+        { href: "/referentiels/organisations", libelle: "Organisations", icone: "equipe" },
+      ],
+    ]);
+  }
   const admin: Entree[] = [];
   if (peut(c, "journal.lire")) admin.push({ href: "/administration/journal", libelle: "Journal d'audit", court: "Journal", icone: "verrou" });
   if (admin.length) groupes.push(["Administration", admin]);

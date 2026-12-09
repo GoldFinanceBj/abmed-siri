@@ -101,12 +101,15 @@ app/
   connexion/                   choix agent / usager → Keycloak du pays
   (agents)/aujourdhui/         « Mes tâches » : la corbeille, par étape
   (agents)/dossiers/           dossiers lisibles ; fiche d'un dossier (/dossiers/RS-2027-00001)
+  (agents)/referentiels/       produits et AMM, établissements, organisations : liste, fiche et saisie
+                               en panneau (?id=, &vue=modifier|nouveau|autorisation)
   (agents)/administration/     journal d'audit (chaîne vérifiée), comptes…
   (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
   verifier/                    page publique « Vérifier un document » (code ou QR code), sans compte
   notifications/               toutes les notifications du compte (agents et usagers)
   actions/dossier.ts           gestes sur un dossier (franchir, attribuer, écrire, documents), server actions
   actions/notifications.ts     ouvrir une notification (lue, puis le dossier), tout marquer comme lu
+  actions/referentiels.ts      saisie des référentiels (droit referentiels.modifier, relu à chaque geste)
   api/auth/{connexion,retour,deconnexion,fermeture/[espace]}/   OpenID Connect (fermeture : appelée par Keycloak)
   api/envois/                  dépôt d'une pièce par morceaux (ouvrir, morceaux/[n], fin)
   api/pieces/versions/[id]     téléchargement : droits, antivirus, journal, URL signée 60 s
@@ -133,8 +136,11 @@ modules/
                                gotenberg (PDF/A), documents (modèles, demande, production, vérification),
                                gestes (droits : production à la demande, annulation, téléchargement)
   notifications/               cloche (résumé, liste, lecture) et courriel récapitulatif
+  referentiels/                referentiels.ts (lecture, recherche), saisie.ts (contrôle zod, journal)
   echeancier/                  tâches de fond d'un pays (cron et pnpm echeancier)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
+composants/                    coquille, cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
+                               par ses champs (saisie refusée rendue telle quelle), référentiels/
 migrations/                    NNNN_nom.sql, jamais modifiées une fois appliquées
 scripts/                       migrer.ts, amorcer.ts, echeancier.ts, verifier-journal.ts, publier-modele.ts ;
                                chargeur.mjs (alias « @/ » et server-only pour les scripts)
@@ -301,3 +307,21 @@ qu'appeler les server actions).
   (sceau, titre, cloche), tableaux en cartes (libellés `data-l`). Les règles
   `.mob` de la maquette sont reprises dans `produit.css` sous une requête de
   largeur : rien ne dépend de JavaScript pour la mise en page.
+- **09/12/2026** : référentiels (lot 1) — produits et AMM, établissements,
+  organisations. Lecture : droit `referentiels.lire` (sinon 404) ; saisie :
+  `referentiels.modifier`, relu dans chaque action. Recherche (nom, DCI,
+  numéro, ATC, titulaire… ; motifs LIKE neutralisés) et filtres en adresse ;
+  la fiche, la saisie et l'inscription d'une autorisation s'ouvrent dans un
+  panneau lié à l'adresse (`?id=`, `&vue=`), qui se partage et se ferme par
+  Échap. Rien ne s'efface : une organisation se désactive (refusé tant
+  qu'un de ses dossiers est en cours), un établissement se ferme, une
+  autorisation change de statut avec un motif obligatoire. Chaque création
+  et correction est journalisée avec les valeurs d'avant (`changements`) ;
+  la composition d'un produit est réécrite en entier, l'ancienne reste au
+  journal. Une autorisation valide dont la date de fin est passée se lit
+  « Expirée » sans écriture en base. Un numéro est unique par type
+  d'autorisation. La fiche ne montre que les dossiers que l'agent peut
+  ouvrir (même règle SQL que la liste des dossiers). Migration 0009 : listes
+  de départ génériques (formes, voies, unités, catégories d'établissement),
+  modifiables ensuite sans code. Correction au passage : un agent sans aucun
+  rôle faisait échouer la liste des dossiers (liste de rôles vide).

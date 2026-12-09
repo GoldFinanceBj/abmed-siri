@@ -23,11 +23,22 @@ export type LigneDossier = {
 
 export type FiltreDossiers = "en_cours" | "termines";
 
+/** La règle de peutLireDossier pour un agent, en SQL (alias d : dossier, cv : circuit_version). */
+function visibles(sql: Sql, c: Compte) {
+  const qui = [c.id, ...c.supplee];
+  // Sans rôle actif, seule l'intervention compte (une liste vide ne s'écrit pas en SQL).
+  const parRole = c.roles.length
+    ? sql`exists (select 1 from jsonb_array_elements(cv.definition->'etapes') x
+                  where x->>'role' in ${sql(c.roles)} or x->'escalade'->>'role' in ${sql(c.roles)})`
+    : sql`false`;
+  return sql`(${peut(c, "dossiers.lire_tous")}
+        or ${parRole}
+        or exists (select 1 from etape_dossier e2 where e2.dossier_id = d.id
+                   and (e2.par_compte_id in ${sql(qui)} or e2.attribue_a in ${sql(qui)})))`;
+}
+
 export async function dossiersVisibles(sql: Sql, c: Compte, filtre: FiltreDossiers, limite = 300): Promise<LigneDossier[]> {
   if (c.espace !== "agents") return [];
-  const tous = peut(c, "dossiers.lire_tous");
-  const roles = c.roles.length ? c.roles : ["\u0000"];
-  const qui = [c.id, ...c.supplee];
   const l = await sql<{
     id: string; numero: string; objet: string; fonction: string; statut: LigneDossier["statut"]; libelle: string | null;
     etape_code: string; acteur: LigneDossier["acteur"]; role_code: string | null; attribue_a: string | null;
@@ -41,11 +52,7 @@ export async function dossiersVisibles(sql: Sql, c: Compte, filtre: FiltreDossie
     left join etape_dossier e on e.dossier_id = d.id and e.sortie_le is null
     left join compte at on at.id = e.attribue_a
     where ${filtre === "en_cours" ? sql`d.statut = 'en_cours'` : sql`d.statut <> 'en_cours'`}
-      and (${tous}
-        or exists (select 1 from jsonb_array_elements(cv.definition->'etapes') x
-                   where x->>'role' in ${sql(roles)} or x->'escalade'->>'role' in ${sql(roles)})
-        or exists (select 1 from etape_dossier e2 where e2.dossier_id = d.id
-                   and (e2.par_compte_id in ${sql(qui)} or e2.attribue_a in ${sql(qui)})))
+      and ${visibles(sql, c)}
     order by e.echeance nulls last, d.ouvert_le desc
     limit ${limite}`;
   return l.map((x) => ({
@@ -62,4 +69,32 @@ export async function dossiersVisibles(sql: Sql, c: Compte, filtre: FiltreDossie
     echeance: x.echeance,
     dateDepot: x.date_depot,
   }));
+}
+
+export type DossierLie = { numero: string; objet: string; statut: LigneDossier["statut"]; date_depot: string };
+
+/**
+ * Les dossiers rattachés à un produit, un établissement ou une organisation,
+ * restreints à ceux que l'agent peut ouvrir : une fiche de référentiel ne
+ * révèle pas un dossier que la liste des dossiers tairait.
+ */
+export async function dossiersLies(
+  sql: Sql,
+  c: Compte,
+  cible: { produit: string } | { etablissement: string } | { organisation: string },
+  limite = 50,
+): Promise<DossierLie[]> {
+  if (c.espace !== "agents") return [];
+  const lien =
+    "produit" in cible
+      ? sql`d.produit_id = ${cible.produit}`
+      : "etablissement" in cible
+        ? sql`d.etablissement_id = ${cible.etablissement}`
+        : sql`d.organisation_id = ${cible.organisation}`;
+  return sql<DossierLie[]>`
+    select d.numero, d.objet, d.statut, d.date_depot
+    from dossier d join circuit_version cv on cv.id = d.circuit_version_id
+    where ${lien} and ${visibles(sql, c)}
+    order by d.ouvert_le desc
+    limit ${limite}`;
 }
