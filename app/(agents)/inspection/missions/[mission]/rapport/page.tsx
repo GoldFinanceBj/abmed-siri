@@ -19,6 +19,7 @@ import { BoutonAction } from "@/composants/formulaire";
 import { Icone } from "@/composants/icones";
 import { periode } from "@/composants/inspection/commun";
 import { GesteMotif } from "@/composants/inspection/gestes";
+import { PresentsEtDocuments } from "@/composants/inspection/releve";
 import { CLASSE_GRAVITE, FormulaireConclusion, FormulaireEcart, GesteDiscussion } from "@/composants/inspection/rapport";
 import {
   exigerCompte,
@@ -39,6 +40,7 @@ import { feriesDuPays, situation } from "@/modules/circuits/corbeille";
 import { ficheMission } from "@/modules/inspection/missions";
 import { referenceDeSlug, slugMission } from "@/modules/inspection/programmation";
 import { constatsAVerser, ficheRapport, finInspection } from "@/modules/inspection/rapport";
+import { presencesEtDocuments } from "@/modules/inspection/releve";
 import { bilan, echeances, LIBELLES_STATUT_RAPPORT } from "@/modules/inspection/rapport-regles";
 import {
   DIFFUSIONS,
@@ -113,12 +115,13 @@ export default async function Rapport({ params, searchParams }: { params: Promis
   const slug = slugMission(m.reference);
   const equipe = m.equipe.map((x) => x.id);
   const jour = aujourdhui(new Date(), infos.fuseau);
-  const [r, aVerser, n, feries, fin] = await Promise.all([
+  const [r, aVerser, n, feries, fin, site] = await Promise.all([
     ficheRapport(sql, m.id, e.id),
     constatsAVerser(sql, m, e.id, infos.fuseau),
     nomenclatures(sql, ["categorie_etablissement", "texte_reference"]),
     feriesDuPays(sql),
     finInspection(sql, m, e.id, infos.fuseau),
+    presencesEtDocuments(sql, m.id).then((x) => x.get(e.id) ?? { presences: [], documents: [] }),
   ]);
   const rediger = peutRedigerRapport(compte, equipe);
   const principal = peutSoumettreRapport(compte, equipe);
@@ -357,6 +360,46 @@ export default async function Rapport({ params, searchParams }: { params: Promis
                         ) : null}
                       </article>
                     ))}
+                  </div>
+                </section>
+              ) : null}
+
+              {site.presences.length || site.documents.length ? (
+                <section className="sec" id="presents">
+                  <div className="sec-h">
+                    <div>
+                      <div className="v-kicker">Relevé de terrain</div>
+                      <h2>Présents et documents demandés</h2>
+                    </div>
+                  </div>
+                  <p className="v-help">
+                    Repris dans le rapport. Un accès refusé à un document ou une rétention est un écart en soi : versez-le au rapport avec sa référence.
+                  </p>
+                  <div className="v-card boite">
+                    <PresentsEtDocuments
+                      presences={site.presences}
+                      documents={site.documents}
+                      fuseau={infos.fuseau}
+                      refus={
+                        redaction && rediger
+                          ? (d) => (
+                              <details className="ddo-x">
+                                <summary>Verser comme écart…</summary>
+                                <div className="ddo-f">
+                                  <FormulaireEcart
+                                    action={ajouterEcartAction}
+                                    cache={cache}
+                                    {...ecartForm}
+                                    initial={{ constat: `Accès refusé au document demandé « ${d.intitule} »${d.etat?.observation ? ` : ${d.etat.observation}` : "."}` }}
+                                    graviteTerrain={null}
+                                    bouton="Ajouter l'écart"
+                                  />
+                                </div>
+                              </details>
+                            )
+                          : undefined
+                      }
+                    />
                   </div>
                 </section>
               ) : null}

@@ -179,7 +179,7 @@ export function EditeurInspection({
               className="v-btn sm"
               onClick={() =>
                 maj((x) => {
-                  x.grilles[cat] = { duree: { valeur: 1, unite: "jours" }, points: [{ code: "point_1", libelle: "Nouveau point de contrôle", reference: "", gravite: "majeur" }] };
+                  x.grilles[cat] = { duree: { valeur: 1, unite: "jours" }, points: [{ code: "point_1", libelle: "Nouveau point de contrôle", reference: "", gravite: "majeur" }], documents: [] };
                 })
               }
             >
@@ -266,6 +266,18 @@ export function EditeurInspection({
               </button>
             </div>
           )}
+          <label className="v-field">
+            <span>
+              Documents demandés d&apos;habitude sur site <small className="v-help">un par ligne ; proposés sur la tablette, qui en ajoute d&apos;autres</small>
+            </span>
+            <textarea
+              className="v-input"
+              rows={3}
+              value={(grille.documents ?? []).join("\n")}
+              disabled={off}
+              onChange={(e) => maj((y) => void (y.grilles[cat]!.documents = e.target.value.split("\n")))}
+            />
+          </label>
           <p className="v-help">
             Un point garde son identité d&apos;une version à l&apos;autre : les relevés des missions déjà programmées restent rattachés à leur version de la grille.
           </p>

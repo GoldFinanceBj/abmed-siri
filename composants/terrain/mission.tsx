@@ -3,13 +3,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icone } from "@/composants/icones";
 import type { Coffre } from "@/composants/terrain/coffre";
-import { cleConstat, cleJalon, saisir, trancher, type EtatLocal, type FichierLocal } from "@/composants/terrain/etat";
+import { cleConstat, cleJalon, saisir, trancher, type EtatLocal, type FichierLocal, type PresenceLocale } from "@/composants/terrain/etat";
 import { date, empreinte, heure, jourHeure, pluriel, position, reduirePhoto } from "@/composants/terrain/outils";
 import { PaveSignature } from "@/composants/terrain/signature";
 import { ActionsImmediates } from "@/composants/terrain/urgences";
 import type { EtablissementPaquet, Paquet } from "@/modules/inspection/releve";
 import {
+  controlerEtatDocument,
+  ETATS_DOCUMENT_SITE,
+  etatCourant,
   JALONS,
+  LIBELLES_ETAT_DOCUMENT,
+  LIBELLES_PARTIE,
+  NIVEAU_ETAT_DOCUMENT,
+  PARTIES_PRESENCE,
+  type EtatDocumentSite,
+  type PartiePresence,
   LIBELLES_JALON,
   LIBELLES_STATUT_PRODUIT,
   libelleConstat,
@@ -25,8 +34,9 @@ import { LIBELLES_GRAVITE, type PointGrille } from "@/modules/inspection/regles"
 // tablette ») : un établissement à la fois — fiche et historique, déroulé de
 // la journée, conflits à trancher, grille point par point (constat, photos,
 // commentaire), alerte de risque immédiat et mesure conservatoire
-// (urgences.tsx), vérification d'un produit sans réseau, et signature de
-// l'inspecté à la clôture.
+// (urgences.tsx), vérification d'un produit sans réseau, liste de présence
+// (ouverture, reprise à la clôture), documents demandés et leur état, et
+// signature de l'inspecté à la clôture.
 
 type Props = {
   paquet: Paquet;
@@ -72,7 +82,7 @@ export function ReleveMission({ paquet, etat, moi, coffre, changer, signaler }: 
         ) : null}
       </div>
       <Fiche e={e} />
-      <Journee e={e} etat={etat} moi={moi} coffre={coffre} changer={changer} signaler={signaler} />
+      <Journee e={e} equipe={paquet.mission.equipe} etat={etat} moi={moi} coffre={coffre} changer={changer} signaler={signaler} />
       <ActionsImmediates paquet={paquet} e={e} etat={etat} moi={moi} coffre={coffre} changer={changer} signaler={signaler} />
       {conflits.map(([c, s]) => (
         <Conflit key={c} cle={c} point={e.grille?.find((p) => c.endsWith(`|${p.code}`))?.libelle ?? c} etat={etat} serveur={s} changer={changer} />
@@ -113,23 +123,22 @@ function Fiche({ e }: { e: EtablissementPaquet }) {
   );
 }
 
-function Journee({ e, etat, moi, coffre, changer, signaler }: Omit<Props, "paquet"> & { e: EtablissementPaquet }) {
+type Equipe = Paquet["mission"]["equipe"];
+
+function Journee({ e, equipe, etat, moi, coffre, changer, signaler }: Omit<Props, "paquet"> & { e: EtablissementPaquet; equipe: Equipe }) {
   const [cloture, setCloture] = useState(false);
+  const [ouvrir, setOuvrir] = useState(false);
   const fait = (j: Jalon) => etat.jalons[cleJalon(e.id, j)];
   const suivant = JALONS.findIndex((j) => !fait(j));
   const marquer = async (j: Jalon) => {
     if (j === "cloture") return setCloture(true);
+    if (j === "ouverture") return setOuvrir(true);
     const maintenant = new Date().toISOString();
-    const p = j === "ouverture" ? await position() : { position: null, refusee: false };
     await changer((x) => ({
       ...x,
-      jalons: { ...x.jalons, [cleJalon(e.id, j)]: { fait_le: maintenant, par: moi, position: p.position, position_refusee: p.refusee, envoye: false } },
+      jalons: { ...x.jalons, [cleJalon(e.id, j)]: { fait_le: maintenant, par: moi, position: null, position_refusee: false, envoye: false } },
     }));
-    if (j === "ouverture") {
-      signaler(
-        p.position ? `Ouverture notée, position relevée (à ${Math.round(p.position.precision)} m près).` : p.refusee ? "Ouverture notée ; position refusée par la tablette." : "Ouverture notée ; position indisponible.",
-      );
-    } else signaler(`${LIBELLES_JALON[j]} : noté à ${heure(maintenant)}.`);
+    signaler(`${LIBELLES_JALON[j]} : noté à ${heure(maintenant)}.`);
   };
   const ouverture = fait("ouverture");
   return (
@@ -158,12 +167,289 @@ function Journee({ e, etat, moi, coffre, changer, signaler }: Omit<Props, "paque
               : `Arrivée à ${heure(ouverture.fait_le)} ; position indisponible.`}
         </p>
       ) : null}
-      {cloture ? <Cloture e={e} etat={etat} moi={moi} coffre={coffre} changer={changer} signaler={signaler} fermer={() => setCloture(false)} /> : null}
+      {ouvrir ? <Ouverture e={e} equipe={equipe} changer={changer} moi={moi} signaler={signaler} fermer={() => setOuvrir(false)} /> : null}
+      {cloture ? <Cloture e={e} equipe={equipe} etat={etat} moi={moi} coffre={coffre} changer={changer} signaler={signaler} fermer={() => setCloture(false)} /> : null}
+      <Presents e={e} etat={etat} />
+      <DocumentsDemandes e={e} etat={etat} moi={moi} changer={changer} signaler={signaler} />
     </div>
   );
 }
 
-function Cloture({ e, etat, moi, coffre, changer, signaler, fermer }: Omit<Props, "paquet"> & { e: EtablissementPaquet; fermer: () => void }) {
+// ─── Liste de présence (EX-RI-E3.1) ────────────────────────────────────────
+
+type Ligne = { cle: string; partie: PartiePresence; nom: string; qualite: string; present: boolean };
+const TAG_PARTIE: Record<PartiePresence, string> = { inspection: "t-cours", etablissement: "t-neutre", expert: "t-reserve", observateur: "t-warn" };
+const memeNom = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+function presencesDe(etat: EtatLocal, etablissement: string, reunion: PresenceLocale["reunion"]) {
+  return (etat.presences ?? []).filter((x) => x.etablissement === etablissement && x.reunion === reunion);
+}
+
+/** Les présents d'une réunion, cochés, et l'ajout d'une personne avec son statut. */
+function ListePresence({ liste, setListe }: { liste: Ligne[]; setListe: (f: (l: Ligne[]) => Ligne[]) => void }) {
+  const [nom, setNom] = useState("");
+  const [qualite, setQualite] = useState("");
+  const [partie, setPartie] = useState<PartiePresence>("etablissement");
+  const deja = nom.trim().length >= 2 && liste.some((x) => memeNom(x.nom, nom));
+  const pret = nom.trim().length >= 2 && qualite.trim().length >= 2 && !deja;
+  const ajouter = () => {
+    setListe((l) => [...l, { cle: crypto.randomUUID(), partie, nom: nom.trim(), qualite: qualite.trim(), present: true }]);
+    setNom("");
+    setQualite("");
+  };
+  return (
+    <>
+      <div className="tr-pr" role="group" aria-label="Présents">
+        {liste.map((x) => (
+          <label key={x.cle} className="check">
+            <input type="checkbox" checked={x.present} onChange={(ev) => setListe((l) => l.map((y) => (y.cle === x.cle ? { ...y, present: ev.target.checked } : y)))} />
+            <span>
+              <b>{x.nom}</b>
+              <small>{x.qualite}</small>
+            </span>
+            <span className={`v-tag ${TAG_PARTIE[x.partie]}`}>{LIBELLES_PARTIE[x.partie]}</span>
+          </label>
+        ))}
+      </div>
+      <div className="tr-pa">
+        <label className="tr-l">
+          <span>Nom</span>
+          <input className="v-input" value={nom} onChange={(x) => setNom(x.target.value)} autoComplete="off" />
+        </label>
+        <label className="tr-l">
+          <span>{partie === "expert" || partie === "observateur" ? "Organisme et qualité" : "Qualité"}</span>
+          <input className="v-input" value={qualite} onChange={(x) => setQualite(x.target.value)} autoComplete="off" />
+        </label>
+        <label className="tr-l">
+          <span>Statut</span>
+          <select className="v-input" value={partie} onChange={(x) => setPartie(x.target.value as PartiePresence)}>
+            {PARTIES_PRESENCE.map((p) => (
+              <option key={p} value={p}>
+                {LIBELLES_PARTIE[p]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="v-btn sm ghost" disabled={!pret} onClick={ajouter}>
+          <Icone n="plus" s={15} />
+          Ajouter
+        </button>
+      </div>
+      {deja ? <p className="v-help">{nom.trim()} est déjà dans la liste.</p> : null}
+    </>
+  );
+}
+
+const versPresences = (liste: Ligne[], etablissement: string, reunion: PresenceLocale["reunion"], maintenant: string): PresenceLocale[] =>
+  liste
+    .filter((x) => x.present)
+    .map((x) => ({ id: crypto.randomUUID(), etablissement, reunion, partie: x.partie, nom: x.nom, qualite: x.qualite, notee_le: maintenant, envoyee: false }));
+
+/** Réunion d'ouverture : les présents et leur statut, puis l'heure et la position. */
+function Ouverture({ e, equipe, moi, changer, signaler, fermer }: Pick<Props, "moi" | "changer" | "signaler"> & { e: EtablissementPaquet; equipe: Equipe; fermer: () => void }) {
+  const [liste, setListe] = useState<Ligne[]>(() => [
+    ...equipe.map((p) => ({ cle: p.id, partie: "inspection" as const, nom: p.nom, qualite: p.principal ? "Inspecteur principal" : "Inspecteur", present: true })),
+    ...(e.responsable.nom ? [{ cle: "responsable", partie: "etablissement" as const, nom: e.responsable.nom, qualite: e.responsable.qualite || "Responsable", present: true }] : []),
+  ]);
+  const presents = liste.filter((x) => x.present);
+  const pret = presents.some((x) => x.partie === "inspection");
+  const valider = async () => {
+    const maintenant = new Date().toISOString();
+    const p = await position();
+    await changer((x) => ({
+      ...x,
+      presences: [...(x.presences ?? []), ...versPresences(liste, e.id, "ouverture", maintenant)],
+      jalons: { ...x.jalons, [cleJalon(e.id, "ouverture")]: { fait_le: maintenant, par: moi, position: p.position, position_refusee: p.refusee, envoye: false } },
+    }));
+    signaler(
+      `Ouverture notée, ${pluriel(presents.length, "présent")}${p.position ? `, position relevée (à ${Math.round(p.position.precision)} m près)` : p.refusee ? " ; position refusée par la tablette" : " ; position indisponible"}.`,
+    );
+    fermer();
+  };
+  return (
+    <div className="tr-clo">
+      <div className="v-kicker">Réunion d&apos;ouverture · liste de présence</div>
+      <p className="v-help">
+        Cochez les présents et précisez le statut de chacun, observateurs compris : la liste est reprise à la clôture et dans le rapport.
+      </p>
+      <ListePresence liste={liste} setListe={setListe} />
+      <div className="tr-a">
+        <button type="button" className="v-btn sm ghost" onClick={fermer}>
+          Annuler
+        </button>
+        <button type="button" className="v-btn sm" disabled={!pret} onClick={() => void valider()}>
+          <Icone n="equipe" s={15} />
+          Noter l&apos;ouverture
+        </button>
+      </div>
+      {pret ? null : <p className="v-help">Un membre de l&apos;équipe d&apos;inspection au moins doit être présent.</p>}
+    </div>
+  );
+}
+
+/** Rappel des présents notés, par réunion. */
+function Presents({ e, etat }: { e: EtablissementPaquet; etat: EtatLocal }) {
+  const reunions = (["ouverture", "cloture"] as const).map((r) => [r, presencesDe(etat, e.id, r)] as const).filter(([, l]) => l.length);
+  if (!reunions.length) return null;
+  return (
+    <div className="tr-ps">
+      {reunions.map(([r, l]) => (
+        <p key={r} className="v-help">
+          <b>Présents à {r === "ouverture" ? "l'ouverture" : "la clôture"}</b> :{" "}
+          {l.map((x, i) => (
+            <span key={x.id}>
+              {i ? ", " : ""}
+              {x.envoyee ? null : <span className="tr-pt" title="À envoyer" />}
+              {x.nom} ({x.qualite}
+              {x.partie === "expert" || x.partie === "observateur" ? `, ${LIBELLES_PARTIE[x.partie].toLowerCase()}` : ""})
+            </span>
+          ))}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+// ─── Documents demandés (EX-RI-E3.2, E3.3) ─────────────────────────────────
+
+function DocumentsDemandes({ e, etat, moi, changer, signaler }: Pick<Props, "etat" | "moi" | "changer" | "signaler"> & { e: EtablissementPaquet }) {
+  const [intitule, setIntitule] = useState("");
+  const docs = (etat.documents ?? []).filter((d) => d.etablissement === e.id);
+  const proposes = (e.documentsProposes ?? []).filter((t) => !docs.some((d) => memeNom(d.intitule, t)));
+  const deja = intitule.trim().length >= 2 && docs.some((d) => memeNom(d.intitule, intitule));
+  const demander = async (t: string) => {
+    const texte = t.trim();
+    if (texte.length < 2 || docs.some((d) => memeNom(d.intitule, texte))) return;
+    await changer((x) => ({
+      ...x,
+      documents: [...(x.documents ?? []), { id: crypto.randomUUID(), etablissement: e.id, intitule: texte, demande_le: new Date().toISOString(), par: moi, envoye: false }],
+    }));
+    setIntitule("");
+    signaler(`Document demandé : ${texte}.`);
+  };
+  return (
+    <div className="jr-d">
+      <span className="v-kicker">Documents demandés</span>
+      {docs.length ? (
+        docs.map((d) => <DocumentDemande key={d.id} d={d} etat={etat} moi={moi} changer={changer} signaler={signaler} />)
+      ) : (
+        <p className="v-help jr-dv">Aucun document demandé pour l&apos;instant.</p>
+      )}
+      {proposes.length ? (
+        <div className="chips jr-dv" role="group" aria-label="Documents demandés d'habitude">
+          {proposes.map((t) => (
+            <button key={t} type="button" className="chip" onClick={() => void demander(t)}>
+              <Icone n="plus" s={13} />
+              {t}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div className="jr-da">
+        <input
+          className="v-input"
+          value={intitule}
+          placeholder="Autre document demandé…"
+          aria-label="Document demandé"
+          onChange={(x) => setIntitule(x.target.value)}
+          onKeyDown={(x) => {
+            if (x.key === "Enter") void demander(intitule);
+          }}
+        />
+        <button type="button" className="v-btn sm ghost" disabled={intitule.trim().length < 2 || deja} onClick={() => void demander(intitule)}>
+          Demander
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function DocumentDemande({
+  d,
+  etat,
+  moi,
+  changer,
+  signaler,
+}: Pick<Props, "etat" | "moi" | "changer" | "signaler"> & { d: EtatLocal["documents"][number] }) {
+  const courant = etatCourant((etat.etatsDocuments ?? []).filter((x) => x.document === d.id));
+  const [choix, setChoix] = useState<EtatDocumentSite | null>(null);
+  const [observation, setObservation] = useState("");
+  const noter = async (x: EtatDocumentSite, obs: string | null) => {
+    const erreur = controlerEtatDocument(x, obs);
+    if (erreur) return signaler(erreur, "warn");
+    await changer((y) => ({
+      ...y,
+      etatsDocuments: [
+        ...(y.etatsDocuments ?? []),
+        { id: crypto.randomUUID(), document: d.id, etat: x, observation: obs?.trim() || null, note_le: new Date().toISOString(), par: moi, envoye: false },
+      ],
+    }));
+    setChoix(null);
+    setObservation("");
+    signaler(x === "refuse" ? `Accès refusé consigné : ${d.intitule}. À retenir comme écart au rapport.` : `${d.intitule} : ${LIBELLES_ETAT_DOCUMENT[x].toLowerCase()}.`, x === "refuse" ? "warn" : "ok");
+  };
+  const choisir = (x: EtatDocumentSite) => {
+    if (x === courant?.etat) return;
+    if (x === "fourni") void noter(x, null);
+    else setChoix(x);
+  };
+  return (
+    <div className="jr-dl">
+      <div className="tb-h">
+        <span>
+          <b>{d.intitule}</b>
+          <small>
+            {" "}
+            demandé à {heure(d.demande_le)}
+            {d.par !== moi ? ` par ${d.par}` : ""}
+            {d.envoye ? "" : " · à envoyer"}
+          </small>
+        </span>
+        {courant ? <span className={`v-tag ${NIVEAU_ETAT_DOCUMENT[courant.etat]}`}>{LIBELLES_ETAT_DOCUMENT[courant.etat]}</span> : <span className="v-tag t-neutre">En attente</span>}
+      </div>
+      {courant?.observation ? <span className="v-help">{courant.observation}</span> : null}
+      <div className="chips" role="group" aria-label={`État : ${d.intitule}`}>
+        {ETATS_DOCUMENT_SITE.map((x) => (
+          <button key={x} type="button" className="chip" aria-pressed={(choix ?? courant?.etat) === x} onClick={() => choisir(x)}>
+            {LIBELLES_ETAT_DOCUMENT[x]}
+          </button>
+        ))}
+      </div>
+      {choix ? (
+        <div className="jr-do">
+          <textarea
+            className="v-input"
+            rows={2}
+            autoFocus
+            value={observation}
+            onChange={(x) => setObservation(x.target.value)}
+            placeholder={choix === "refuse" ? "Ce qui a été refusé, par qui, le motif donné (obligatoire)" : "Observation (facultative)"}
+            aria-label={`Observation : ${d.intitule}`}
+          />
+          <div className="tr-a">
+            <button type="button" className="v-btn sm ghost" onClick={() => setChoix(null)}>
+              Annuler
+            </button>
+            <button type="button" className="v-btn sm" disabled={controlerEtatDocument(choix, observation) !== null} onClick={() => void noter(choix, observation)}>
+              {choix === "refuse" ? "Consigner le refus" : "Noter : non fourni"}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Cloture({ e, equipe, etat, moi, coffre, changer, signaler, fermer }: Omit<Props, "paquet"> & { e: EtablissementPaquet; equipe: Equipe; fermer: () => void }) {
+  // La liste de l'ouverture est reprise : on coche les présents, on ajoute les nouveaux venus.
+  const [liste, setListe] = useState<Ligne[]>(() => {
+    const ouverture = presencesDe(etat, e.id, "ouverture");
+    if (ouverture.length) return ouverture.map((x) => ({ cle: x.id, partie: x.partie, nom: x.nom, qualite: x.qualite, present: true }));
+    return [
+      ...equipe.map((p) => ({ cle: p.id, partie: "inspection" as const, nom: p.nom, qualite: p.principal ? "Inspecteur principal" : "Inspecteur", present: true })),
+      ...(e.responsable.nom ? [{ cle: "responsable", partie: "etablissement" as const, nom: e.responsable.nom, qualite: e.responsable.qualite || "Responsable", present: true }] : []),
+    ];
+  });
   const [nom, setNom] = useState(e.responsable.nom ?? "");
   const [qualite, setQualite] = useState(e.responsable.qualite ?? "");
   const [refus, setRefus] = useState(false);
@@ -185,6 +471,7 @@ function Cloture({ e, etat, moi, coffre, changer, signaler, fermer }: Omit<Props
     await changer((x) => ({
       ...x,
       fichiers: fichier ? [...x.fichiers, fichier] : x.fichiers,
+      presences: [...(x.presences ?? []), ...versPresences(liste, e.id, "cloture", maintenant)],
       signatures: [
         ...x.signatures,
         { id, etablissement: e.id, objet: "cloture", mesure: null, role: null, nom: nom.trim(), qualite: qualite.trim(), refus, motif_refus: refus ? motif.trim() || null : null, fichier: fichier?.id ?? null, signee_le: maintenant, envoyee: false },
@@ -196,7 +483,9 @@ function Cloture({ e, etat, moi, coffre, changer, signaler, fermer }: Omit<Props
   };
   return (
     <div className="tr-clo">
-      <div className="v-kicker">Réunion de clôture · liste des écarts lue au responsable</div>
+      <div className="v-kicker">Réunion de clôture · présents</div>
+      <ListePresence liste={liste} setListe={setListe} />
+      <div className="v-kicker">Liste des écarts lue au responsable</div>
       {ecarts.length ? (
         <ol className="tr-ec">
           {ecarts.map(({ p, k }) => (

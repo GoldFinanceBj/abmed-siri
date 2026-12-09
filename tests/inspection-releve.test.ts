@@ -151,7 +151,8 @@ describe.skipIf(!ESSAI_PG_URL || !S3)("relevé de terrain (base et stockage rée
     expect(e).toMatchObject({ nom: "Pharmacie Fictive du Marché", responsable: { nom: "Dr Fictif", qualite: "Pharmacien titulaire" }, niveauRisque: "moyen" });
     expect(e.autorisations).toEqual([{ type: "licence", numero: "LIC-FICT-01", statut: "valide", expire_le: null }]);
     expect(e.grille!.map((x) => x.code)).toEqual(["pharmacien_titulaire", "registre_stupefiants", "thermosensibles", "preparations", "affichage"]);
-    expect(e.releve).toEqual({ constats: {}, jalons: {}, photos: {}, signatures: 0 });
+    expect(e.releve).toEqual({ constats: {}, jalons: {}, photos: {}, signatures: 0, presences: [], documents: [] });
+    expect(e.documentsProposes).toEqual(PARAMETRE_EXEMPLE.grilles.OFFICINE!.documents);
     expect(p.produits.map((x) => [x.nom, x.substances, x.amm?.statut])).toEqual([
       ["Paracétamol Fictif 500 mg", "paracétamol 500 mg", "valide"],
       ["Sirop Fictif retiré", "", "retiree"],

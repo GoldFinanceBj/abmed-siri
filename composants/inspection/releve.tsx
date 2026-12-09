@@ -1,9 +1,10 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { Icone } from "@/composants/icones";
 import { formatHorodatage, pluriel } from "@/lib/format";
 import type { Grille } from "@/modules/inspection/regles";
-import { LIBELLES_JALON } from "@/modules/inspection/releve-regles";
-import type { ReleveEtablissement } from "@/modules/inspection/releve";
+import { LIBELLES_ETAT_DOCUMENT, LIBELLES_JALON, LIBELLES_PARTIE, NIVEAU_ETAT_DOCUMENT, type PartiePresence } from "@/modules/inspection/releve-regles";
+import type { DocumentSite, ReleveEtablissement } from "@/modules/inspection/releve";
 
 type Etablissement = { id: string; nom: string; categorie: string };
 
@@ -112,6 +113,12 @@ export function ReleveTerrain({
                         {` · recueillie par ${sig.par}`}
                       </span>
                     ) : null}
+                    {r.presences.length || r.documents.length ? (
+                      <details className="rt-pd">
+                        <summary className="v-help">{resumePresencesDocuments(r)}</summary>
+                        <PresentsEtDocuments presences={r.presences} documents={r.documents} fuseau={fuseau} />
+                      </details>
+                    ) : null}
                     {tranches ? (
                       <span className="v-help">
                         {pluriel(tranches, "version")} écartée{tranches > 1 ? "s" : ""} après un conflit entre tablettes, conservée{tranches > 1 ? "s" : ""} au
@@ -130,5 +137,81 @@ export function ReleveTerrain({
       )}
       <p className="v-help">Le relevé s&apos;inscrit en ajout seul : une saisie corrigée sur la tablette crée une nouvelle version, l&apos;ancienne reste.</p>
     </section>
+  );
+}
+
+const TAG_PARTIE: Record<PartiePresence, string> = { inspection: "t-cours", etablissement: "t-neutre", expert: "t-reserve", observateur: "t-warn" };
+
+function resumePresencesDocuments(r: Pick<ReleveEtablissement, "presences" | "documents">): string {
+  const ouv = r.presences.filter((x) => x.reunion === "ouverture").length;
+  const clo = r.presences.filter((x) => x.reunion === "cloture").length;
+  const refuses = r.documents.filter((d) => d.etat?.etat === "refuse").length;
+  return [
+    ouv ? `${pluriel(ouv, "présent")} à l'ouverture` : null,
+    clo ? `${clo} à la clôture` : null,
+    r.documents.length ? pluriel(r.documents.length, "document demandé", "documents demandés") : null,
+    refuses ? `${refuses} accès refusé${refuses > 1 ? "s" : ""}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** Liste de présence par réunion, puis documents demandés et leur état courant (relevé de terrain, rapport). */
+export function PresentsEtDocuments({
+  presences,
+  documents,
+  fuseau,
+  refus,
+}: {
+  presences: ReleveEtablissement["presences"];
+  documents: DocumentSite[];
+  fuseau: string;
+  /** Ce qu'on propose devant un accès refusé (le verser au rapport comme écart). */
+  refus?: (d: DocumentSite) => ReactNode;
+}) {
+  const reunions = (["ouverture", "cloture"] as const).map((r) => [r, presences.filter((x) => x.reunion === r)] as const).filter(([, l]) => l.length);
+  return (
+    <div className="rt-pl">
+      {reunions.map(([r, l]) => (
+        <div key={r}>
+          <div className="v-kicker">
+            Présents à {r === "ouverture" ? "l'ouverture" : "la clôture"} · noté le {formatHorodatage(l[0]!.notee_le, fuseau)} par {l[0]!.par}
+          </div>
+          <ul className="rt-li">
+            {l.map((x) => (
+              <li key={x.id}>
+                <span>
+                  <b>{x.nom}</b>
+                  <small>{x.qualite}</small>
+                </span>
+                <span className={`v-tag ${TAG_PARTIE[x.partie]}`}>{LIBELLES_PARTIE[x.partie]}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {documents.length ? (
+        <div>
+          <div className="v-kicker">Documents demandés sur site</div>
+          <ul className="rt-li">
+            {documents.map((d) => (
+              <li key={d.id}>
+                <span>
+                  <b>{d.intitule}</b>
+                  <small>
+                    {" "}
+                    demandé le {formatHorodatage(d.demande_le, fuseau)} par {d.par}
+                    {d.etat ? ` · ${LIBELLES_ETAT_DOCUMENT[d.etat.etat].toLowerCase()} noté le ${formatHorodatage(d.etat.note_le, fuseau)}` : ""}
+                  </small>
+                  {d.etat?.observation ? <small className="rt-o">{d.etat.observation}</small> : null}
+                  {d.etat?.etat === "refuse" && refus ? refus(d) : null}
+                </span>
+                {d.etat ? <span className={`v-tag ${NIVEAU_ETAT_DOCUMENT[d.etat.etat]}`}>{LIBELLES_ETAT_DOCUMENT[d.etat.etat]}</span> : <span className="v-tag t-neutre">En attente</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+    </div>
   );
 }

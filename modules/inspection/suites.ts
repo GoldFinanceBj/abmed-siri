@@ -20,6 +20,8 @@ import { ficheMission, type EtablissementMission, type FicheMission } from "@/mo
 import { finInspection, inscrireEtapeRapport, type ContexteRapport } from "@/modules/inspection/rapport";
 import { codesEcarts, trierEcarts } from "@/modules/inspection/rapport-regles";
 import { GRAVITES, LIBELLES_GRAVITE, type Gravite, type Parametre } from "@/modules/inspection/regles";
+import { presencesEtDocuments } from "@/modules/inspection/releve";
+import { LIBELLES_ETAT_DOCUMENT, LIBELLES_PARTIE } from "@/modules/inspection/releve-regles";
 import {
   CANAUX,
   controlerAvis,
@@ -269,6 +271,11 @@ export async function valeursSuites(
   const compte = (g: Gravite) => ecarts.filter((x) => x.gravite === g).length;
   const fin = await finInspection(tx, f, e.id, ctx.fuseau);
   const d = delaisPlan(p.plan, e.categorie);
+  const site = (await presencesEtDocuments(tx, f.id)).get(e.id) ?? { presences: [], documents: [] };
+  const presents = (["ouverture", "cloture"] as const)
+    .map((r) => [r, site.presences.filter((x) => x.reunion === r)] as const)
+    .filter(([, l]) => l.length)
+    .map(([r, l]) => `${r === "ouverture" ? "Ouverture" : "Clôture"} : ${l.map((x) => `${x.nom}, ${x.qualite} (${LIBELLES_PARTIE[x.partie].toLowerCase()})`).join(" ; ")}`);
   const principal = f.equipe[0]?.nom ?? "";
   return {
     ...(await valeursEtablissement(tx, e.id)),
@@ -287,6 +294,12 @@ export async function valeursSuites(
       ? ecarts.map((x) => `${x.code} — ${LIBELLES_GRAVITE[x.gravite]} — ${un(x.constat)} (${x.texte}${x.article ? `, ${x.article}` : ""})`).join("\n")
       : "Aucun écart relevé.",
     "rapport.nombre_ecarts": GRAVITES.map((g) => `${compte(g)} ${LIBELLES_GRAVITE[g].toLowerCase()}${compte(g) > 1 ? "s" : ""}`).join(", "),
+    "rapport.presents": presents.length ? presents.join("\n") : "Liste de présence non relevée sur la tablette.",
+    "rapport.documents": site.documents.length
+      ? site.documents
+          .map((x) => `${un(x.intitule)} — ${x.etat ? LIBELLES_ETAT_DOCUMENT[x.etat.etat].toLowerCase() : "en attente"}${x.etat?.observation ? ` : ${un(x.etat.observation)}` : ""}`)
+          .join("\n")
+      : "Aucun document demandé sur site.",
     "rapport.approuve_le": r!.approuve_le ? formatDate(aujourdhui(r!.approuve_le, ctx.fuseau)) : "",
     "rapport.approuve_par": r!.approuve_nom ?? "",
     "plan.reponse_jours": String(d.reponse),

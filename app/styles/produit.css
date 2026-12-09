@@ -625,6 +625,20 @@ a.cherche{text-decoration:none}
 .jr-s li.c button{color:var(--ink);border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-l)}.jr-s li.c i{background:var(--accent);color:#fff}
 .jr-x{display:flex;align-items:center;gap:6px;margin:0}
 .tr-clo{display:grid;gap:12px;padding-top:12px;border-top:1px dashed var(--line)}
+/* Liste de présence (ouverture, clôture) et documents demandés sur site */
+.tr-pr{display:grid}
+.tr-pr .check{align-items:center}
+.tr-pr .check>span:first-of-type{flex:1;min-width:0;display:grid;line-height:1.3}
+.tr-pr .check small,.jr-dl small{color:var(--ink-3);font-size:12.5px}
+.tr-pa{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 170px auto;gap:8px;align-items:end}
+@media (max-width:700px){.tr-pa{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.tr-ps{display:grid;gap:4px}
+.tr-ps p{margin:0}
+.jr-dv,.jr-dl,.jr-da{grid-column:1/-1}
+.jr-dl{display:grid;gap:6px;padding:10px 0;border-bottom:1px solid var(--line-2)}
+.jr-da{display:flex;flex-wrap:wrap;gap:8px;padding-top:10px}
+.jr-da .v-input{flex:1;min-width:200px}
+.jr-do{display:grid;gap:8px}
 .tr-ec{margin:0;padding-left:20px;display:grid;gap:4px}
 .tr-u{display:grid;gap:12px}
 .tr-u .pa-p{margin:0}
@@ -744,4 +758,12 @@ a.cherche{text-decoration:none}
 /* Décisions et suites : détail et gestes d'une alerte ou d'une mesure, sous la ligne de la carte. */
 .al-x,.mc-x{grid-column:1/-1;display:grid;gap:8px;margin:0}
 .mc-x p{margin:0}
-
+/* Présents et documents demandés : fiche mission (relevé) et rapport */
+.rt-pd summary{cursor:pointer}
+.rt-pl{display:grid;gap:12px;margin-top:8px}
+.rt-li{list-style:none;margin:6px 0 0;padding:0;display:grid}
+.rt-li li{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:7px 0;border-bottom:1px solid var(--line-2);font-size:14px}
+.rt-li li>span:first-child{min-width:0;display:grid;gap:2px;line-height:1.35}
+.rt-li small{color:var(--ink-3);font-size:12.5px}
+.rt-li .rt-o{color:var(--ink-2)}
+.rt-li li>.v-tag{flex-shrink:0}

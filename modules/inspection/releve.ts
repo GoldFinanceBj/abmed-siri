@@ -9,7 +9,7 @@ import type { CodePays } from "@/lib/pays";
 import type { Stockage } from "@/lib/stockage";
 import type { ReglageAntivirus } from "@/modules/ged/analyse";
 import { analyserFlux } from "@/modules/ged/antivirus";
-import { demanderProcesVerbaux, inscrireActionsImmediates } from "@/modules/inspection/mesures";
+import { demanderProcesVerbaux, inscrireActionsImmediates, jourDeTablette } from "@/modules/inspection/mesures";
 import { ficheMission, type FicheMission, type Personne } from "@/modules/inspection/missions";
 import { slugMission } from "@/modules/inspection/programmation";
 import type { Gravite, PointGrille } from "@/modules/inspection/regles";
@@ -22,7 +22,10 @@ import {
   TAILLE_MAX_PHOTO,
   TAILLE_MAX_SIGNATURE,
   type Courant,
+  type EtatDocumentSite,
   type Jalon,
+  type PartiePresence,
+  type Reunion,
   type StatutConstat,
 } from "@/modules/inspection/releve-regles";
 
@@ -122,12 +125,27 @@ export type EtablissementPaquet = {
   autorisations: { type: string; numero: string; statut: string; expire_le: string | null }[];
   historique: { reference: string; type: string; debut: string; fin: string; statut: string }[];
   grille: PointGrille[] | null;
+  /** Documents demandés d'habitude pour cette catégorie (réglages), proposés sur la tablette ; absents d'un paquet ancien. */
+  documentsProposes?: string[];
   releve: {
     constats: Record<string, ConstatServeur>;
     jalons: Partial<Record<Jalon, { fait_le: string; par: string }>>;
     photos: Record<string, number>;
     signatures: number;
+    /** Présents notés aux réunions (absents d'un paquet ancien). */
+    presences?: PresenceSite[];
+    /** Documents demandés sur site et leur état courant (absents d'un paquet ancien). */
+    documents?: DocumentSite[];
   };
+};
+
+export type PresenceSite = { id: string; reunion: Reunion; partie: PartiePresence; nom: string; qualite: string };
+export type DocumentSite = {
+  id: string;
+  intitule: string;
+  demande_le: string;
+  par: string;
+  etat: { id: string; etat: EtatDocumentSite; observation: string | null; note_le: string; par: string } | null;
 };
 
 export type ProduitPaquet = {
@@ -162,6 +180,45 @@ export type Paquet = {
   etablissements: EtablissementPaquet[];
   produits: ProduitPaquet[];
 };
+
+/** Présents et documents demandés d'une mission, par établissement (ordre de la liste : réunion, puis équipe, établissement, experts, observateurs). */
+export async function presencesEtDocuments(sql: Executeur, missionId: string): Promise<Map<string, { presences: (PresenceSite & { notee_le: Date; par: string })[]; documents: DocumentSite[] }>> {
+  const presences = await sql<{ id: string; etablissement_id: string; reunion: Reunion; partie: PartiePresence; nom: string; qualite: string; notee_le: Date; par: string }[]>`
+    select p.id, p.etablissement_id, p.reunion, p.partie, p.nom, p.qualite, p.notee_le, concat_ws(' ', c.prenom, c.nom) as par
+    from visite_presence p join compte c on c.id = p.notee_par
+    where p.mission_id = ${missionId}
+    order by array_position(array['ouverture', 'cloture'], p.reunion), array_position(array['inspection', 'etablissement', 'expert', 'observateur'], p.partie), p.notee_le, p.nom`;
+  const documents = await sql<
+    { id: string; etablissement_id: string; intitule: string; demande_le: Date; par: string; etat_id: string | null; etat: EtatDocumentSite | null; observation: string | null; note_le: Date | null; etat_par: string | null }[]
+  >`
+    select d.id, d.etablissement_id, d.intitule, d.demande_le, concat_ws(' ', c.prenom, c.nom) as par,
+           e.id as etat_id, e.etat, e.observation, e.note_le, nullif(concat_ws(' ', ce.prenom, ce.nom), '') as etat_par
+    from visite_document d join compte c on c.id = d.demande_par
+    left join lateral (
+      select x.id, x.etat, x.observation, x.note_le, x.note_par from visite_document_etat x
+      where x.document_id = d.id order by x.note_le desc, x.recu_le desc limit 1
+    ) e on true
+    left join compte ce on ce.id = e.note_par
+    where d.mission_id = ${missionId}
+    order by d.demande_le, d.intitule`;
+  const r = new Map<string, { presences: (PresenceSite & { notee_le: Date; par: string })[]; documents: DocumentSite[] }>();
+  const de = (e: string) => {
+    let x = r.get(e);
+    if (!x) r.set(e, (x = { presences: [], documents: [] }));
+    return x;
+  };
+  for (const { etablissement_id, ...p } of presences) de(etablissement_id).presences.push(p);
+  for (const d of documents) {
+    de(d.etablissement_id).documents.push({
+      id: d.id,
+      intitule: d.intitule,
+      demande_le: d.demande_le.toISOString(),
+      par: d.par,
+      etat: d.etat_id ? { id: d.etat_id, etat: d.etat!, observation: d.observation, note_le: d.note_le!.toISOString(), par: d.etat_par ?? "" } : null,
+    });
+  }
+  return r;
+}
 
 /** Plafond du référentiel des produits emporté sur la tablette. */
 const PRODUITS_MAX = 20000;
@@ -220,6 +277,7 @@ export async function paquetMission(ctx: Contexte, reference: string): Promise<P
     where mission_id = ${f.id} and nature = 'photo' group by etablissement_id, point`;
   const signatures = await sql<{ etablissement_id: string; n: number }[]>`
     select etablissement_id, count(*)::int as n from visite_signature where mission_id = ${f.id} and objet = 'cloture' group by etablissement_id`;
+  const pd = await presencesEtDocuments(sql, f.id);
 
   const produits = await sql<{ id: string; nom: string; forme: string | null; substances: string | null; titulaire: string | null; numero: string | null; statut: string | null; expire_le: string | null }[]>`
     select p.id, p.nom, p.forme, coalesce(o.sigle, o.raison_sociale) as titulaire,
@@ -273,6 +331,7 @@ export async function paquetMission(ctx: Contexte, reference: string): Promise<P
         autorisations: autorisations.filter((a) => a.etablissement_id === e.id).map(({ etablissement_id: _, ...a }) => a),
         historique: historique.filter((h) => h.etablissement_id === e.id).slice(0, 10).map(({ etablissement_id: _, ...h }) => h),
         grille: grilleDe(f, e.categorie),
+        documentsProposes: f.parametre.parametre.grilles[e.categorie]?.documents ?? [],
         releve: {
           constats: Object.fromEntries(
             [...courants.values()].filter((k) => k.etablissement === e.id).map(({ etablissement: _, point, ...k }) => [point, k]),
@@ -280,6 +339,8 @@ export async function paquetMission(ctx: Contexte, reference: string): Promise<P
           jalons: Object.fromEntries(jalons.filter((j) => j.etablissement_id === e.id).map((j) => [j.jalon, { fait_le: j.fait_le.toISOString(), par: j.par }])),
           photos: Object.fromEntries(photos.filter((p) => p.etablissement_id === e.id).map((p) => [p.point, p.n])),
           signatures: signatures.find((s) => s.etablissement_id === e.id)?.n ?? 0,
+          presences: (pd.get(e.id)?.presences ?? []).map(({ notee_le: _n, par: _p, ...x }) => x),
+          documents: pd.get(e.id)?.documents ?? [],
         },
       })),
     produits: produits.map((p) => ({
@@ -445,6 +506,9 @@ export type BilanSynchronisation = {
   signatures: number;
   alertes: number;
   mesures: number;
+  presences: number;
+  documents_demandes: number;
+  etats_documents: number;
   /** Procès-verbaux demandés, à produire après la réponse (retirés avant l'envoi à la tablette). */
   documents: string[];
 };
@@ -460,6 +524,15 @@ export async function synchroniser(ctx: Contexte, reference: string, brut: unkno
   for (const g of s.signatures) etablissementDe(f, g.etablissement);
   for (const a of s.alertes) etablissementDe(f, a.etablissement);
   for (const m of s.mesures) etablissementDe(f, m.etablissement);
+  for (const x of s.presences) {
+    etablissementDe(f, x.etablissement);
+    jourDeTablette(f, x.notee_le, ctx.jour, ctx.fuseau, "Une présence");
+  }
+  for (const d of s.documents) {
+    etablissementDe(f, d.etablissement);
+    jourDeTablette(f, d.demande_le, ctx.jour, ctx.fuseau, "Un document demandé");
+  }
+  for (const e of s.etats_documents) jourDeTablette(f, e.note_le, ctx.jour, ctx.fuseau, "L'état d'un document demandé");
 
   return sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext(${"releve:" + f.id}))`;
@@ -534,11 +607,39 @@ export async function synchroniser(ctx: Contexte, reference: string, brut: unkno
     }
     const pv = await demanderProcesVerbaux(tx, ctx, f, actions.mesures);
 
+    // Présents (une personne une fois par réunion, même notée par deux tablettes), documents demandés, puis leurs états.
+    let presences = 0;
+    for (const x of s.presences) {
+      const r = await tx`
+        insert into visite_presence (id, mission_id, etablissement_id, reunion, partie, nom, qualite, notee_le, notee_par)
+        values (${x.id}, ${f.id}, ${x.etablissement}, ${x.reunion}, ${x.partie}, ${x.nom}, ${x.qualite}, ${x.notee_le}, ${ctx.compte.id})
+        on conflict do nothing`;
+      presences += r.count;
+    }
+    let documentsDemandes = 0;
+    for (const d of s.documents) {
+      const r = await tx`
+        insert into visite_document (id, mission_id, etablissement_id, intitule, demande_le, demande_par)
+        values (${d.id}, ${f.id}, ${d.etablissement}, ${d.intitule}, ${d.demande_le}, ${ctx.compte.id})
+        on conflict (id) do nothing`;
+      documentsDemandes += r.count;
+    }
+    let etatsDocuments = 0;
+    for (const e of s.etats_documents) {
+      const [d] = await tx`select 1 from visite_document where id = ${e.document} and mission_id = ${f.id}`;
+      if (!d) throw new ErreurMetier("Un document demandé n'est pas encore arrivé : synchronisez de nouveau.");
+      const r = await tx`
+        insert into visite_document_etat (id, document_id, etat, observation, note_le, note_par)
+        values (${e.id}, ${e.document}, ${e.etat}, ${e.observation}, ${e.note_le}, ${ctx.compte.id})
+        on conflict (id) do nothing`;
+      etatsDocuments += r.count;
+    }
+
     const conflits = resultats.filter((r) => r.resultat === "conflit").length;
     const enregistres = resultats.filter((r) => r.resultat === "enregistre").length;
     const alertes = actions.alertes.length;
     const mesures = actions.mesures.length;
-    if (jalons || enregistres || conflits || arbitrages || signatures || alertes || mesures) {
+    if (jalons || enregistres || conflits || arbitrages || signatures || alertes || mesures || presences || documentsDemandes || etatsDocuments) {
       await journaliser(tx, [
         ...pv.evenements,
         {
@@ -547,11 +648,34 @@ export async function synchroniser(ctx: Contexte, reference: string, brut: unkno
           adresseIp: ctx.adresseIp,
           entite: "mission",
           entiteId: f.id,
-          details: { geste: "synchronisation", jalons, constats: enregistres, conflits, arbitrages, signatures, alertes, mesures },
+          details: {
+            geste: "synchronisation",
+            jalons,
+            constats: enregistres,
+            conflits,
+            arbitrages,
+            signatures,
+            alertes,
+            mesures,
+            presences,
+            documents_demandes: documentsDemandes,
+            etats_documents: etatsDocuments,
+          },
         },
       ]);
     }
-    return { constats: resultats, conflits, jalons, signatures, alertes, mesures, documents: pv.documents };
+    return {
+      constats: resultats,
+      conflits,
+      jalons,
+      signatures,
+      alertes,
+      mesures,
+      presences,
+      documents_demandes: documentsDemandes,
+      etats_documents: etatsDocuments,
+      documents: pv.documents,
+    };
   });
 }
 
@@ -567,6 +691,8 @@ export type ReleveEtablissement = {
   jalons: { jalon: Jalon; fait_le: Date; par: string; position: { latitude: number; longitude: number; precision: number | null } | null; refusee: boolean }[];
   photos: { point: string; n: number; enAttente: number; bloquees: number }[];
   signatures: { nom: string; qualite: string; refus: boolean; motif: string | null; signee_le: Date; par: string }[];
+  presences: (PresenceSite & { notee_le: Date; par: string })[];
+  documents: DocumentSite[];
 };
 
 /** Le relevé synchronisé d'une mission, par établissement (les droits de lecture sont vérifiés par l'appelant). */
@@ -591,7 +717,7 @@ export async function releveDeMission(sql: Sql, missionId: string): Promise<Map<
   const r = new Map<string, ReleveEtablissement>();
   const de = (e: string) => {
     let x = r.get(e);
-    if (!x) r.set(e, (x = { constats: [], jalons: [], photos: [], signatures: [] }));
+    if (!x) r.set(e, (x = { constats: [], jalons: [], photos: [], signatures: [], presences: [], documents: [] }));
     return x;
   };
   for (const k of courants.values()) {
@@ -614,6 +740,7 @@ export async function releveDeMission(sql: Sql, missionId: string): Promise<Map<
   for (const s of signatures) {
     de(s.etablissement_id).signatures.push({ nom: s.nom, qualite: s.qualite, refus: s.refus, motif: s.motif_refus, signee_le: s.signee_le, par: s.par });
   }
+  for (const [e, x] of await presencesEtDocuments(sql, missionId)) Object.assign(de(e), x);
   return r;
 }
 

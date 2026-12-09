@@ -162,9 +162,59 @@ describe("état local du relevé", () => {
   });
 
   it("un état gardé par une version antérieure de la tablette est complété", () => {
-    const ancien = { ...etatInitial(paquet()), alertes: undefined, mesures: undefined } as unknown as EtatLocal;
+    const ancien = { ...etatInitial(paquet()), alertes: undefined, mesures: undefined, presences: undefined, documents: undefined, etatsDocuments: undefined } as unknown as EtatLocal;
     const e = complet(ancien);
-    expect(e).toMatchObject({ alertes: [], mesures: [] });
+    expect(e).toMatchObject({ alertes: [], mesures: [], presences: [], documents: [], etatsDocuments: [] });
     expect(enAttente(e).total).toBe(0);
+  });
+
+  it("présents, documents demandés et leurs états partent, puis reviennent du serveur sans doublon", () => {
+    const D = "22222222-2222-4222-8222-222222222222";
+    let e = etatInitial(paquet());
+    e = {
+      ...e,
+      presences: [
+        { id: "33333333-3333-4333-8333-333333333331", etablissement: E, reunion: "ouverture", partie: "inspection", nom: "Koffi Fictif", qualite: "Inspecteur principal", notee_le: T0, envoyee: false },
+        { id: "33333333-3333-4333-8333-333333333332", etablissement: E, reunion: "ouverture", partie: "observateur", nom: "Obs Fictif", qualite: "Ordre des pharmaciens", notee_le: T0, envoyee: false },
+      ],
+      documents: [{ id: D, etablissement: E, intitule: "Registre des stupéfiants", demande_le: T0, par: "Koffi Fictif", envoye: false }],
+      etatsDocuments: [{ id: "44444444-4444-4444-8444-444444444441", document: D, etat: "refuse", observation: "Le titulaire refuse l'accès.", note_le: T1, par: "Koffi Fictif", envoye: false }],
+    };
+    // Le document et son état ne comptent qu'une fois.
+    expect(enAttente(e)).toMatchObject({ presences: 2, documents: 1, total: 3 });
+    const charge = chargeSynchro(e);
+    expect(schemaSynchronisation.safeParse(charge).success).toBe(true);
+    expect(charge.presences.map((x) => x.nom)).toEqual(["Koffi Fictif", "Obs Fictif"]);
+    expect(charge.documents).toEqual([{ id: D, etablissement: E, intitule: "Registre des stupéfiants", demande_le: T0 }]);
+    expect(charge.etats_documents).toEqual([{ id: "44444444-4444-4444-8444-444444444441", document: D, etat: "refuse", observation: "Le titulaire refuse l'accès.", note_le: T1 }]);
+    // Un état noté pendant l'envoi attend le suivant.
+    const pendant = { ...e, etatsDocuments: [...e.etatsDocuments, { id: "44444444-4444-4444-8444-444444444442", document: D, etat: "fourni" as const, observation: null, note_le: T2, par: "Koffi Fictif", envoye: false }] };
+    e = appliquerBilan(pendant, charge, { constats: [] }, T2);
+    expect(enAttente(e)).toMatchObject({ presences: 0, documents: 1 });
+    // Le serveur renvoie les présents (une autre tablette avait noté « Koffi Fictif » sous un autre identifiant) et l'état courant.
+    const autre = { ...e, presences: [...e.presences, { id: "33333333-3333-4333-8333-333333333339", etablissement: E, reunion: "cloture" as const, partie: "inspection" as const, nom: "koffi fictif ", qualite: "Inspecteur", notee_le: T2, envoyee: false }] };
+    const f = fusionnerPaquet(
+      autre,
+      paquet({
+        presences: [
+          { id: "55555555-5555-4555-8555-555555555551", reunion: "ouverture", partie: "inspection", nom: "Koffi Fictif", qualite: "Inspecteur principal" },
+          { id: "55555555-5555-4555-8555-555555555552", reunion: "ouverture", partie: "observateur", nom: "Obs Fictif", qualite: "Ordre des pharmaciens" },
+          { id: "55555555-5555-4555-8555-555555555553", reunion: "cloture", partie: "inspection", nom: "Koffi Fictif", qualite: "Inspecteur principal" },
+        ],
+        documents: [
+          { id: D, intitule: "Registre des stupéfiants", demande_le: T0, par: "Koffi Fictif", etat: { id: "44444444-4444-4444-8444-444444444441", etat: "refuse", observation: "Le titulaire refuse l'accès.", note_le: T1, par: "Koffi Fictif" } },
+        ],
+      }),
+    );
+    expect(f.presences.map((x) => [x.reunion, x.nom, x.envoyee])).toEqual([
+      ["ouverture", "Koffi Fictif", true],
+      ["ouverture", "Obs Fictif", true],
+      ["cloture", "Koffi Fictif", true],
+    ]);
+    expect(f.documents).toHaveLength(1);
+    expect(f.etatsDocuments.map((x) => [x.etat, x.envoye])).toEqual([
+      ["refuse", true],
+      ["fourni", false],
+    ]);
   });
 });

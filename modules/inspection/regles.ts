@@ -62,6 +62,10 @@ const grille = z.object({
   /** Durée sur site au barème (agenda et charge des missions). */
   duree: z.object({ valeur: entier(1, 365), unite: z.enum(["heures", "jours"]) }),
   points: z.array(point).min(1, "Une grille a au moins un point de contrôle.").max(200),
+  /** Documents demandés d'habitude sur site : proposés sur la tablette, qui en ajoute d'autres (EX-RI-E3.3). */
+  documents: z
+    .preprocess((v) => (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x.trim() : x)).filter((x) => x !== "") : v), z.array(texte(2, 300)).max(40))
+    .default([]),
 });
 
 const conclusion = z.object({

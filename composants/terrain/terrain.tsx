@@ -340,7 +340,7 @@ export function Terrain({ production }: { production: boolean }) {
   );
 }
 
-const ZERO: Attente = { constats: 0, jalons: 0, photos: 0, signatures: 0, alertes: 0, mesures: 0, conflits: 0, total: 0 };
+const ZERO: Attente = { constats: 0, jalons: 0, photos: 0, signatures: 0, alertes: 0, mesures: 0, presences: 0, documents: 0, conflits: 0, total: 0 };
 const somme = (a: Attente, b: Attente): Attente => ({
   constats: a.constats + b.constats,
   jalons: a.jalons + b.jalons,
@@ -348,6 +348,8 @@ const somme = (a: Attente, b: Attente): Attente => ({
   signatures: a.signatures + b.signatures,
   alertes: a.alertes + b.alertes,
   mesures: a.mesures + b.mesures,
+  presences: a.presences + b.presences,
+  documents: a.documents + b.documents,
   conflits: a.conflits + b.conflits,
   total: a.total + b.total,
 });
@@ -359,6 +361,8 @@ function resume(a: Attente): string {
     a.constats ? pluriel(a.constats, "constat") : null,
     a.photos ? pluriel(a.photos, "photo") : null,
     a.signatures ? pluriel(a.signatures, "signature") : null,
+    a.presences ? pluriel(a.presences, "présent") : null,
+    a.documents ? pluriel(a.documents, "document demandé", "documents demandés") : null,
     a.jalons ? pluriel(a.jalons, "jalon") : null,
   ].filter(Boolean);
   return l.join(", ");

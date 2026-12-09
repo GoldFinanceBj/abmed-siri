@@ -21,6 +21,7 @@ export const PARAMETRE_EXEMPLE: Parametre = {
         p("tracabilite_livraisons", "Traçabilité des livraisons", "BPD 5.1", "majeur"),
         p("formation", "Formation du personnel", "BPD 2.3", "mineur"),
       ],
+      documents: ["Relevés de température, 12 mois", "Procédure de rappel de lots", "Liste du personnel et habilitations"],
     },
     OFFICINE: {
       duree: { valeur: 2, unite: "heures" },
@@ -31,6 +32,7 @@ export const PARAMETRE_EXEMPLE: Parametre = {
         p("preparations", "Préparations magistrales", "BPO 7.1", "majeur"),
         p("affichage", "Affichage obligatoire", "Déontologie, art. 31", "mineur"),
       ],
+      documents: ["Registre des stupéfiants", "Diplôme et inscription du pharmacien titulaire", "Relevés de température du réfrigérateur"],
     },
     FABRICANT: {
       duree: { valeur: 3, unite: "jours" },
@@ -40,6 +42,7 @@ export const PARAMETRE_EXEMPLE: Parametre = {
         p("matieres_premieres", "Contrôle des matières premières", "BPF ch. 6", "majeur"),
         p("validation_procedes", "Validation des procédés", "BPF ann. 15", "majeur"),
       ],
+      documents: ["Manuel qualité", "Dossiers de lots des six derniers mois", "Rapports de validation des procédés"],
     },
     LBM: {
       duree: { valeur: 1, unite: "jours" },
@@ -48,6 +51,7 @@ export const PARAMETRE_EXEMPLE: Parametre = {
         p("tracabilite_echantillons", "Traçabilité des échantillons", "GBEA 2.1", "majeur"),
         p("dechets", "Élimination des déchets", "GBEA 5.4", "mineur"),
       ],
+      documents: ["Résultats du contrôle de qualité interne", "Registre des échantillons", "Contrat d'élimination des déchets"],
     },
     DEPOT: {
       duree: { valeur: 2, unite: "heures" },
@@ -56,6 +60,7 @@ export const PARAMETRE_EXEMPLE: Parametre = {
         p("conditions_stockage", "Conditions de stockage", "BPD 3.1", "majeur"),
         p("autorisation_affichee", "Autorisation affichée", "Arrêté dépôts, art. 5", "mineur"),
       ],
+      documents: ["Autorisation d'ouverture", "Liste des produits détenus"],
     },
   },
   conclusions: [

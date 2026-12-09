@@ -80,7 +80,7 @@ async function dossierDe(tx: Executeur, missionId: string): Promise<{ id: string
 // ─── Synchronisation ───────────────────────────────────────────────────────
 
 /** Une heure de tablette hors de la mission (horloge déréglée) n'est pas inscrite. */
-function jourDeTablette(f: FicheMission, heure: string, jour: string, fuseau: string | undefined, quoi: string): string {
+export function jourDeTablette(f: FicheMission, heure: string, jour: string, fuseau: string | undefined, quoi: string): string {
   const j = aujourdhui(new Date(heure), fuseau);
   if (j < ajouterJours(f.debut, -1) || j > ajouterJours(jour, 1)) {
     throw new ErreurMetier(`${quoi} est datée du ${formatDate(j)}, hors de la mission : vérifiez la date et l'heure de la tablette, puis synchronisez de nouveau.`);

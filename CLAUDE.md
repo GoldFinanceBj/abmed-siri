@@ -876,3 +876,24 @@ qu'appeler les server actions).
   passage : les signatures du PV (#39c-2) étaient comptées comme
   signatures de clôture du relevé (`objet = 'cloture'` manquait) ; test
   de non-régression ajouté.
+- **09/12/2026** : liste de présence et documents demandés (lot 2,
+  migration 0020). Sur la tablette, « Ouverture » ouvre la **liste de
+  présence** : l'équipe (l'inspecteur principal en tête) et le responsable
+  sont proposés, chacun se coche, et l'on ajoute nom, qualité et **statut
+  explicite** (établissement, équipe d'inspection, expert, observateur) ;
+  un inspecteur présent au moins. La **clôture** reprend la liste de
+  l'ouverture, à recocher. **Documents demandés** sur site : suggestions
+  tirées de la grille de la catégorie (champ `documents` du paramétrage,
+  une ligne par document) ou saisie libre, puis état **fourni / non fourni
+  / accès refusé** ; un refus se **documente** (ce qui a été refusé, par
+  qui). Tout part à la synchronisation (`presences`, `documents`,
+  `etats_documents`), en ajout seul : un même nom noté par deux tablettes
+  n'entre qu'une fois, un nouvel état s'ajoute au précédent. Côté bureau,
+  la fiche mission (relevé de terrain) et le rapport (section « Présents
+  et documents demandés ») les montrent ; un **accès refusé** s'y verse
+  comme écart, prérempli. Le PDF du rapport reçoit `rapport.presents` et
+  `rapport.documents` (modèle `inspection_rapport` modifié, **à republier
+  dans chaque instance**). **Immuabilité** par triggers : rien avant la
+  validation de la mission, ni modification, ni effacement, ni
+  troncature. Journal : la synchronisation compte présents, documents et
+  états.

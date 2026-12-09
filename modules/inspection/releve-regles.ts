@@ -132,6 +132,74 @@ const mesure = z.object({
   prise_le: heure,
 });
 
+// ─── Présence et documents demandés (migration 0020) ───────────────────────
+
+export const REUNIONS = ["ouverture", "cloture"] as const;
+export type Reunion = (typeof REUNIONS)[number];
+
+/** Le statut de chaque présent est explicite dès l'ouverture (EX-RI-E3.1). */
+export const PARTIES_PRESENCE = ["etablissement", "inspection", "expert", "observateur"] as const;
+export type PartiePresence = (typeof PARTIES_PRESENCE)[number];
+export const LIBELLES_PARTIE: Record<PartiePresence, string> = {
+  etablissement: "Établissement",
+  inspection: "Équipe d'inspection",
+  expert: "Expert",
+  observateur: "Observateur",
+};
+
+export const ETATS_DOCUMENT_SITE = ["fourni", "non_fourni", "refuse"] as const;
+export type EtatDocumentSite = (typeof ETATS_DOCUMENT_SITE)[number];
+export const LIBELLES_ETAT_DOCUMENT: Record<EtatDocumentSite, string> = { fourni: "Fourni", non_fourni: "Non fourni", refuse: "Accès refusé" };
+export const NIVEAU_ETAT_DOCUMENT: Record<EtatDocumentSite, "t-fait" | "t-warn" | "t-alerte"> = { fourni: "t-fait", non_fourni: "t-warn", refuse: "t-alerte" };
+
+/** Un accès refusé ou une rétention se documente : c'est un écart en soi (EX-RI-E3.2). */
+export function controlerEtatDocument(etat: EtatDocumentSite, observation: string | null): string | null {
+  return etat === "refuse" && (observation ?? "").trim().length < 3 ? "Un accès refusé se documente : décrivez ce qui a été refusé et par qui (3 caractères au moins)." : null;
+}
+
+/** L'état courant d'un document : le dernier noté (l'ordre d'arrivée départage deux heures égales). */
+export function etatCourant<T extends { note_le: string }>(etats: T[]): T | null {
+  let r: T | null = null;
+  for (const e of etats) if (!r || e.note_le >= r.note_le) r = e;
+  return r;
+}
+
+const presence = z.object({
+  id: uuid,
+  etablissement: uuid,
+  reunion: z.enum(REUNIONS),
+  partie: z.enum(PARTIES_PRESENCE),
+  nom: z.string().trim().min(2, "Nom d'un présent : 2 caractères au moins.").max(200),
+  qualite: z.string().trim().min(2, "Qualité ou organisme d'un présent : 2 caractères au moins.").max(200),
+  notee_le: heure,
+});
+
+const documentDemande = z.object({
+  id: uuid,
+  etablissement: uuid,
+  intitule: z.string().trim().min(2, "Intitulé d'un document demandé : 2 caractères au moins.").max(300),
+  demande_le: heure,
+});
+
+const etatDocument = z
+  .object({
+    id: uuid,
+    document: uuid,
+    etat: z.enum(ETATS_DOCUMENT_SITE),
+    observation: z
+      .string()
+      .trim()
+      .max(2000)
+      .transform((t) => t || null)
+      .nullable()
+      .default(null),
+    note_le: heure,
+  })
+  .superRefine((e, ctx) => {
+    const m = controlerEtatDocument(e.etat, e.observation);
+    if (m) ctx.addIssue({ code: "custom", message: m });
+  });
+
 export const schemaSynchronisation = z
   .object({
     jalons: z.array(jalon).max(500).default([]),
@@ -139,6 +207,9 @@ export const schemaSynchronisation = z
     signatures: z.array(signature).max(200).default([]),
     alertes: z.array(alerte).max(50).default([]),
     mesures: z.array(mesure).max(50).default([]),
+    presences: z.array(presence).max(500).default([]),
+    documents: z.array(documentDemande).max(200).default([]),
+    etats_documents: z.array(etatDocument).max(1000).default([]),
   })
   // Une mesure part avec son procès-verbal complet, dans le même envoi.
   .superRefine((s, ctx) => {

@@ -1,6 +1,6 @@
 import type { BilanSynchronisation, ConstatServeur, Paquet } from "@/modules/inspection/releve";
 import type { RolePv, TypeAlerte, TypeMesure } from "@/modules/inspection/mesures-regles";
-import type { Jalon, StatutConstat, Synchronisation } from "@/modules/inspection/releve-regles";
+import type { EtatDocumentSite, Jalon, PartiePresence, Reunion, StatutConstat, Synchronisation } from "@/modules/inspection/releve-regles";
 import type { Gravite } from "@/modules/inspection/regles";
 
 // État local d'une mission sur la tablette, et passage à la synchronisation :
@@ -74,6 +74,22 @@ export type MesureLocale = {
   envoyee: boolean;
 };
 
+/** Un présent noté à une réunion (ouverture, clôture), avec son statut. */
+export type PresenceLocale = {
+  id: string;
+  etablissement: string;
+  reunion: Reunion;
+  partie: PartiePresence;
+  nom: string;
+  qualite: string;
+  notee_le: string;
+  envoyee: boolean;
+};
+
+/** Un document demandé sur site ; son état est noté à part, en ajout seul. */
+export type DocumentLocal = { id: string; etablissement: string; intitule: string; demande_le: string; par: string; envoye: boolean };
+export type EtatDocumentLocal = { id: string; document: string; etat: EtatDocumentSite; observation: string | null; note_le: string; par: string; envoye: boolean };
+
 export type EtatLocal = {
   slug: string;
   constats: Record<string, SaisieLocale>;
@@ -84,6 +100,9 @@ export type EtatLocal = {
   signatures: SignatureLocale[];
   alertes: AlerteLocale[];
   mesures: MesureLocale[];
+  presences: PresenceLocale[];
+  documents: DocumentLocal[];
+  etatsDocuments: EtatDocumentLocal[];
   derniereSynchro: string | null;
 };
 
@@ -92,6 +111,9 @@ export const complet = (e: EtatLocal): EtatLocal => ({
   ...e,
   alertes: e.alertes ?? [],
   mesures: e.mesures ?? [],
+  presences: e.presences ?? [],
+  documents: e.documents ?? [],
+  etatsDocuments: e.etatsDocuments ?? [],
   signatures: e.signatures.map((g) => ({ ...g, mesure: g.mesure ?? null, role: g.role ?? null })),
 });
 
@@ -114,7 +136,10 @@ const depuisServeur = (k: ConstatServeur): SaisieLocale => ({
 });
 
 export function etatInitial(p: Paquet): EtatLocal {
-  return fusionnerPaquet({ slug: p.mission.slug, constats: {}, conflits: {}, jalons: {}, fichiers: [], signatures: [], alertes: [], mesures: [], derniereSynchro: null }, p);
+  return fusionnerPaquet(
+    { slug: p.mission.slug, constats: {}, conflits: {}, jalons: {}, fichiers: [], signatures: [], alertes: [], mesures: [], presences: [], documents: [], etatsDocuments: [], derniereSynchro: null },
+    p,
+  );
 }
 
 /**
@@ -123,8 +148,25 @@ export function etatInitial(p: Paquet): EtatLocal {
  * attente garde sa révision de base (le serveur dira s'il y a conflit).
  */
 export function fusionnerPaquet(e: EtatLocal, p: Paquet): EtatLocal {
+  const x = complet(e);
   const constats = { ...e.constats };
   const jalons = { ...e.jalons };
+  // Présents, documents et états : ce que tient le serveur, puis ce qui attend d'être envoyé.
+  const presences: PresenceLocale[] = [];
+  const documents: DocumentLocal[] = [];
+  const etatsDocuments: EtatDocumentLocal[] = [];
+  const cleP = (y: { etablissement: string; reunion: Reunion; nom: string }) => `${y.etablissement}|${y.reunion}|${y.nom.trim().toLowerCase()}`;
+  for (const et of p.etablissements) {
+    for (const y of et.releve.presences ?? []) presences.push({ ...y, etablissement: et.id, notee_le: "", envoyee: true });
+    for (const d of et.releve.documents ?? []) {
+      documents.push({ id: d.id, etablissement: et.id, intitule: d.intitule, demande_le: d.demande_le, par: d.par, envoye: true });
+      if (d.etat) etatsDocuments.push({ id: d.etat.id, document: d.id, etat: d.etat.etat, observation: d.etat.observation, note_le: d.etat.note_le, par: d.etat.par, envoye: true });
+    }
+  }
+  const connues = new Set(presences.map(cleP));
+  presences.push(...x.presences.filter((y) => !y.envoyee && !connues.has(cleP(y))));
+  documents.push(...x.documents.filter((d) => !d.envoye && !documents.some((z) => z.id === d.id)));
+  etatsDocuments.push(...x.etatsDocuments.filter((y) => !y.envoye && !etatsDocuments.some((z) => z.id === y.id)));
   for (const et of p.etablissements) {
     for (const [point, k] of Object.entries(et.releve.constats)) {
       const c = cleConstat(et.id, point);
@@ -135,10 +177,21 @@ export function fusionnerPaquet(e: EtatLocal, p: Paquet): EtatLocal {
       if (!jalons[c] || jalons[c].envoye) jalons[c] = { fait_le: x.fait_le, par: x.par, position: null, position_refusee: false, envoye: true };
     }
   }
-  return { ...complet(e), constats, jalons };
+  return { ...x, constats, jalons, presences, documents, etatsDocuments };
 }
 
-export type Attente = { constats: number; jalons: number; photos: number; signatures: number; alertes: number; mesures: number; conflits: number; total: number };
+export type Attente = {
+  constats: number;
+  jalons: number;
+  photos: number;
+  signatures: number;
+  alertes: number;
+  mesures: number;
+  presences: number;
+  documents: number;
+  conflits: number;
+  total: number;
+};
 
 export function enAttente(e: EtatLocal): Attente {
   // Un point en conflit attend d'être tranché : il est compté parmi les conflits, pas ici.
@@ -149,8 +202,23 @@ export function enAttente(e: EtatLocal): Attente {
   const signatures = e.signatures.filter((s) => !s.envoyee && s.objet === "cloture").length;
   const alertes = (e.alertes ?? []).filter((a) => !a.envoyee).length;
   const mesures = (e.mesures ?? []).filter((m) => !m.envoyee).length;
+  const presences = (e.presences ?? []).filter((x) => !x.envoyee).length;
+  // Un document demandé et chacun de ses états comptent ensemble.
+  // Un document compte une fois, qu'il attende d'être envoyé ou que seul son état soit nouveau.
+  const documents = new Set([...(e.documents ?? []).filter((d) => !d.envoye).map((d) => d.id), ...(e.etatsDocuments ?? []).filter((x) => !x.envoye).map((x) => x.document)]).size;
   const conflits = Object.keys(e.conflits).length;
-  return { constats, jalons, photos, signatures, alertes, mesures, conflits, total: constats + jalons + photos + signatures + alertes + mesures };
+  return {
+    constats,
+    jalons,
+    photos,
+    signatures,
+    alertes,
+    mesures,
+    presences,
+    documents,
+    conflits,
+    total: constats + jalons + photos + signatures + alertes + mesures + presences + documents,
+  };
 }
 
 /** Ce que la tablette envoie (les fichiers sont partis avant). Un conflit non tranché attend. */
@@ -180,6 +248,9 @@ export function chargeSynchro(e: EtatLocal): Synchronisation {
       .map(({ envoyee: _, ...s }) => s),
     alertes: (e.alertes ?? []).filter((a) => !a.envoyee).map(({ envoyee: _, ...a }) => a),
     mesures: (e.mesures ?? []).filter((m) => mesures.has(m.id)).map(({ envoyee: _, ...m }) => m),
+    presences: (e.presences ?? []).filter((x) => !x.envoyee).map(({ envoyee: _, ...x }) => x),
+    documents: (e.documents ?? []).filter((d) => !d.envoye).map(({ envoye: _e, par: _p, ...d }) => d),
+    etats_documents: (e.etatsDocuments ?? []).filter((x) => !x.envoye).map(({ envoye: _e, par: _p, ...x }) => x),
   };
 }
 
@@ -188,7 +259,12 @@ export function chargeSynchro(e: EtatLocal): Synchronisation {
  * tablette pendant l'envoi reste à envoyer, sur la révision que le serveur
  * vient de donner.
  */
-export function appliquerBilan(e: EtatLocal, envoye: Synchronisation, b: Omit<BilanSynchronisation, "documents">, maintenant: string): EtatLocal {
+export function appliquerBilan(
+  e: EtatLocal,
+  envoye: Synchronisation,
+  b: Pick<BilanSynchronisation, "constats"> & Partial<Omit<BilanSynchronisation, "documents">>,
+  maintenant: string,
+): EtatLocal {
   const constats = { ...e.constats };
   const conflits = { ...e.conflits };
   for (const r of b.constats) {
@@ -212,7 +288,9 @@ export function appliquerBilan(e: EtatLocal, envoye: Synchronisation, b: Omit<Bi
     const c = cleJalon(j.etablissement, j.jalon);
     if (jalons[c]) jalons[c] = { ...jalons[c], envoye: true };
   }
-  const parties = new Set([...envoye.signatures, ...envoye.alertes, ...envoye.mesures].map((s) => s.id));
+  const parties = new Set(
+    [...envoye.signatures, ...envoye.alertes, ...envoye.mesures, ...(envoye.presences ?? []), ...(envoye.documents ?? []), ...(envoye.etats_documents ?? [])].map((s) => s.id),
+  );
   return {
     ...e,
     constats,
@@ -221,6 +299,9 @@ export function appliquerBilan(e: EtatLocal, envoye: Synchronisation, b: Omit<Bi
     signatures: e.signatures.map((s) => (parties.has(s.id) ? { ...s, envoyee: true } : s)),
     alertes: (e.alertes ?? []).map((a) => (parties.has(a.id) ? { ...a, envoyee: true } : a)),
     mesures: (e.mesures ?? []).map((m) => (parties.has(m.id) ? { ...m, envoyee: true } : m)),
+    presences: (e.presences ?? []).map((x) => (parties.has(x.id) ? { ...x, envoyee: true } : x)),
+    documents: (e.documents ?? []).map((d) => (parties.has(d.id) ? { ...d, envoye: true } : d)),
+    etatsDocuments: (e.etatsDocuments ?? []).map((x) => (parties.has(x.id) ? { ...x, envoye: true } : x)),
     derniereSynchro: maintenant,
   };
 }
