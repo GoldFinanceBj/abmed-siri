@@ -142,7 +142,7 @@ export default async function CircuitPage({ params, searchParams }: { params: Pr
     { nom: "motif", libelle: "Motif", type: "choix", options: opts(MOTIFS), requis: true, aide: "Obligatoire pour un refus ou une demande de compléments." },
     modeles.length
       ? { nom: "documents", libelle: "Documents produits", type: "cases", options: modeles.map((m) => ({ code: m.code, libelle: m.libelle })), aide: "Produits en franchissant l'étape (cinq au plus)." }
-      : { titre: "Documents produits", aide: "Aucun modèle actif pour cette fonction (Paramétrage → Modèles)." },
+      : { titre: "Documents produits", aide: "Aucun modèle actif pour cette fonction (Paramétrage → Modèles de documents)." },
   ];
 
   let tiroir: React.ReactNode = null;
@@ -389,7 +389,7 @@ export default async function CircuitPage({ params, searchParams }: { params: Pr
         </section>
         <aside className="cir-a">
           {brouillon && etat ? (
-            <section className="v-card cal-s">
+            <section className="v-card par-s">
               <h2 className="cal-h">Brouillon · version {brouillon.numero}</h2>
               {ecarts && fiche.enVigueur ? <Ecarts e={ecarts} vigueur={fiche.enVigueur.numero} /> : null}
               {etat.erreurs.length ? (
@@ -428,7 +428,7 @@ export default async function CircuitPage({ params, searchParams }: { params: Pr
               </p>
             </section>
           ) : null}
-          <section className="v-card cal-s">
+          <section className="v-card par-s">
             <h2 className="cal-h">Versions</h2>
             <ul className="cir-v">
               {fiche.versions.map((v) => (

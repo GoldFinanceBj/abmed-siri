@@ -209,9 +209,14 @@ async function valeursDuDossier(
   }
   if (d.produit_id) {
     const [pr] = await tx<{ nom: string; forme: string | null; voie: string | null; code_atc: string | null }[]>`
-      select nom, forme, voie, code_atc from produit where id = ${d.produit_id}`;
+      select nom, code_atc,
+        coalesce((select libelle from nomenclature where liste = 'forme' and code = p.forme), p.forme) as forme,
+        coalesce((select libelle from nomenclature where liste = 'voie' and code = p.voie), p.voie) as voie
+      from produit p where id = ${d.produit_id}`;
     const subs = await tx<{ dci: string; dosage: string | null; unite: string | null }[]>`
-      select dci, dosage::text as dosage, unite from produit_substance where produit_id = ${d.produit_id} order by rang`;
+      select dci, dosage::text as dosage,
+        coalesce((select libelle from nomenclature where liste = 'unite' and code = s.unite), s.unite) as unite
+      from produit_substance s where produit_id = ${d.produit_id} order by rang`;
     if (pr) {
       Object.assign(v, {
         "produit.nom": pr.nom,
@@ -227,8 +232,9 @@ async function valeursDuDossier(
       nom: string; categorie: string; adresse: string | null; commune: string | null; departement: string | null;
       responsable_nom: string | null; responsable_qualite: string | null;
     }[]>`
-      select nom, categorie, adresse, commune, departement, responsable_nom, responsable_qualite
-      from etablissement where id = ${d.etablissement_id}`;
+      select nom, adresse, commune, departement, responsable_nom, responsable_qualite,
+        coalesce((select libelle from nomenclature where liste = 'categorie_etablissement' and code = e.categorie), e.categorie) as categorie
+      from etablissement e where id = ${d.etablissement_id}`;
     if (e) {
       Object.assign(v, {
         "etablissement.nom": e.nom,

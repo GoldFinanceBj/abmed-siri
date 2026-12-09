@@ -128,7 +128,7 @@ export default async function Calendrier({ searchParams }: { searchParams: Promi
           )}
         </section>
         <div className="cal-c">
-          <section className="v-card cal-s" aria-labelledby="cal-a">
+          <section className="v-card par-s" aria-labelledby="cal-a">
             <h2 id="cal-a" className="cal-h">
               Ajouter un jour férié
             </h2>
@@ -143,7 +143,7 @@ export default async function Calendrier({ searchParams }: { searchParams: Promi
             />
           </section>
           {avant.length ? (
-            <section className="v-card cal-s" aria-labelledby="cal-r">
+            <section className="v-card par-s" aria-labelledby="cal-r">
               <h2 id="cal-r" className="cal-h">
                 Reprendre {annee - 1}
               </h2>

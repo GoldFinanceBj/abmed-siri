@@ -1,5 +1,6 @@
 // Publie un modèle de document depuis un fichier HTML (nouvelle version s'il
-// existe déjà), en attendant l'écran Paramétrage → Modèles. Journalisé.
+// existe déjà) : amorçage d'une instance. Ensuite, on passe par l'écran
+// Paramétrage → Modèles de documents. Journalisé.
 //
 //   pnpm modele:publier -- --pays bj --code decision_amm --fonction rs \
 //        --libelle "Décision d'AMM" --fichier infra/modeles/decision_amm.html [--interne]

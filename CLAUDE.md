@@ -106,6 +106,8 @@ app/
   (agents)/parametrage/        listes des formulaires (?liste=, &code=, &vue=nouveau), jours fériés (?annee=),
                                circuits (liste ; fiche /parametrage/circuits/[code] : parcours, brouillon,
                                panneaux ?vue=etape|suite|reglages, ?etape=, ?suite=de/action)
+                               modèles de documents (liste ; fiche /parametrage/modeles/[code] : éditeur,
+                               aperçu rempli, versions, ?depuis=N, ?vue=reglages)
   (agents)/administration/     journal d'audit (chaîne vérifiée), comptes…
   (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
   verifier/                    page publique « Vérifier un document » (code ou QR code), sans compte
@@ -115,10 +117,12 @@ app/
   actions/referentiels.ts      saisie des référentiels (droit referentiels.modifier, relu à chaque geste)
   actions/parametrage.ts       listes et jours fériés (droit parametrage.referentiels, relu à chaque geste)
   actions/circuits.ts          brouillon d'un circuit, étapes, suites, publication (droit parametrage.circuits)
+  actions/modeles.ts           modèles de documents : création, version, réglages, retrait, aperçu (parametrage.modeles)
   api/auth/{connexion,retour,deconnexion,fermeture/[espace]}/   OpenID Connect (fermeture : appelée par Keycloak)
   api/envois/                  dépôt d'une pièce par morceaux (ouvrir, morceaux/[n], fin)
   api/pieces/versions/[id]     téléchargement : droits, antivirus, journal, URL signée 60 s
   api/documents/[id]           téléchargement d'un document produit : droits, journal, URL signée 60 s
+  api/modeles/[code]/essai     PDF d'essai d'une version de modèle (dossier fictif, « SPÉCIMEN », rien d'enregistré)
   api/taches                   cron (secret BJ_CRON_SECRET) : échéancier, antivirus, envois, documents, courriels
   styles/                      feuilles de la maquette (à l'identique) + produit.css
 lib/
@@ -145,10 +149,12 @@ modules/
   referentiels/                referentiels.ts (lecture, recherche), saisie.ts (contrôle zod, journal)
   parametrage/                 listes.ts : éléments des listes (retrait sans effacement), jours fériés ;
                                circuits.ts : brouillon, contrôle (rôles, modèles), publication, ordre du parcours
+                               modeles.ts : versions de modèles, usages dans les circuits, retrait, aperçu
   echeancier/                  tâches de fond d'un pays (cron et pnpm echeancier)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
-                               par ses champs (saisie refusée rendue telle quelle), référentiels/
+                               par ses champs (saisie refusée rendue telle quelle), référentiels/,
+                               parametrage/editeur-modele.tsx (texte, champs à insérer, aperçu A4 isolé)
 migrations/                    NNNN_nom.sql, jamais modifiées une fois appliquées
 scripts/                       migrer.ts, amorcer.ts, echeancier.ts, verifier-journal.ts, publier-modele.ts ;
                                chargeur.mjs (alias « @/ » et server-only pour les scripts)
@@ -367,3 +373,28 @@ qu'appeler les server actions).
   retouches du brouillon ne sont pas journalisées une à une. Le parcours
   s'affiche dans l'ordre logique (depuis l'étape initiale, issues en
   dernier).
+- **09/12/2026** : paramétrage des modèles de documents (lot 1), droit
+  `parametrage.modeles` (sinon 404). Le texte d'un modèle est du HTML simple
+  avec des champs `{{famille.champ}}`, saisi dans un éditeur : boutons de
+  mise en forme (titre, paragraphe, tableau, signature, saut de page),
+  champs à insérer par familles, et **aperçu A4 rempli avec un dossier
+  fictif** (`valeursSpecimen`), recalculé par le serveur à chaque pause de
+  la frappe et affiché dans un cadre `sandbox` sans script. Chaque
+  enregistrement est une **nouvelle version** (trigger de 0008) ; la
+  version lue est revérifiée (le travail d'un collègue n'est pas écrasé),
+  un texte inchangé ou contenant une erreur est refusé. « Repartir de cette
+  version » reprend une version ancienne dans l'éditeur. PDF d'essai par
+  Gotenberg, barré « SPÉCIMEN », ni numéroté ni enregistré. Réglages : nom
+  (titre des documents), fonction, destinataire (demandeur ou interne).
+  Un modèle se retire (plus proposé ni produit) mais pas s'il est produit
+  par un circuit en vigueur : la fiche dit lequel. Journal : action
+  `parametrage`, entité `modele_document`, opérations creation, version
+  (champs ajoutés et retirés), reglages (`changements`), retrait, reprise.
+  Au passage : `controlerGabarit` refuse aussi `<img/onerror=…>` (attribut
+  collé à une barre oblique ou à un guillemet) ; les documents produits
+  prennent le **libellé** des listes (« Comprimé », « µg ») et non leur
+  code ; la classe `.cal-s` de produit.css, homonyme d'une classe de la
+  maquette (pastilles du calendrier), est devenue `.par-s` — elle mettait
+  les titres des cartes de Circuits et Jours fériés à côté de leur liste.
+  Pas encore : import d'un modèle Word, signataire et paraphe, mise en page
+  commune paramétrable (en-tête, pied), libellés de l'interface.

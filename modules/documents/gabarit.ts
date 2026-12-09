@@ -43,6 +43,67 @@ export const CHAMPS = {
 } as const;
 
 export type Champ = keyof typeof CHAMPS;
+
+/** Familles de champs, dans l'ordre de l'écran de paramétrage. */
+export const FAMILLES_CHAMPS: [prefixe: string, libelle: string][] = [
+  ["document", "Document"],
+  ["dossier", "Dossier"],
+  ["demandeur", "Demandeur"],
+  ["organisation", "Organisation (titulaire, demandeur)"],
+  ["produit", "Produit"],
+  ["etablissement", "Établissement"],
+  ["agence", "Agence"],
+  ["agent", "Agent"],
+];
+
+/**
+ * Valeurs d'un dossier fictif : aperçu et PDF d'essai d'un modèle. Elles ne
+ * servent jamais à un document réel ; un champ libre du formulaire
+ * (dossier.donnees.x) s'affiche entre crochets.
+ */
+export function valeursSpecimen(
+  agence: { nom: string; sigle: string; pays: string },
+  titre: string,
+  date: string,
+  champs: string[] = [],
+): Record<string, string> {
+  const v: Record<string, string> = {
+    "agence.nom": agence.nom,
+    "agence.sigle": agence.sigle,
+    "agence.pays": agence.pays,
+    "document.numero": "SPÉCIMEN",
+    "document.date": date,
+    "document.titre": titre,
+    "document.code": "XXXX-XXXX-XXXX",
+    "dossier.numero": "XX-0000-00000",
+    "dossier.objet": "Dossier fictif, pour l'essai du modèle",
+    "dossier.fonction": "Homologation",
+    "dossier.date_depot": date,
+    "dossier.etape": "Décision",
+    "dossier.decision": "Accorder",
+    "dossier.motif": "Dossier complet ; avis favorable.",
+    "demandeur.nom": "Awa Exemple",
+    "organisation.raison_sociale": "Laboratoire Fictif SA",
+    "organisation.sigle": "LFSA",
+    "organisation.adresse": "12, rue de l'Exemple",
+    "organisation.ville": "Ville fictive",
+    "organisation.pays": agence.pays,
+    "produit.nom": "PRODUIT D'ESSAI 500 mg",
+    "produit.forme": "Comprimé",
+    "produit.voie": "Orale",
+    "produit.code_atc": "N02BE01",
+    "produit.substances": "Paracétamol 500 mg",
+    "etablissement.nom": "Pharmacie de l'Exemple",
+    "etablissement.categorie": "Officine",
+    "etablissement.adresse": "Lot 00, quartier fictif",
+    "etablissement.commune": "Commune fictive",
+    "etablissement.departement": "Département fictif",
+    "etablissement.responsable": "A. Exemple (pharmacien titulaire)",
+    "agent.nom": "Agent d'essai",
+  };
+  for (const c of champs) if (CHAMP_LIBRE.test(c)) v[c] = `[${c.slice("dossier.donnees.".length)}]`;
+  return v;
+}
 /** Champs libres d'un type de dossier (formulaire paramétré) : dossier.donnees.<code>. */
 const CHAMP_LIBRE = /^dossier\.donnees\.[a-z0-9_]{1,40}$/;
 const MOTIF_CHAMP = /\{\{\s*([a-z_]+(?:\.[a-z0-9_]+){1,3})\s*\}\}/g;
@@ -61,7 +122,8 @@ export function champsDuGabarit(gabarit: string): string[] {
 // quelque chose.
 const INTERDITS: [RegExp, string][] = [
   [/<\s*(script|iframe|frame|object|embed|link|base|meta|form|input|button|svg|math|template)\b/i, "balise non autorisée"],
-  [/\son[a-z]+\s*=/i, "attribut d'évènement (on…)"],
+  // « <img/onerror=…> » : l'attribut peut suivre une barre oblique ou un guillemet, pas seulement une espace.
+  [/(^|[\s/"'])on[a-z]+\s*=/i, "attribut d'évènement (on…)"],
   [/javascript\s*:/i, "lien javascript:"],
   [/\b(src|href|srcset|action|xlink:href)\s*=\s*["']?\s*(https?:|\/\/|file:|data:)/i, "ressource externe"],
   [/url\s*\(/i, "url() dans un style"],
@@ -138,6 +200,8 @@ export type MiseEnPage = {
   urlVerification: string;
   /** Corps du modèle, rempli. */
   corps: string;
+  /** Mention en travers de chaque page (« SPÉCIMEN » pour un essai) ; absente d'un vrai document. */
+  filigrane?: string;
 };
 
 /** Page A4 complète : en-tête de l'agence, corps du modèle, cartouche de vérification. */
@@ -161,8 +225,13 @@ td, th { border: .5pt solid #666; padding: 1.5mm 2mm; text-align: left; vertical
 .verification { display: flex; gap: 5mm; align-items: center; margin-top: 12mm; padding: 3.5mm; border: .6pt solid #111; break-inside: avoid;
   font: 8.5pt/1.45 "Liberation Sans", "DejaVu Sans", sans-serif; }
 .verification b { font-size: 10pt; letter-spacing: .06em; }
+/* Couleur pleine et derrière le texte : PDF/A aplatit la transparence. */
+.filigrane { position: fixed; top: 42%; left: 0; right: 0; text-align: center; transform: rotate(-28deg);
+  font: 700 58pt/1 "Liberation Sans", "DejaVu Sans", sans-serif; letter-spacing: .12em; color: #f3dcdc; z-index: -1; pointer-events: none; }
+@media screen { html { background: #fff; } body { padding: 16mm 18mm 20mm; } }
 </style></head>
 <body>
+${m.filigrane ? `<div class="filigrane">${e(m.filigrane)}</div>` : ""}
 <header class="entete">
   <div><div class="pays">République du ${e(m.agence.pays)}</div><div class="agence">${e(m.agence.nom)} (${e(m.agence.sigle)})</div></div>
   <div class="ref">N° ${e(m.numero)}<br>Le ${e(m.date)}</div>

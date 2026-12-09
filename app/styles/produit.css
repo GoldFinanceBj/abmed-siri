@@ -191,7 +191,7 @@ details[open]>summary.ch-pl .ic{transform:rotate(90deg)}
 .cal-n small{color:var(--ink-3);font-size:13px}
 .cal-n small::first-letter{text-transform:uppercase}
 .cal-c{display:grid;gap:18px}
-.cal-s{padding:18px 20px}
+.par-s{padding:18px 20px}
 .cal-h{margin:0 0 12px;font:500 19px/1.2 var(--serif);letter-spacing:-.01em}
 /* Paramétrage : circuits. */
 .v-kicker a{color:inherit}
@@ -235,6 +235,34 @@ details[open]>summary.ch-pl .ic{transform:rotate(90deg)}
 .cir-v .v-tag{flex:none}
 .cir-ec{margin:0 0 10px}
 .cir-danger{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:22px;padding-top:16px;border-top:1px solid var(--line-2)}
+/* Paramétrage : modèles de documents. */
+table.t tr.retire td{color:var(--ink-3)}
+.mdl-tags{align-items:center}
+.mdl-p{display:grid;gap:18px;align-items:start}
+@container (min-width:1060px){.mdl-p{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.mdl-ap{position:sticky;top:84px}}
+.mdl-ed{padding:16px;display:grid;gap:12px;min-width:0}
+.mdl-bar{display:flex;flex-wrap:wrap;gap:6px}
+.mdl-texte{min-height:360px;resize:vertical;font:13.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:2;white-space:pre-wrap}
+.mdl-etat{min-height:20px}
+.mdl-etat .cir-l{margin:0}
+.mdl-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0}
+.mdl-act .frm-e{flex-basis:100%;margin:0}
+.mdl-ch{border-top:1px solid var(--line-2);padding-top:10px}
+.mdl-ch summary{cursor:pointer;font-weight:500}
+.mdl-ch>.v-help{margin:6px 0 10px}
+.mdl-fam{display:grid;gap:6px;margin-top:10px}
+.mdl-fam small{color:var(--ink-3);font-size:12.5px}
+.mdl-fam .chip{font-size:12.5px;padding:4px 10px}
+.mdl-ap{display:grid;gap:8px;min-width:0}
+.mdl-aph{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.mdl-aph b{font:500 17px/1.2 var(--serif)}
+.mdl-feuille{position:relative;overflow:hidden;border-radius:6px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08),0 10px 30px -12px rgba(0,0,0,.25);display:grid;place-items:center;transition:opacity .2s}
+.mdl-feuille iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:#fff}
+.mdl-feuille.terne{opacity:.45}
+.mdl-bas{display:grid;gap:18px;margin-top:18px;align-items:start}
+@container (min-width:900px){.mdl-bas{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.mdl-vl{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px;font-size:13.5px;font-weight:500}
+.mdl-vl a{color:var(--accent-texte)}
 /* Référentiels : recherche, filtres, fiches. */
 .rech{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
 .rech-c{flex:1 1 180px;display:flex;align-items:center;gap:10px;height:46px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink-3)}
