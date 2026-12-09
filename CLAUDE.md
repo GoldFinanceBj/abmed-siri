@@ -111,6 +111,8 @@ app/
                                (/parametrage/transfert : téléchargement, aperçu puis import d'un fichier),
                                réglages de l'inspection (/parametrage/inspection : version en vigueur ?v=vigueur,
                                brouillon, éditeur en onglets, historique des versions)
+                               réglages de l'homologation (/parametrage/homologation : même écran, onglets
+                               types de demande, voies et avis, délais et règles, sessions de dépôt)
   (agents)/administration/     organigramme (/administration/directions : arbre, panneau ?d=code, ?vue=nouveau
                                &parent=), rôles et droits (liste ; fiche /administration/roles/[code] : droits par
                                familles, titulaires, circuits, retrait, ?vue=reglages), comptes des agents
@@ -147,6 +149,7 @@ app/
   api/inspection/photos/[id]   photo saine du relevé : droits, journal, URL signée de 60 s
   actions/inspection-parametrage.ts  réglages de l'inspection : brouillon, enregistrement, abandon, publication
                                (parametrage.inspection)
+  actions/homologation-parametrage.ts  la même chose pour l'homologation (parametrage.homologation)
   actions/inspection.ts        programme annuel (ouvrir, enregistrer, soumettre, viser, signer, renvoyer, abandonner)
                                et missions (programmer ou corriger, valider, renvoyer, annuler, format, préparation)
   actions/roles.ts             rôles : création, réglages, droits, retrait (administration.roles)
@@ -193,11 +196,17 @@ modules/
                                circuits.ts : brouillon, contrôle (rôles, modèles), publication, ordre du parcours
                                modeles.ts : versions de modèles, usages dans les circuits, retrait, aperçu ;
                                transfert.ts : export et import du paramétrage (aperçu rejoué puis annulé)
+                               reglages.ts : réglages versionnés communs (brouillon, verrou, publication,
+                               journal), utilisés par l'inspection et l'homologation
   administration/              roles.ts : profils, droits par familles, usages dans les circuits, garde du
                                dernier administrateur des rôles ; directions.ts : arbre, déplacement sans
                                boucle, retrait d'une direction vide ; comptes.ts : ouverture, affectations
                                datées, suppléances, désactivation, même garde du dernier administrateur
   echeancier/                  tâches de fond d'un pays (cron et pnpm echeancier)
+  homologation/                regles.ts (pur : forme zod des réglages, cohérence, durées et montants en clair,
+                               session ouverte, pénalités, critères du prix, rubriques modifiées), exemple.ts
+                               (valeurs fictives de la maquette), parametrage.ts (contrôle en base : circuits rs,
+                               listes ; versions)
   inspection/                  regles.ts (pur : forme zod du réglage, cohérence, conclusion calculée, gravité
                                proposée, délais, note de risque, rubriques modifiées), exemple.ts (valeurs
                                fictives de la maquette, point de départ d'une première version),
@@ -1050,3 +1059,25 @@ qu'appeler les server actions).
   une seule horloge pour la règle, et des tests datés qui ne cassent plus
   le jour où leur date passe. Contrainte `check` en base. Reprise :
   jour de `cree_le` en UTC+1.
+- **09/12/2026** (lot 3, #53a) : **réglages de l'homologation** versionnés
+  (migration 0024, `parametre_homologation`, même règle que l'inspection :
+  un brouillon, une version publiée, immuable une fois publiée ; une
+  demande gardera la version sous laquelle elle a été déposée). Contenu
+  (`modules/homologation/regles.ts`, zod) : types de demande (nature,
+  circuit, redevance, dépôt en ligne, sessions, échantillons, pièces
+  attendues, champs du formulaire, avis possibles, délai de régularisation,
+  autorisation délivrée et sa validité), voies d'instruction (priorité,
+  délai de l'évaluation technique, décision de référence exigée), avis de
+  l'instance (liste fermée, suite, réponse du demandeur, motif), natures de
+  variation, passages avant rejet, recours, pénalités de renouvellement,
+  règle des prix, alertes d'expiration, sessions de dépôt. Les arbitrages
+  ouverts (ARB-RS-01 à 07) deviennent ces réglages ; l'exemple
+  (`exemple.ts`) reprend la maquette, à relire avec l'ABMed avant
+  publication. Un type sans circuit est permis (avertissement) : ses
+  demandes ne pourront pas être déposées. Nomenclatures ajoutées :
+  autorités de référence, motifs de complément. Le mécanisme commun
+  (brouillon, verrou consultatif, publication, journal `parametrage`) est
+  sorti dans `modules/parametrage/reglages.ts`, utilisé par l'inspection et
+  l'homologation ; le transfert de paramétrage (export / import) porte les
+  deux. Droit `parametrage.homologation` (accordé à l'administrateur en
+  dev ; **à accorder dans chaque instance**, avec la migration 0024).

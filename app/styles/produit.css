@@ -443,6 +443,20 @@ a.cherche{text-decoration:none}
 @container (max-width:760px){.ins-p{grid-template-columns:28px minmax(0,1fr)}.ins-p>input{grid-column:2}.ins-p>.ins-case{grid-column:2}.ins-p .et-o{grid-column:1/-1;justify-self:end}.ins-q{grid-template-columns:minmax(0,1fr) auto;padding-left:0}.ins-q select{grid-column:1}}
 .ins-sv{border:0;margin:6px 0 0;padding:0;display:grid;gap:6px}
 .ins-sv legend{font-size:13.5px;font-weight:600;margin-bottom:6px;padding:0}
+/* Réglages de l'homologation : deux champs côte à côte, pièces (libellé, obligatoire, ordre, aide), champs, natures de variation. */
+.ins-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.gr-l.ins-pc,.gr-l.ins-ch{grid-template-columns:28px minmax(0,1fr) auto}
+.gr-l.ins-pc>input:first-of-type,.gr-l.ins-ch>input:first-of-type{grid-column:2;grid-row:1}
+.gr-l.ins-pc>.et-o,.gr-l.ins-ch>.et-o{grid-column:3;grid-row:1;justify-self:end}
+.gr-l.ins-pc>.ins-pc-a{grid-column:2;grid-row:2}
+.gr-l.ins-pc>.ins-case{grid-column:3;grid-row:2}
+.gr-l.ins-ch>.ins-ch-o{grid-column:2/-1;grid-row:2}
+.ins-ch-o{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.ins-ch-o>select.v-input{width:auto;max-width:100%}
+.ins-k{width:84px!important}
+.ins-t table.t .v-input.ins-av{width:230px;max-width:230px}
+.ins-nv{grid-template-columns:28px minmax(0,1fr) 90px auto auto}
+@container (max-width:760px){.gr-l.ins-pc>.ins-pc-a{grid-column:2/-1}.gr-l.ins-pc>.ins-case{grid-column:2/-1;grid-row:3}.ins-nv{grid-template-columns:28px minmax(0,1fr) 90px}.ins-nv>.ins-case{grid-column:2}.ins-nv .et-o{grid-column:3;justify-self:end}}
 
 /* Inspection → fiche d'une mission */
 .mis-etat{display:flex;align-items:center;gap:10px;flex-wrap:wrap}

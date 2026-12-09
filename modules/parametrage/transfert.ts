@@ -12,8 +12,9 @@ import { PROFILS, PROFILS_USAGERS, type Profil } from "@/modules/administration/
 import { FONCTIONS, controlerDefinition, type Definition } from "@/modules/circuits/definition";
 import { champsDuGabarit, controlerGabarit } from "@/modules/documents/gabarit";
 import { canonique, ecartsDefinition, etatBrouillon, lireBrouillon } from "@/modules/parametrage/circuits";
-import { controlerBrouillon } from "@/modules/inspection/parametrage";
-import { rubriquesModifiees, schemaParametre } from "@/modules/inspection/regles";
+import { REGLAGES_HOMOLOGATION } from "@/modules/homologation/parametrage";
+import { REGLAGES_INSPECTION } from "@/modules/inspection/parametrage";
+import type { Reglages } from "@/modules/parametrage/reglages";
 import { LISTES, estListe } from "@/modules/parametrage/listes";
 import type { Auteur } from "@/modules/referentiels/saisie";
 
@@ -46,11 +47,12 @@ export const SECTIONS = {
   modeles: { libelle: "Modèles de documents", droit: "parametrage.modeles" },
   circuits: { libelle: "Circuits", droit: "parametrage.circuits" },
   inspection: { libelle: "Réglages de l'inspection", droit: "parametrage.inspection" },
+  homologation: { libelle: "Réglages de l'homologation", droit: "parametrage.homologation" },
 } as const satisfies Record<string, { libelle: string; droit: Droit }>;
 
 export type Section = keyof typeof SECTIONS;
-/** Ordre d'application : les circuits citent rôles et modèles, les directions leur parent, l'inspection listes et circuit. */
-export const ORDRE: Section[] = ["listes", "jours_feries", "directions", "roles", "modeles", "circuits", "inspection"];
+/** Ordre d'application : les circuits citent rôles et modèles, les directions leur parent, les réglages listes et circuits. */
+export const ORDRE: Section[] = ["listes", "jours_feries", "directions", "roles", "modeles", "circuits", "inspection", "homologation"];
 export const estSection = (x: string): x is Section => Object.hasOwn(SECTIONS, x);
 
 export function sectionsPermises(c: Compte): Section[] {
@@ -97,6 +99,8 @@ const schemaContenu = z.object({
     .optional(),
   /** La version en vigueur des réglages de l'inspection (une au plus). */
   inspection: z.array(z.object({ version: z.number().int().optional(), contenu: z.unknown() })).max(1).optional(),
+  /** La version en vigueur des réglages de l'homologation (une au plus). */
+  homologation: z.array(z.object({ version: z.number().int().optional(), contenu: z.unknown() })).max(1).optional(),
 });
 export type Contenu = z.infer<typeof schemaContenu>;
 
@@ -176,6 +180,10 @@ export async function exporterParametrage(sql: Sql, c: Compte, qui: Auteur, jour
     if (voulu.has("inspection")) {
       contenu.inspection = [...(await tx<NonNullable<Contenu["inspection"]>>`
         select numero as version, contenu from parametre_inspection where statut = 'publiee'`)];
+    }
+    if (voulu.has("homologation")) {
+      contenu.homologation = [...(await tx<NonNullable<Contenu["homologation"]>>`
+        select numero as version, contenu from parametre_homologation where statut = 'publiee'`)];
     }
     return contenu;
   });
@@ -303,7 +311,8 @@ export async function importerParametrage(
           : s === "roles" ? await importerRoles(ctx, fichier.contenu.roles!)
           : s === "modeles" ? await importerModeles(ctx, fichier.contenu.modeles!)
           : s === "circuits" ? await importerCircuits(ctx, fichier.contenu.circuits!)
-          : await importerInspection(ctx, fichier.contenu.inspection!);
+          : s === "inspection" ? await importerReglages(ctx, fichier.contenu.inspection!, REGLAGES_INSPECTION, "Grilles, conclusion, gravité, délais et barèmes")
+          : await importerReglages(ctx, fichier.contenu.homologation!, REGLAGES_HOMOLOGATION, "Types de demande, voies, avis, délais et règles");
         b.lignes = r.lignes;
         b.gardes = r.gardes;
         if (s === "roles") retraitAdmin = r.lignes.some((l) => l.details.some((d) => d.includes("administration.roles") && d.startsWith("droit retiré")));
@@ -972,17 +981,17 @@ async function importerCircuits(ctx: Ctx, elements: NonNullable<Contenu["circuit
   return { lignes, gardes: base.filter((c) => !vus.has(c.code) && c.numero !== null).length };
 }
 
-// ── Réglages de l'inspection ────────────────────────────────────────────
+// ── Réglages versionnés (inspection, homologation) ─────────────────────
 
-async function importerInspection(ctx: Ctx, elements: NonNullable<Contenu["inspection"]>): Promise<Resultat> {
+async function importerReglages<P>(ctx: Ctx, elements: { version?: number; contenu: unknown }[], r: Reglages<P>, libelle: string): Promise<Resultat> {
   const { tx } = ctx;
-  await tx`select pg_advisory_xact_lock(hashtext('parametrage:inspection'))`;
-  const [v] = await tx<{ numero: number; contenu: unknown }[]>`select numero, contenu from parametre_inspection where statut = 'publiee'`;
+  await tx`select pg_advisory_xact_lock(hashtext(${"parametrage:" + r.entite}))`;
+  const [v] = await tx<{ numero: number; contenu: unknown }[]>`select numero, contenu from ${tx(r.table)} where statut = 'publiee'`;
   const lignes: LigneImport[] = [];
   for (const e of elements) {
-    const l = ligne("reglages", "Grilles, conclusion, gravité, délais et barèmes");
-    // Catégories, types et circuit cités : ceux de cette base, y compris ceux que l'import vient d'ajouter.
-    const etat = await controlerBrouillon(tx, e.contenu);
+    const l = ligne("reglages", libelle);
+    // Listes et circuits cités : ceux de cette base, y compris ceux que l'import vient d'ajouter.
+    const etat = await r.controler(tx, e.contenu);
     if (etat.erreurs.length || !etat.parametre) {
       lignes.push(ecarter(l, etat.erreurs.slice(0, 3).join(" ") || "Réglages illisibles."));
       continue;
@@ -993,23 +1002,23 @@ async function importerInspection(ctx: Ctx, elements: NonNullable<Contenu["inspe
       lignes.push(l);
       continue;
     }
-    const [b] = await tx<{ numero: number }[]>`select numero from parametre_inspection where statut = 'brouillon'`;
+    const [b] = await tx<{ numero: number }[]>`select numero from ${tx(r.table)} where statut = 'brouillon'`;
     if (b) {
       lignes.push(ecarter(l, `Un brouillon (version ${b.numero}) est en cours ici : publiez-le ou abandonnez-le, puis relancez l'import.`));
       continue;
     }
-    const ancien = v ? schemaParametre.safeParse(v.contenu) : null;
-    const rubriques = rubriquesModifiees(ancien?.success ? ancien.data : null, p);
-    const [n] = await tx<{ numero: number }[]>`select coalesce(max(numero), 0) + 1 as numero from parametre_inspection`;
+    const ancien = v ? r.schema.safeParse(v.contenu) : null;
+    const rubriques = r.rubriques(ancien?.success ? ancien.data : null, p);
+    const [n] = await tx<{ numero: number }[]>`select coalesce(max(numero), 0) + 1 as numero from ${tx(r.table)}`;
     l.etat = v ? "modifie" : "nouveau";
     l.details = [`publié en version ${n!.numero}${v ? `, remplace la version ${v.numero}` : ""} : ${rubriques.join(", ")}`];
     await ecrire(ctx, l, async (sp) => {
-      if (v) await sp`update parametre_inspection set statut = 'retiree' where statut = 'publiee'`;
+      if (v) await sp`update ${sp(r.table)} set statut = 'retiree' where statut = 'publiee'`;
       const [x] = await sp<{ id: string }[]>`
-        insert into parametre_inspection (numero, statut, contenu, cree_par, publiee_le, publiee_par)
+        insert into ${sp(r.table)} (numero, statut, contenu, cree_par, publiee_le, publiee_par)
         values (${n!.numero}, 'publiee', ${sp.json(p as postgres.JSONValue)}, ${ctx.qui.compteId}, now(), ${ctx.qui.compteId})
         returning id`;
-      return [trace(ctx, "inspection", x!.id, { operation: "publication", version: n!.numero, remplace: v?.numero ?? null, rubriques, avertissements: etat.avertissements })];
+      return [trace(ctx, r.entite, x!.id, { operation: "publication", version: n!.numero, remplace: v?.numero ?? null, rubriques, avertissements: etat.avertissements })];
     });
     lignes.push(l);
   }

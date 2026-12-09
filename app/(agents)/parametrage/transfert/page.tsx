@@ -20,6 +20,7 @@ const UNITES: Record<Section, [string, string]> = {
   modeles: ["modèle (dernière version)", "modèles (dernière version)"],
   circuits: ["circuit (version en vigueur)", "circuits (version en vigueur)"],
   inspection: ["version en vigueur des réglages d'inspection", "versions en vigueur des réglages d'inspection"],
+  homologation: ["version en vigueur des réglages de l'homologation", "versions en vigueur des réglages de l'homologation"],
 };
 
 export default async function Transfert() {
@@ -35,7 +36,8 @@ export default async function Transfert() {
            (select count(*) from role)::int as roles,
            (select count(*) from modele_document m where exists (select 1 from modele_version v where v.modele_id = m.id))::int as modeles,
            (select count(*) from circuit_version where statut = 'publiee')::int as circuits,
-           (select count(*) from parametre_inspection where statut = 'publiee')::int as inspection`;
+           (select count(*) from parametre_inspection where statut = 'publiee')::int as inspection,
+           (select count(*) from parametre_homologation where statut = 'publiee')::int as homologation`;
   const autres = (Object.keys(SECTIONS) as Section[]).filter((s) => !sections.includes(s));
 
   return (

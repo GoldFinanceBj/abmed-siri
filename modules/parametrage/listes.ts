@@ -30,6 +30,16 @@ export const LISTES = {
     element: "texte",
     aide: "Textes opposables cités par les écarts d'inspection : sans référence opposable, pas d'écart.",
   },
+  autorite_reference: {
+    libelle: "Autorités de référence",
+    element: "autorité",
+    aide: "Liste de reconnaissance de l'agence : une décision de ces autorités ouvre la voie de confiance réglementaire (homologation).",
+  },
+  motif_complement: {
+    libelle: "Motifs de complément",
+    element: "motif",
+    aide: "Réponses types proposées à l'agent qui demande des compléments au demandeur (homologation).",
+  },
 } as const;
 export type Liste = keyof typeof LISTES;
 export const estListe = (x: string | undefined): x is Liste => !!x && Object.hasOwn(LISTES, x);

@@ -6,6 +6,7 @@ import { ErreurMetier } from "@/lib/erreurs";
 import { verifierJournal } from "@/lib/journal";
 import type { Definition } from "@/modules/circuits/definition";
 import { publierCircuit } from "@/modules/circuits/moteur";
+import { PARAMETRE_EXEMPLE as HOMOLOGATION_EXEMPLE } from "@/modules/homologation/exemple";
 import { PARAMETRE_EXEMPLE } from "@/modules/inspection/exemple";
 import { ouvrirBrouillon as ouvrirBrouillonInspection } from "@/modules/inspection/parametrage";
 import type { Parametre } from "@/modules/inspection/regles";
@@ -82,23 +83,27 @@ describe.skipIf(!ESSAI_PG_URL)("export et import du paramétrage (base réelle)"
     // Réglages d'inspection en vigueur, sans circuit (simple avertissement).
     const reglages: Parametre = { ...PARAMETRE_EXEMPLE, circuit: null };
     await a`insert into parametre_inspection (numero, statut, contenu, publiee_le) values (1, 'publiee', ${a.json(reglages)}, now())`;
+    // Réglages de l'homologation : l'AMM suit le circuit d'essai, que l'import apporte avant eux.
+    const homologation = { ...HOMOLOGATION_EXEMPLE, types: HOMOLOGATION_EXEMPLE.types.map((t) => (t.code === "amm" ? { ...t, circuit: "essai" } : t)) };
+    await a`insert into parametre_homologation (numero, statut, contenu, publiee_le) values (1, 'publiee', ${a.json(homologation)}, now())`;
   });
 
   afterAll(async () => {
     await Promise.all([a?.end(), b?.end()]);
   });
 
-  it("exporte les sept sections dans un fichier vérifiable, journalisé", async () => {
+  it("exporte les huit sections dans un fichier vérifiable, journalisé", async () => {
     const e = await exporterParametrage(a, adminA, qui(adminA), JOUR);
     texte = e.texte;
     expect(e.nom).toBe(`parametrage-siri-bj-${JOUR}.json`);
-    expect(e.sections).toEqual(["listes", "jours_feries", "directions", "roles", "modeles", "circuits", "inspection"]);
+    expect(e.sections).toEqual(["listes", "jours_feries", "directions", "roles", "modeles", "circuits", "inspection", "homologation"]);
     const { fichier, conforme } = lireFichier(e.texte);
     expect(conforme).toBe(true);
     expect(fichier.contenu.circuits!.map((c) => c.code)).toEqual(["essai", "essai_doc"]);
     expect(fichier.contenu.roles!.find((r) => r.code === "redacteur")!.droits).toEqual(["parametrage.modeles"]);
     expect(fichier.contenu.directions!.find((d) => d.code === "sec-dpm")!.parent).toBe("dpm");
     expect(fichier.contenu.inspection!.map((i) => i.version)).toEqual([1]);
+    expect(fichier.contenu.homologation!.map((i) => i.version)).toEqual([1]);
     expect(JSON.stringify(fichier)).not.toMatch(/@a\.invalid/);
     const [j] = await a<{ details: { empreinte: string } }[]>`select details from evenement where action = 'export' and entite = 'parametrage'`;
     expect(j!.details.empreinte).toBe(e.empreinte);
@@ -130,6 +135,9 @@ describe.skipIf(!ESSAI_PG_URL)("export et import du paramétrage (base réelle)"
     expect(compte(bilan, "circuits", "nouveau")).toBe(2);
     expect(compte(bilan, "inspection", "nouveau")).toBe(1);
     expect(ligneDe(bilan, "inspection", "reglages").notes).toEqual(expect.arrayContaining([expect.stringMatching(/Aucun circuit des missions/)]));
+    // Le circuit de l'AMM vient du même fichier : l'aperçu le connaît déjà.
+    expect(compte(bilan, "homologation", "nouveau")).toBe(1);
+    expect(ligneDe(bilan, "homologation", "reglages").notes).not.toEqual(expect.arrayContaining([expect.stringMatching(/Autorisation de mise sur le marché/)]));
     const roles = (await b<{ n: number }[]>`select count(*)::int as n from role`)[0]!.n;
     const apres = (await b<{ n: number }[]>`select count(*)::int as n from evenement`)[0]!.n;
     expect(roles).toBe(1);
