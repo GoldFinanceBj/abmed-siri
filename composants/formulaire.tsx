@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useActionState, useId, type CSSProperties } from "react";
-import type { EtatForm } from "@/app/actions/referentiels";
+import type { EtatForm } from "@/lib/etat-form";
 
 // Formulaire de saisie décrit par ses champs. Une saisie refusée revient avec
 // ce qui avait été tapé (le formulaire est remonté sur les valeurs renvoyées)
 // et la phrase qui dit quoi corriger ; une saisie acceptée mène à la fiche.
 
-export type Option = { code: string; libelle: string };
+/** Une option « retirée » n'est montrée que si c'est la valeur déjà enregistrée. */
+export type Option = { code: string; libelle: string; retire?: boolean };
 
 export type Champ =
   | { titre: string; aide?: string }
@@ -127,8 +128,10 @@ export function Formulaire({
             entree = <textarea className="v-input" rows={3} maxLength={c.max} placeholder={c.exemple} defaultValue={un(v[c.nom])} {...commun} />;
           } else if (c.type === "choix") {
             const courant = un(v[c.nom]);
-            const options = c.options ?? [];
-            // Une valeur enregistrée sortie de la liste reste affichée et conservée.
+            const options = (c.options ?? [])
+              .filter((o) => !o.retire || o.code === courant)
+              .map((o) => (o.retire ? { ...o, libelle: `${o.libelle} (retiré de la liste)` } : o));
+            // Une valeur enregistrée absente de la liste reste affichée et conservée.
             const hors = courant && !options.some((o) => o.code === courant) ? [{ code: courant, libelle: `${courant} (hors liste)` }] : [];
             entree = (
               <select className="v-input" defaultValue={courant} {...commun}>
@@ -177,6 +180,39 @@ export function Formulaire({
           </Link>
         ) : null}
       </div>
+    </form>
+  );
+}
+
+/** Un geste d'un seul bouton (retirer…) ; un refus s'affiche à côté, en une phrase. */
+export function BoutonAction({
+  action,
+  cache,
+  libelle,
+  titre,
+  classe = "v-btn ghost sm",
+}: {
+  action: (etat: EtatForm, fd: FormData) => Promise<EtatForm>;
+  cache: Record<string, string>;
+  libelle: string;
+  /** Nom complet du geste, lu par les lecteurs d'écran. */
+  titre?: string;
+  classe?: string;
+}) {
+  const [etat, agir, enCours] = useActionState(action, { n: 0 });
+  return (
+    <form action={agir} className="frm-b">
+      {Object.entries(cache).map(([k, x]) => (
+        <input key={k} type="hidden" name={k} value={x} />
+      ))}
+      <button type="submit" className={classe} disabled={enCours} aria-label={titre}>
+        {enCours ? "…" : libelle}
+      </button>
+      {etat.erreur ? (
+        <span className="frm-be" role="alert">
+          {etat.erreur}
+        </span>
+      ) : null}
     </form>
   );
 }

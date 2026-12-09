@@ -44,3 +44,10 @@ export function heureLocale(maintenant: Date = new Date(), fuseau = FUSEAU_DEFAU
 export function pluriel(n: number, singulier: string, plurielForme = `${singulier}s`): string {
   return `${n} ${Math.abs(n) > 1 ? plurielForme : singulier}`;
 }
+
+/** Une date AAAA-MM-JJ qui existe au calendrier (le 30/02 n'existe pas). */
+export function estDateIso(x: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(x)) return false;
+  const d = new Date(`${x}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === x;
+}

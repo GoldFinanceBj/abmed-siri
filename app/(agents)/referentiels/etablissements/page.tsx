@@ -25,6 +25,7 @@ import { paysCourant } from "@/lib/requete-pays";
 import { dossiersLies } from "@/modules/dossiers/liste";
 import {
   STATUTS_ETABLISSEMENT,
+  choix,
   choixOrganisations,
   ficheEtablissement,
   libelle,
@@ -47,7 +48,7 @@ function champsEtablissement(n: Nomenclatures, organisations: { id: string; nom:
       nom: "categorie",
       libelle: "Catégorie",
       type: "choix",
-      options: n.categorie_etablissement!,
+      options: choix(n, "categorie_etablissement"),
       requis: true,
       aide: "Liste modifiable dans Paramétrage → Nomenclatures.",
     },

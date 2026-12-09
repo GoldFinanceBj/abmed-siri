@@ -38,6 +38,14 @@ export function menuDe(c: Compte, nombres: { taches?: number } = {}): [string, E
       ],
     ]);
   }
+  const parametrage: Entree[] = [];
+  if (peut(c, "parametrage.referentiels")) {
+    parametrage.push(
+      { href: "/parametrage/nomenclatures", libelle: "Listes des formulaires", court: "Listes", icone: "liste" },
+      { href: "/parametrage/calendrier", libelle: "Jours fériés", court: "Fériés", icone: "soleil" },
+    );
+  }
+  if (parametrage.length) groupes.push(["Paramétrage", parametrage]);
   const admin: Entree[] = [];
   if (peut(c, "journal.lire")) admin.push({ href: "/administration/journal", libelle: "Journal d'audit", court: "Journal", icone: "verrou" });
   if (admin.length) groupes.push(["Administration", admin]);

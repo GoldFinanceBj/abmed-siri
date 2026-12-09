@@ -103,6 +103,7 @@ app/
   (agents)/dossiers/           dossiers lisibles ; fiche d'un dossier (/dossiers/RS-2027-00001)
   (agents)/referentiels/       produits et AMM, établissements, organisations : liste, fiche et saisie
                                en panneau (?id=, &vue=modifier|nouveau|autorisation)
+  (agents)/parametrage/        listes des formulaires (?liste=, &code=, &vue=nouveau), jours fériés (?annee=)
   (agents)/administration/     journal d'audit (chaîne vérifiée), comptes…
   (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
   verifier/                    page publique « Vérifier un document » (code ou QR code), sans compte
@@ -110,6 +111,7 @@ app/
   actions/dossier.ts           gestes sur un dossier (franchir, attribuer, écrire, documents), server actions
   actions/notifications.ts     ouvrir une notification (lue, puis le dossier), tout marquer comme lu
   actions/referentiels.ts      saisie des référentiels (droit referentiels.modifier, relu à chaque geste)
+  actions/parametrage.ts       listes et jours fériés (droit parametrage.referentiels, relu à chaque geste)
   api/auth/{connexion,retour,deconnexion,fermeture/[espace]}/   OpenID Connect (fermeture : appelée par Keycloak)
   api/envois/                  dépôt d'une pièce par morceaux (ouvrir, morceaux/[n], fin)
   api/pieces/versions/[id]     téléchargement : droits, antivirus, journal, URL signée 60 s
@@ -127,6 +129,7 @@ lib/
   journal.ts                   journal chaîné
   api.ts                       contexte des routes d'API (pays, compte, origine), erreurs JSON
   courriel.ts                  envoi SMTP du pays (TLS exigé hors relais local)
+  etat-form.ts                 état d'un formulaire (refus métier → phrase à l'écran, saisie gardée)
 modules/
   circuits/                    moteur : définition (zod), jours ouvrés, moteur, corbeille
   dossiers/                    fiche 360° (lecture), liste, échanges avec le demandeur
@@ -137,6 +140,7 @@ modules/
                                gestes (droits : production à la demande, annulation, téléchargement)
   notifications/               cloche (résumé, liste, lecture) et courriel récapitulatif
   referentiels/                referentiels.ts (lecture, recherche), saisie.ts (contrôle zod, journal)
+  parametrage/                 listes.ts : éléments des listes (retrait sans effacement), jours fériés
   echeancier/                  tâches de fond d'un pays (cron et pnpm echeancier)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
@@ -325,3 +329,19 @@ qu'appeler les server actions).
   de départ génériques (formes, voies, unités, catégories d'établissement),
   modifiables ensuite sans code. Correction au passage : un agent sans aucun
   rôle faisait échouer la liste des dossiers (liste de rôles vide).
+- **09/12/2026** : paramétrage des listes et du calendrier (lot 1), droit
+  `parametrage.referentiels` (sinon 404), groupe « Paramétrage » du menu.
+  Listes des formulaires (formes, voies, unités, catégories
+  d'établissement) : un élément s'ajoute (code tiré du libellé s'il est
+  vide, puis figé : les fiches s'y rattachent), se corrige (libellé, rang)
+  ou se retire — jamais effacé. Retiré, il n'est plus proposé ni accepté
+  pour une nouvelle valeur, mais une fiche qui l'emploie le garde et se
+  corrige sans le perdre (contrôle côté serveur, `controlerCodes`) ; les
+  écrans montrent « (retiré de la liste) ». Deux libellés identiques dans
+  une liste sont refusés. Jours fériés par année : ajout, retrait (permis :
+  c'est du paramétrage, et journalisé), reprise des jours à date fixe de
+  l'année précédente (cases à cocher ; ni 29 février ni doublon). Les
+  échéances déjà fixées ne changent pas. Journal : action `parametrage`,
+  entités `nomenclature` (`liste:code`) et `calendrier_ferie`. Une date
+  inexistante (30/02) est refusée par une phrase, plus par la base
+  (`estDateIso`, aussi pour les référentiels).

@@ -26,6 +26,7 @@ import { dossiersLies } from "@/modules/dossiers/liste";
 import {
   CATEGORIES_PRODUIT,
   LIBELLES_ETAT,
+  choix,
   choixOrganisations,
   etatAutorisation,
   ficheProduit,
@@ -51,7 +52,7 @@ function composition(f: Pick<FicheProduit, "substances">, n: Nomenclatures): str
 }
 
 function champsProduit(n: Nomenclatures, organisations: { id: string; nom: string }[], lignes: number): Champ[] {
-  const opt = (l: string) => n[l]!.map((x) => ({ code: x.code, libelle: x.libelle }));
+  const opt = (l: string) => choix(n, l);
   return [
     { nom: "nom", libelle: "Nom du produit", requis: true, max: 300, large: true, exemple: "Nom de spécialité, tel que sur l'AMM" },
     { nom: "categorie", libelle: "Catégorie", type: "choix", options: options(CATEGORIES_PRODUIT), requis: true },

@@ -5,7 +5,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { compteCourant, peut } from "@/lib/autorisation";
 import { base } from "@/lib/base";
-import { ErreurMetier, Introuvable } from "@/lib/erreurs";
+import { refus, valeursSaisies, type EtatForm } from "@/lib/etat-form";
 import { paysCourant } from "@/lib/requete-pays";
 import { adresseIp } from "@/lib/requete";
 import { estUuid } from "@/modules/referentiels/referentiels";
@@ -21,10 +21,7 @@ import {
 // Saisie des référentiels : droit referentiels.modifier, relu à chaque geste.
 // Une saisie refusée revient avec ce qui avait été tapé.
 
-export type EtatForm = { erreur?: string; ok?: string; n: number; valeurs?: Record<string, string | string[]> };
-
 const SANS_DROIT = "Vous n'avez pas le droit de modifier les référentiels : demandez-le à l'administrateur.";
-const DISPARU = "Cet élément n'existe plus : rechargez la page.";
 
 async function contexte(): Promise<{ sql: ReturnType<typeof base>; qui: Auteur } | null> {
   const compte = await compteCourant();
@@ -32,22 +29,6 @@ async function contexte(): Promise<{ sql: ReturnType<typeof base>; qui: Auteur }
   const { pays } = await paysCourant();
   if (compte.pays !== pays) return null;
   return { sql: base(pays), qui: { compteId: compte.id, adresseIp: adresseIp(await headers()) } };
-}
-
-function valeurs(fd: FormData): Record<string, string | string[]> {
-  const r: Record<string, string | string[]> = {};
-  for (const k of new Set(fd.keys())) {
-    if (k.startsWith("$")) continue;
-    const v = fd.getAll(k).map(String);
-    r[k] = v.length > 1 ? v : v[0]!;
-  }
-  return r;
-}
-
-function refus(e: unknown, fd: FormData): EtatForm {
-  if (e instanceof ErreurMetier) return { erreur: e.message, n: Date.now(), valeurs: valeurs(fd) };
-  if (e instanceof Introuvable) return { erreur: DISPARU, n: Date.now(), valeurs: valeurs(fd) };
-  throw e;
 }
 
 const s = (fd: FormData, k: string) => String(fd.get(k) ?? "");
@@ -58,7 +39,7 @@ const idDe = (fd: FormData) => {
 
 export async function enregistrerOrganisationAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
   const c = await contexte();
-  if (!c) return { erreur: SANS_DROIT, n: Date.now(), valeurs: valeurs(fd) };
+  if (!c) return { erreur: SANS_DROIT, n: Date.now(), valeurs: valeursSaisies(fd) };
   let id: string;
   try {
     id = await enregistrerOrganisation(c.sql, c.qui, idDe(fd), {
@@ -81,7 +62,7 @@ export async function enregistrerOrganisationAction(_: EtatForm, fd: FormData): 
 
 export async function enregistrerEtablissementAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
   const c = await contexte();
-  if (!c) return { erreur: SANS_DROIT, n: Date.now(), valeurs: valeurs(fd) };
+  if (!c) return { erreur: SANS_DROIT, n: Date.now(), valeurs: valeursSaisies(fd) };
   let id: string;
   try {
     id = await enregistrerEtablissement(c.sql, c.qui, idDe(fd), {
@@ -108,7 +89,7 @@ const SUBSTANCES_SAISIES = 10;
 
 export async function enregistrerProduitAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
   const c = await contexte();
-  if (!c) return { erreur: SANS_DROIT, n: Date.now(), valeurs: valeurs(fd) };
+  if (!c) return { erreur: SANS_DROIT, n: Date.now(), valeurs: valeursSaisies(fd) };
   let id: string;
   try {
     id = await enregistrerProduit(c.sql, c.qui, idDe(fd), {
@@ -133,7 +114,7 @@ export async function enregistrerProduitAction(_: EtatForm, fd: FormData): Promi
 /** Inscrit une autorisation, puis revient à la fiche de ce qu'elle vise. */
 export async function inscrireAutorisationAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
   const c = await contexte();
-  if (!c) return { erreur: SANS_DROIT, n: Date.now(), valeurs: valeurs(fd) };
+  if (!c) return { erreur: SANS_DROIT, n: Date.now(), valeurs: valeursSaisies(fd) };
   const produit = s(fd, "produit_id");
   const etablissement = s(fd, "etablissement_id");
   const organisation = s(fd, "organisation_id");
@@ -163,7 +144,7 @@ export async function inscrireAutorisationAction(_: EtatForm, fd: FormData): Pro
 
 export async function changerStatutAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
   const c = await contexte();
-  if (!c) return { erreur: SANS_DROIT, n: Date.now(), valeurs: valeurs(fd) };
+  if (!c) return { erreur: SANS_DROIT, n: Date.now(), valeurs: valeursSaisies(fd) };
   try {
     await changerStatutAutorisation(c.sql, c.qui, s(fd, "id"), { statut: s(fd, "statut"), motif: s(fd, "motif") });
   } catch (e) {

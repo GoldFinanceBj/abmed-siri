@@ -72,18 +72,24 @@ export const TEINTE_ETAT: Record<Etat, string> = {
 
 // ── Nomenclatures ──────────────────────────────────────────────────────
 
-export type Element = { code: string; libelle: string };
+export type Element = { code: string; libelle: string; actif: boolean };
 export type Nomenclatures = Record<string, Element[]>;
 
+/** Les éléments des listes, retirés compris (leur libellé sert encore à l'affichage). */
 export async function nomenclatures(sql: Sql, listes: string[]): Promise<Nomenclatures> {
-  const l = await sql<{ liste: string; code: string; libelle: string }[]>`
-    select liste, code, libelle from nomenclature where liste in ${sql(listes)} and actif order by liste, ordre, libelle`;
+  const l = await sql<{ liste: string; code: string; libelle: string; actif: boolean }[]>`
+    select liste, code, libelle, actif from nomenclature where liste in ${sql(listes)} order by liste, ordre, libelle`;
   const r: Nomenclatures = Object.fromEntries(listes.map((x) => [x, []]));
-  for (const x of l) r[x.liste]!.push({ code: x.code, libelle: x.libelle });
+  for (const x of l) r[x.liste]!.push({ code: x.code, libelle: x.libelle, actif: x.actif });
   return r;
 }
 
-/** Libellé d'un code de nomenclature ; le code lui-même s'il n'est plus dans la liste. */
+/** Les choix d'un formulaire : les éléments retirés ne restent proposés que pour la valeur déjà enregistrée. */
+export function choix(n: Nomenclatures, liste: string): { code: string; libelle: string; retire: boolean }[] {
+  return (n[liste] ?? []).map((x) => ({ code: x.code, libelle: x.libelle, retire: !x.actif }));
+}
+
+/** Libellé d'un code de nomenclature ; le code lui-même s'il n'est pas dans la liste. */
 export function libelle(n: Nomenclatures, liste: string, code: string | null): string | null {
   if (!code) return null;
   return n[liste]?.find((x) => x.code === code)?.libelle ?? code;

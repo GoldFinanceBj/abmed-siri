@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Sql } from "@/lib/base";
 import type postgres from "postgres";
 import { ErreurMetier, Introuvable } from "@/lib/erreurs";
+import { estDateIso } from "@/lib/format";
 import { journaliser } from "@/lib/journal";
 import {
   CATEGORIES_PRODUIT,
@@ -28,7 +29,7 @@ const date = z
   .string()
   .trim()
   .transform((x) => x || null)
-  .refine((x) => x === null || /^\d{4}-\d{2}-\d{2}$/.test(x), "Date attendue au format JJ/MM/AAAA.");
+  .refine((x) => x === null || estDateIso(x), "Date attendue au format JJ/MM/AAAA.");
 const uuidOuNul = z
   .string()
   .trim()
@@ -166,6 +167,19 @@ function doublon(e: unknown, message: string): never {
 
 type Tx = postgres.TransactionSql<{ dateSeule: string }>;
 
+/**
+ * Les codes de nomenclature saisis : connus de leur liste, et pas retirés —
+ * sauf s'ils ne changent pas (un produit garde sa forme retirée tant qu'on n'y touche pas).
+ */
+async function controlerCodes(tx: Tx, codes: [liste: string, quoi: string, code: string | null, avant: unknown][]) {
+  for (const [liste, quoi, code, avant] of codes) {
+    if (!code || code === avant) continue;
+    const [x] = await tx<{ actif: boolean }[]>`select actif from nomenclature where liste = ${liste} and code = ${code}`;
+    if (!x) throw new ErreurMetier(`${quoi} inconnue : la choisir dans la liste.`);
+    if (!x.actif) throw new ErreurMetier(`${quoi} retirée de la liste : en choisir une autre.`);
+  }
+}
+
 async function existe(tx: Tx, table: "organisation" | "produit" | "etablissement", id: string | null) {
   if (!id) return;
   const [x] = await tx`select 1 from ${tx(table)} where id = ${id}`;
@@ -208,11 +222,10 @@ export async function enregistrerEtablissement(sql: Sql, qui: Auteur, id: string
   const e = valider(schemaEtablissement, donnees);
   return sql.begin(async (tx) => {
     await existe(tx, "organisation", e.organisation_id);
-    const [cat] = await tx`select 1 from nomenclature where liste = 'categorie_etablissement' and code = ${e.categorie}`;
-    if (!cat) throw new ErreurMetier("Catégorie inconnue : la choisir dans la liste.");
     let cible = id;
     let details: Record<string, unknown>;
     if (!cible) {
+      await controlerCodes(tx, [["categorie_etablissement", "Catégorie", e.categorie, null]]);
       const [r] = await tx<{ id: string }[]>`insert into etablissement ${tx({ ...e, cree_par: qui.compteId })} returning id`;
       cible = r!.id;
       details = { valeurs: e };
@@ -220,6 +233,7 @@ export async function enregistrerEtablissement(sql: Sql, qui: Auteur, id: string
       const [avant] = await tx<Record<string, unknown>[]>`
         select *, latitude::text as latitude, longitude::text as longitude from etablissement where id = ${cible} for update`;
       if (!avant) throw new Introuvable();
+      await controlerCodes(tx, [["categorie_etablissement", "Catégorie", e.categorie, avant.categorie]]);
       await tx`update etablissement set ${tx(e)} where id = ${cible}`;
       details = { changements: ecarts(avant, e) };
     }
@@ -240,6 +254,11 @@ export async function enregistrerProduit(sql: Sql, qui: Auteur, id: string | nul
     let cible = id;
     let details: Record<string, unknown>;
     if (!cible) {
+      await controlerCodes(tx, [
+        ["forme", "Forme", p.forme, null],
+        ["voie", "Voie", p.voie, null],
+        ...substances.map((s): [string, string, string | null, unknown] => ["unite", "Unité", s.unite, null]),
+      ]);
       const [r] = await tx<{ id: string }[]>`insert into produit ${tx({ ...p, cree_par: qui.compteId })} returning id`;
       cible = r!.id;
       details = { valeurs: { ...p, substances } };
@@ -248,6 +267,12 @@ export async function enregistrerProduit(sql: Sql, qui: Auteur, id: string | nul
       if (!avant) throw new Introuvable();
       const subAvant = await tx<{ rang: number; dci: string; dosage: string | null; unite: string | null }[]>`
         select rang, dci, dosage::text as dosage, unite from produit_substance where produit_id = ${cible} order by rang`;
+      const unitesAvant = new Set(subAvant.map((s) => s.unite));
+      await controlerCodes(tx, [
+        ["forme", "Forme", p.forme, avant.forme],
+        ["voie", "Voie", p.voie, avant.voie],
+        ...substances.map((s): [string, string, string | null, unknown] => ["unite", "Unité", s.unite, unitesAvant.has(s.unite) ? s.unite : null]),
+      ]);
       await tx`update produit set ${tx(p)} where id = ${cible}`;
       // La composition est réécrite en entier ; l'ancienne reste au journal.
       await tx`delete from produit_substance where produit_id = ${cible}`;
