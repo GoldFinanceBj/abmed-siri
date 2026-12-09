@@ -56,6 +56,7 @@ export function DepotPiece({
   pieceId,
   agent,
   intitule,
+  libelleFixe,
 }: {
   numero: string;
   /** Nouvelle version d'une pièce existante ; absent : nouvelle pièce. */
@@ -63,6 +64,8 @@ export function DepotPiece({
   agent: boolean;
   /** Intitulé de la pièce complétée (nouvelle version). */
   intitule?: string;
+  /** Nouvelle pièce à l'intitulé imposé (pièce attendue d'une demande) : pas de saisie. */
+  libelleFixe?: string;
 }) {
   const router = useRouter();
   const choix = useRef<HTMLInputElement>(null);
@@ -81,13 +84,13 @@ export function DepotPiece({
     setFichier(f);
     setErreur(null);
     setFini(null);
-    if (!pieceId && !libelle) setLibelle(sansExtension(f.name).slice(0, 300));
+    if (!pieceId && !libelleFixe && !libelle) setLibelle(sansExtension(f.name).slice(0, 300));
   };
 
   async function envoyer() {
     if (!fichier) return;
     setErreur(null);
-    const cle = `siri-envoi:${numero}:${pieceId ?? "nouvelle"}:${fichier.name}:${fichier.size}:${fichier.lastModified}`;
+    const cle = `siri-envoi:${numero}:${pieceId ?? libelleFixe ?? "nouvelle"}:${fichier.name}:${fichier.size}:${fichier.lastModified}`;
     let local: string | null = null;
     try {
       local = localStorage.getItem(cle);
@@ -112,7 +115,7 @@ export function DepotPiece({
             body: JSON.stringify({
               numero,
               pieceId,
-              libelle: pieceId ? undefined : libelle,
+              libelle: pieceId ? undefined : (libelleFixe ?? libelle),
               visibilite: !pieceId && agent ? visibilite : undefined,
               nom: fichier.name,
               taille: fichier.size,
@@ -175,9 +178,9 @@ export function DepotPiece({
   if (!ouvert) {
     return (
       <div className="dp">
-        <button type="button" className={pieceId ? "v-btn ghost sm" : "v-btn"} onClick={() => setOuvert(true)}>
-          <Icone n={pieceId ? "rafraichir" : "plus"} s={16} w={2} />
-          {pieceId ? "Nouvelle version" : "Déposer une pièce"}
+        <button type="button" className={pieceId || libelleFixe ? "v-btn ghost sm" : "v-btn"} onClick={() => setOuvert(true)}>
+          <Icone n={pieceId ? "rafraichir" : libelleFixe ? "depot" : "plus"} s={16} w={2} />
+          {pieceId ? "Nouvelle version" : libelleFixe ? "Déposer" : "Déposer une pièce"}
         </button>
         {fini ? <p className="bd-msg ok" role="status">{fini}</p> : null}
       </div>
@@ -193,7 +196,7 @@ export function DepotPiece({
         void envoyer();
       }}
     >
-      {pieceId ? <div className="dp-t">Nouvelle version de « {intitule} »</div> : null}
+      {pieceId ? <div className="dp-t">Nouvelle version de « {intitule} »</div> : libelleFixe ? <div className="dp-t">{libelleFixe}</div> : null}
       <div
         className={`v-drop dp-z${survol ? " over" : ""}`}
         onClick={() => !enCours && choix.current?.click()}
@@ -233,7 +236,7 @@ export function DepotPiece({
           }}
         />
       </div>
-      {!pieceId ? (
+      {!pieceId && !libelleFixe ? (
         <label className="bd-motif">
           <span>Intitulé de la pièce</span>
           <input

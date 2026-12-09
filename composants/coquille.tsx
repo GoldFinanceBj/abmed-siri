@@ -11,6 +11,7 @@ import { actionsEnAttente } from "@/modules/inspection/mesures";
 import { importsAProgrammer } from "@/modules/inspection/importations";
 import { signalementsAQualifier } from "@/modules/inspection/signalements";
 import { aSignerParapheur } from "@/modules/inspection/parapheur";
+import { resumePortail } from "@/modules/homologation/portail";
 import { resumeNotifications } from "@/modules/notifications/notifications";
 import { sectionsPermises } from "@/modules/parametrage/transfert";
 
@@ -21,13 +22,24 @@ import { sectionsPermises } from "@/modules/parametrage/transfert";
 
 type Entree = EntreeMenu;
 
-export function menuDe(c: Compte, nombres: { taches?: number; parapheur?: number; urgences?: number; signalements?: number; importations?: number } = {}): [string, Entree[]][] {
+export function menuDe(
+  c: Compte,
+  nombres: { taches?: number; parapheur?: number; urgences?: number; signalements?: number; importations?: number; demandes?: number; titulaire?: boolean } = {},
+): [string, Entree[]][] {
   if (c.espace === "usagers") {
     return [
       [
         "Mon espace",
         [
-          { href: "/mon-espace", libelle: "Mes dossiers", court: "Dossiers", icone: "dossiers" },
+          { href: "/mon-espace", libelle: "Mes demandes", court: "Demandes", icone: "dossiers", nombre: nombres.demandes },
+          // Ce qui se fait pour un titulaire (homologation) : seulement sous une représentation en cours.
+          ...(nombres.titulaire
+            ? [
+                { href: "/mon-espace/produits", libelle: "Mes produits", court: "Produits", icone: "produits" as const },
+                { href: "/mon-espace/paiements", libelle: "Paiements", icone: "carte" as const },
+                { href: "/mon-espace/mandats", libelle: "Utilisateurs et mandats", court: "Mandats", icone: "equipe" as const },
+              ]
+            : []),
           { href: "/mon-espace/importations", libelle: "Mes importations", court: "Importations", icone: "boite" },
         ],
       ],
@@ -131,7 +143,7 @@ export async function Coquille({
 }) {
   const nomComplet = [compte.prenom, compte.nom].filter(Boolean).join(" ");
   const inspection = compte.espace === "agents" && peutVoirInspection(compte);
-  const [notifications, parapheur, urgences, signalements, importations] = await Promise.all([
+  const [notifications, parapheur, urgences, signalements, importations, portail] = await Promise.all([
     resumeNotifications(base(compte.pays), compte.id),
     compte.espace === "agents" ? aSignerParapheur(base(compte.pays), compte) : 0,
     // Alertes à évaluer et mesures conservatoires en vigueur.
@@ -140,9 +152,13 @@ export async function Coquille({
     inspection ? signalementsAQualifier(base(compte.pays)) : 0,
     // Demandes de contrôle à l'importation à programmer.
     inspection ? importsAProgrammer(base(compte.pays)) : 0,
+    // Portail : demandes qui attendent le compte, et s'il agit pour un titulaire.
+    compte.espace === "usagers" ? resumePortail(base(compte.pays), compte) : null,
   ]);
   const groupes = menuDe(compte, { ...nombres, parapheur: parapheur || undefined, urgences: urgences || undefined, signalements: signalements || undefined,
     importations: importations || undefined,
+    demandes: portail?.aFaire || undefined,
+    titulaire: portail?.titulaire,
   });
   const role = compte.espace === "agents" ? compte.roles.join(", ") || "Aucun rôle actif" : "Usager";
   return (

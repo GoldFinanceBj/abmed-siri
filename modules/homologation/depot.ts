@@ -326,6 +326,8 @@ export type EtatDemande = {
   redevance: number;
   deposeLe: string | null;
   pieces: EtatPiece[];
+  /** Pièces du dossier visibles du demandeur, dernière version (pour compléter une pièce attendue). */
+  fichiers: { pieceId: string; libelle: string; nom: string; version: number; etat: string; origine: "agents" | "usagers" }[];
   paiements: Paiement[];
   /** Redevance réglée (ou nulle). */
   regle: boolean;
@@ -360,11 +362,12 @@ async function lireDemande(sql: Executeur, f: Fiche, jour: string, c: Compte | n
   const t = reglages.parametre.types.find((x) => x.code === h.type_code);
   if (!t) throw new Error(`Type ${h.type_code} absent de la version ${reglages.numero} des réglages.`);
   const [lignes, paiements, listes] = await Promise.all([
-    sql<{ libelle: string; etat: string }[]>`
-      select p.libelle, v.etat_analyse as etat
+    sql<{ id: string; libelle: string; etat: string; nom: string; version: number; origine: "agents" | "usagers" }[]>`
+      select p.id, p.libelle, v.etat_analyse as etat, v.nom_fichier as nom, v.numero as version, p.origine
       from piece p
-      join lateral (select etat_analyse from piece_version where piece_id = p.id order by numero desc limit 1) v on true
-      where p.objet_type = 'dossier' and p.objet_id = ${f.id} and p.retiree_le is null and p.visibilite = 'dossier'`,
+      join lateral (select etat_analyse, nom_fichier, numero from piece_version where piece_id = p.id order by numero desc limit 1) v on true
+      where p.objet_type = 'dossier' and p.objet_id = ${f.id} and p.retiree_le is null and p.visibilite = 'dossier'
+      order by p.cree_le`,
     sql<Paiement[]>`
       select id, objet, montant, reference, canal, statut, cree_le, paye_le, transaction
       from paiement where dossier_id = ${f.id} order by cree_le`,
@@ -400,6 +403,7 @@ async function lireDemande(sql: Executeur, f: Fiche, jour: string, c: Compte | n
     redevance: h.redevance,
     deposeLe: h.depose_le,
     pieces,
+    fichiers: lignes.map((l) => ({ pieceId: l.id, libelle: l.libelle, nom: l.nom, version: l.version, etat: l.etat, origine: l.origine })),
     paiements,
     regle,
     manques,

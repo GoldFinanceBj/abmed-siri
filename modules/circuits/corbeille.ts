@@ -70,14 +70,31 @@ export async function corbeille(sql: Sql, c: Compte, jour: string): Promise<Tach
   }));
 }
 
-export type DossierUsager = { id: string; numero: string; objet: string; statut: string; etapeLibelle: string; chezMoi: boolean; dateDepot: string };
+export type DossierUsager = {
+  id: string;
+  numero: string;
+  objet: string;
+  statut: string;
+  etapeLibelle: string;
+  chezMoi: boolean;
+  dateDepot: string;
+  /** Avancement : rang de l'étape ouverte parmi les étapes non finales du circuit (terminé : total). */
+  rang: number;
+  total: number;
+  /** Demande d'homologation pas encore déposée : elle se complète sur sa page de préparation. */
+  aDeposer: boolean;
+};
 
 export async function dossiersDuDemandeur(sql: Sql, c: Compte): Promise<DossierUsager[]> {
   if (c.espace !== "usagers") return [];
-  const l = await sql<{ id: string; numero: string; objet: string; statut: string; libelle: string | null; etape_code: string; acteur: string | null; date_depot: string }[]>`
-    select d.id, d.numero, d.objet, d.statut, d.etape_code, d.date_depot,
+  const l = await sql<{
+    id: string; numero: string; objet: string; statut: string; libelle: string | null; etape_code: string; acteur: string | null; date_depot: string;
+    etapes: { code: string; finale?: boolean }[]; a_deposer: boolean;
+  }[]>`
+    select d.id, d.numero, d.objet, d.statut, d.etape_code, d.date_depot, cv.definition->'etapes' as etapes,
            (select x->>'libelle' from jsonb_array_elements(cv.definition->'etapes') x where x->>'code' = d.etape_code) as libelle,
-           (select e.acteur from etape_dossier e where e.dossier_id = d.id and e.sortie_le is null) as acteur
+           (select e.acteur from etape_dossier e where e.dossier_id = d.id and e.sortie_le is null) as acteur,
+           exists (select 1 from demande_homologation h where h.dossier_id = d.id and h.depose_le is null) as a_deposer
     from dossier d join circuit_version cv on cv.id = d.circuit_version_id
     where case
       -- Demande d'un titulaire (homologation) : sous une représentation en cours,
@@ -91,13 +108,20 @@ export async function dossiersDuDemandeur(sql: Sql, c: Compte): Promise<DossierU
       else d.demandeur_id = ${c.id}
     end
     order by d.ouvert_le desc`;
-  return l.map((x) => ({
-    id: x.id,
-    numero: x.numero,
-    objet: x.objet,
-    statut: x.statut,
-    etapeLibelle: x.libelle ?? x.etape_code,
-    chezMoi: x.acteur === "demandeur",
-    dateDepot: x.date_depot,
-  }));
+  return l.map((x) => {
+    const parcours = x.etapes.filter((e) => !e.finale).map((e) => e.code);
+    const i = parcours.indexOf(x.etape_code);
+    return {
+      id: x.id,
+      numero: x.numero,
+      objet: x.objet,
+      statut: x.statut,
+      etapeLibelle: x.libelle ?? x.etape_code,
+      chezMoi: x.acteur === "demandeur",
+      dateDepot: x.date_depot,
+      rang: x.statut !== "en_cours" || i < 0 ? parcours.length : i,
+      total: parcours.length,
+      aDeposer: x.statut === "en_cours" && x.a_deposer,
+    };
+  });
 }

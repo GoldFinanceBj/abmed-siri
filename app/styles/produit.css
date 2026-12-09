@@ -828,3 +828,26 @@ a.cherche{text-decoration:none}
 .etb-a{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 .etb-o{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .etb-o li{display:grid;gap:4px;justify-items:start;font-size:14.5px}
+/* portail du titulaire : dépôt d'une demande d'homologation */
+.pas.pas-p{margin:0 0 18px}
+.dep-g{display:grid;gap:18px;align-items:start}
+@container (min-width:860px){.dep-g{grid-template-columns:minmax(0,1fr) 320px}.dep-a{position:sticky;top:calc(var(--at) + var(--hh) + 14px)}}
+.dep-a{display:grid;gap:14px;min-width:0}
+.dep-a h2,.dep-s h2{margin:0 0 8px;font:500 18px/1.25 var(--serif);letter-spacing:-.01em}
+.dep-a ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:13.5px}
+.dep-a li{display:flex;gap:8px;align-items:flex-start}
+.dep-a li .ic{flex:none;margin-top:2px;color:var(--ink-3)}
+.dep-ty{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}
+.dep-ty>*{display:grid;gap:5px;align-content:start;padding:16px;border-radius:var(--r);border:1px solid var(--line-2);background:var(--card);box-shadow:var(--shadow);color:inherit;text-decoration:none;transition:transform .35s var(--spring),border-color .2s;animation:monte .45s var(--ease-o) backwards;animation-delay:calc(var(--i,0) * 45ms + 60ms)}
+.dep-ty a:hover{transform:translateY(-3px);border-color:var(--accent-texte)}
+.dep-ty b{font:500 17px/1.25 var(--serif);letter-spacing:-.01em}
+.dep-ty small{color:var(--ink-3);font-size:13px}
+.dep-ty .ferme{box-shadow:none;background:var(--bg);color:var(--ink-3)}
+.dep-s{display:grid;gap:16px;min-width:0}
+.dep-p{display:grid;gap:0}
+.dep-p .check{cursor:default;align-items:center;flex-wrap:wrap}
+.dep-p .check>span:first-child{flex:1 1 220px;display:grid;gap:2px}
+.dep-p .check small{color:var(--ink-3);font-size:12.5px}
+.dep-p .dp{margin:0}
+.dep-m{margin:8px 0 0;padding-left:18px;display:grid;gap:4px;font-size:13.5px}
+.dep-r{font:500 26px/1.1 var(--serif);letter-spacing:-.02em}

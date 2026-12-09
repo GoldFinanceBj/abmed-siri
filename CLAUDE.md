@@ -132,7 +132,10 @@ app/
   (agents)/parapheur/          parapheur du signataire : lettres et décisions à signer, signées ces 30 jours, programmes visés
   terrain/                     relevé hors connexion sur tablette (/terrain, hors coquille, installable)
   (agents)/recherche/          recherche globale, page complète (?q=) : 20 résultats par groupe
-  (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
+  (usagers)/mon-espace/        portail : « Mes demandes » (à faire, en cours, terminées), fiche d'un dossier
+                               (même composant, vue usager) ; demandes/nouvelle et demandes/[numero]
+                               (préparation : formulaire, pièces, paiement et dépôt), produits, paiements,
+                               mandats (homologation, sous une représentation)
   verifier/                    page publique « Vérifier un document » (code ou QR code), sans compte
   notifications/               toutes les notifications du compte (agents et usagers)
   actions/dossier.ts           gestes sur un dossier (franchir, attribuer, écrire, documents), server actions
@@ -209,7 +212,10 @@ modules/
                                listes ; versions), depot-regles.ts (pur : produit déclaré, formulaire du type,
                                pièces attendues, ce qui manque au dépôt, doublons, référence de paiement),
                                depot.ts (représentations, ouverture, état, paiement et dépôt, quittance),
-                               circuit-exemple.ts (circuit d'une AMM d'après HO-PC-0002 et ses rôles génériques)
+                               circuit-exemple.ts (circuit d'une AMM d'après HO-PC-0002 et ses rôles génériques),
+                               saisie.ts (pur : noms des champs du formulaire de dépôt, lecture d'un envoi,
+                               préremplissage), portail.ts (produits, paiements, utilisateurs d'un titulaire ;
+                               invitation et fin d'une représentation par le responsable ; compteur du menu)
   inspection/                  regles.ts (pur : forme zod du réglage, cohérence, conclusion calculée, gravité
                                proposée, délais, note de risque, rubriques modifiées), exemple.ts (valeurs
                                fictives de la maquette, point de départ d'une première version),
@@ -1085,6 +1091,33 @@ qu'appeler les server actions).
   l'homologation ; le transfert de paramétrage (export / import) porte les
   deux. Droit `parametrage.homologation` (accordé à l'administrateur en
   dev ; **à accorder dans chaque instance**, avec la migration 0024).
+- **09/12/2026** (lot 3, #53b-2) : **écrans du déposant**, d'après la
+  maquette (« Mes demandes », « Nouvelle demande », « Mes produits »,
+  « Paiements », « Utilisateurs et mandats »).
+  - « Mes demandes » : en tête ce qui attend le compte (demande à déposer,
+    étape au demandeur), puis en cours à l'agence (anneau et barre
+    d'étapes, `composants/avancement.tsx`), puis terminées. Le compteur du
+    menu compte ce qui attend le compte ; Produits, Paiements et Mandats
+    n'apparaissent que sous une représentation en cours.
+  - **Nouvelle demande** : titulaire (s'il y en a plusieurs), type (les
+    types fermés restent montrés avec leur raison ; session annoncée),
+    puis identification du produit — ou l'AMM visée — et champs du type.
+    La demande naît alors avec son numéro et se prépare sur
+    `/mon-espace/demandes/[numero]` : formulaire, une ligne par pièce
+    attendue (déposée sous son intitulé, `DepotPiece libelleFixe`), ce qui
+    manque encore, la redevance et « Payer et déposer ». Un champ
+    obligatoire du type ne l'est qu'au dépôt (le brouillon s'enregistre
+    incomplet). Produit proche d'une AMM ou d'une demande : avertissement.
+  - Sans plateforme de paiement raccordée (hors développement), la page le
+    dit et renvoie à la quittance de l'agence ; rien n'est transmis avant
+    le dépôt.
+  - **Mandats** : le responsable d'un titulaire invite un collaborateur ou
+    un autre responsable (compte du portail créé s'il n'existe pas,
+    rattaché à sa première connexion ; périmètre inclus dans le sien),
+    et met fin à la représentation d'un autre, jamais à la sienne. Les
+    mandataires extérieurs restent enregistrés par l'agence (#53b-3).
+  - « Mes produits » : AMM du périmètre, fin de validité, renouvellement
+    en cours ou « Renouveler » (nouvelle demande préremplie).
 - **09/12/2026** (lot 3, #53b-1) : **dépôt d'une demande d'homologation**
   (migration 0025, `modules/homologation/depot.ts`).
   - **On agit pour un titulaire sous une représentation** (`representation` :
