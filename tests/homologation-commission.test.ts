@@ -326,6 +326,7 @@ describe.skipIf(!ESSAI_PG_URL)("commission en base", () => {
 
     let v = await seanceDuMembre(sql, membres[0]!, seanceId);
     expect(v.points.map((p) => [p.numero, p.aDeclarer, p.synthese])).toEqual(dossiers.slice(0, 3).map((n) => [n, true, null]));
+    expect(v.points.map((p) => p.dossierId)).toEqual(await Promise.all(dossiers.slice(0, 3).map(idDe)));
     expect((await fiche(dossiers[0]!, membres[0]!)).lit).toBe(false);
 
     // Le premier membre déclare un lien avec le troisième dossier.
@@ -333,7 +334,7 @@ describe.skipIf(!ESSAI_PG_URL)("commission en base", () => {
     expect(await signerDeclaration(ctx(membres[0]!), seanceId, { conflits: [d3], precisions: "Consultant du fabricant en 2026." })).toMatchObject({ ok: true, conflits: 1 });
     for (const m of membres.slice(1, 6)) expect(await signerDeclaration(ctx(m), seanceId, { conflits: [] })).toMatchObject({ ok: true, conflits: 0 });
     v = await seanceDuMembre(sql, membres[0]!, seanceId);
-    expect(v.points.map((p) => [p.aDeclarer, p.conflit])).toEqual([[false, false], [false, false], [false, true]]);
+    expect(v.points.map((p) => [p.aDeclarer, p.conflit, p.dossierId])).toEqual([[false, false, null], [false, false, null], [false, true, null]]);
     expect(v.points[0]!.synthese).toMatch(/Rapports favorables/);
     expect(v.points[2]).toMatchObject({ synthese: null, demandeur: null, possibles: [] });
     expect(await fiche(dossiers[0]!, membres[0]!)).toMatchObject({ lit: true, designation: true });

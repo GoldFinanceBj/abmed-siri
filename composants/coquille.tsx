@@ -4,13 +4,14 @@ import { Cloche } from "@/composants/cloche";
 import { Icone } from "@/composants/icones";
 import { Palette } from "@/composants/palette";
 import type { Compte } from "@/lib/autorisation";
-import { peut, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, peutVoirInspection } from "@/lib/autorisation";
+import { peut, peutGererInstances, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, peutVoirInspection } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import type { Pays } from "@/lib/pays";
 import { actionsEnAttente } from "@/modules/inspection/mesures";
 import { importsAProgrammer } from "@/modules/inspection/importations";
 import { signalementsAQualifier } from "@/modules/inspection/signalements";
 import { aSignerParapheur } from "@/modules/inspection/parapheur";
+import { resumeSeances } from "@/modules/homologation/commission";
 import { resumePortail } from "@/modules/homologation/portail";
 import { resumeNotifications } from "@/modules/notifications/notifications";
 import { sectionsPermises } from "@/modules/parametrage/transfert";
@@ -24,7 +25,17 @@ type Entree = EntreeMenu;
 
 export function menuDe(
   c: Compte,
-  nombres: { taches?: number; parapheur?: number; urgences?: number; signalements?: number; importations?: number; demandes?: number; titulaire?: boolean } = {},
+  nombres: {
+    taches?: number;
+    parapheur?: number;
+    urgences?: number;
+    signalements?: number;
+    importations?: number;
+    demandes?: number;
+    titulaire?: boolean;
+    /** Séances des instances : tenues ou siégées ; le nombre, celui des déclarations d'intérêts à signer. */
+    seances?: { acces: boolean; aDeclarer: number };
+  } = {},
 ): [string, Entree[]][] {
   if (c.espace === "usagers") {
     return [
@@ -53,6 +64,9 @@ export function menuDe(
         { href: "/dossiers", libelle: "Dossiers", icone: "dossiers" },
         ...(c.espace === "agents" && (peutSignerCourrierInspection(c) || peutSignerDecisionInspection(c) || peutSignerOrdreMission(c))
           ? [{ href: "/parapheur", libelle: "Parapheur", icone: "signature" as const, nombre: nombres.parapheur }]
+          : []),
+        ...(nombres.seances?.acces
+          ? [{ href: "/seances", libelle: "Séances des instances", court: "Séances", icone: "seance" as const, nombre: nombres.seances.aDeclarer || undefined }]
           : []),
       ],
     ],
@@ -115,6 +129,7 @@ export function menuDe(
       { href: "/administration/roles", libelle: "Rôles et droits", court: "Rôles", icone: "cle" },
     );
   }
+  if (peutGererInstances(c)) admin.push({ href: "/administration/instances", libelle: "Instances et mandats", court: "Instances", icone: "equipe" });
   if (peut(c, "journal.lire")) admin.push({ href: "/administration/journal", libelle: "Journal d'audit", court: "Journal", icone: "verrou" });
   if (admin.length) groupes.push(["Administration", admin]);
   return groupes;
@@ -143,7 +158,7 @@ export async function Coquille({
 }) {
   const nomComplet = [compte.prenom, compte.nom].filter(Boolean).join(" ");
   const inspection = compte.espace === "agents" && peutVoirInspection(compte);
-  const [notifications, parapheur, urgences, signalements, importations, portail] = await Promise.all([
+  const [notifications, parapheur, urgences, signalements, importations, portail, seances] = await Promise.all([
     resumeNotifications(base(compte.pays), compte.id),
     compte.espace === "agents" ? aSignerParapheur(base(compte.pays), compte) : 0,
     // Alertes à évaluer et mesures conservatoires en vigueur.
@@ -154,11 +169,14 @@ export async function Coquille({
     inspection ? importsAProgrammer(base(compte.pays)) : 0,
     // Portail : demandes qui attendent le compte, et s'il agit pour un titulaire.
     compte.espace === "usagers" ? resumePortail(base(compte.pays), compte) : null,
+    // Séances : instances tenues ou siégées, déclarations à signer.
+    compte.espace === "agents" ? resumeSeances(base(compte.pays), compte) : undefined,
   ]);
   const groupes = menuDe(compte, { ...nombres, parapheur: parapheur || undefined, urgences: urgences || undefined, signalements: signalements || undefined,
     importations: importations || undefined,
     demandes: portail?.aFaire || undefined,
     titulaire: portail?.titulaire,
+    seances,
   });
   const role = compte.espace === "agents" ? compte.roles.join(", ") || "Aucun rôle actif" : "Usager";
   return (

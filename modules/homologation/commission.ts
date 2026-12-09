@@ -1275,6 +1275,8 @@ export type PointDuMembre = {
   objet: string;
   /** Pas encore couvert par la déclaration : seul l'intitulé se voit, pour déclarer. */
   aDeclarer: boolean;
+  /** Le dossier, à cocher dans la déclaration : donné seulement tant qu'il est à déclarer. */
+  dossierId: string | null;
   /** Lien déclaré : masqué, sans vote. */
   conflit: boolean;
   demandeur: string | null;
@@ -1331,6 +1333,7 @@ export async function seanceDuMembre(sql: Sql, c: Compte, seanceId: string): Pro
       numero: p.numero,
       objet: p.objet,
       aDeclarer,
+      dossierId: aDeclarer ? p.dossier_id : null,
       conflit,
       demandeur: ouvert ? p.demandeur : null,
       rapporteur: ouvert ? nom(p.rap_prenom, p.rap_nom) : null,
@@ -1559,4 +1562,45 @@ export async function repondreALAvis(ctx: ContexteCommission, numero: string, et
     await journaliser(tx, [evenementInstruction(qui, cadre, { operation: "reponse_avis", instance: p.sigle, point: p.id }), ...a.evenements]);
     return { ok: true, documents: a.documents };
   });
+}
+
+// ── Rapporteurs, menu ───────────────────────────────────────────────────
+
+export type SeanceDuRapporteur = {
+  seance: SeanceLue;
+  instance: { sigle: string; libelle: string };
+  points: { rang: number; numero: string; objet: string; avis: string | null }[];
+};
+
+/** La convocation d'un rapporteur : la séance et les seuls dossiers qu'il présente ; Introuvable sinon. */
+export async function seanceDuRapporteur(sql: Sql, c: Compte, seanceId: string): Promise<SeanceDuRapporteur> {
+  if (c.espace !== "agents") throw new Introuvable();
+  const s = await lireSeance(sql, seanceId);
+  if (!s || !s.convoquee_le || s.annulee_le) throw new Introuvable();
+  const [instance] = await lireInstances(sql, { id: s.instance_id });
+  if (!instance) throw new Introuvable();
+  const l = await sql<{ rang: number; numero: string; objet: string; avis: string | null }[]>`
+    select p.rang, d.numero, d.objet, p.avis from point_seance p join dossier d on d.id = p.dossier_id
+    where p.seance_id = ${s.id} and p.rapporteur_id = ${c.id} and p.retire_le is null order by p.rang`;
+  if (!l.length) throw new Introuvable();
+  const [n] = await sql<{ n: number }[]>`select count(*)::int as n from point_seance where seance_id = ${s.id} and retire_le is null`;
+  return { seance: seanceLue(s, n!.n), instance: { sigle: instance.sigle, libelle: instance.libelle }, points: l };
+}
+
+/** Pour le menu : le compte tient-il ou siège-t-il dans une instance, et combien de déclarations attendent sa signature. */
+export async function resumeSeances(sql: Sql, c: Compte): Promise<{ acces: boolean; aDeclarer: number }> {
+  if (c.espace !== "agents") return { acces: false, aDeclarer: 0 };
+  const [tenues, [m]] = await Promise.all([
+    instancesTenues(sql, c),
+    sql<{ mandats: number; a_declarer: number }[]>`
+      select count(distinct m.id)::int as mandats,
+             count(distinct s.id) filter (where s.id is not null and ds.mandat_id is null)::int as a_declarer
+      from mandat_instance m
+      left join convocation_seance cv on cv.mandat_id = m.id
+      left join seance s on s.id = cv.seance_id and s.convoquee_le is not null and s.ouverte_le is null and s.annulee_le is null
+                        and m.debut <= s.date and m.fin >= s.date
+      left join declaration_seance ds on ds.seance_id = s.id and ds.mandat_id = m.id
+      where m.compte_id = ${c.id}`,
+  ]);
+  return { acces: tenues.length > 0 || m!.mandats > 0, aDeclarer: m!.a_declarer };
 }

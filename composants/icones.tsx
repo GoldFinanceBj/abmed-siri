@@ -22,6 +22,7 @@ export const TRACES = {
   suite: "M5 12h14 M12 5l7 7-7 7",
   chevron: "M9 18l6-6-6-6",
   bas: "M6 9l6 6 6-6",
+  haut: "M18 15l-6-6-6 6",
   check: "M20 6L9 17l-5-5",
   horloge: "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20 M12 6v6l4 2",
   alerte: "M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z M12 9v4 M12 17h.01",

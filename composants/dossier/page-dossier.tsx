@@ -15,6 +15,7 @@ import { documentsVisibles, modelesProductibles } from "@/modules/documents/gest
 import { ficheLisible, journalDuDossier, messagesDuDossier, porteursDuRole } from "@/modules/dossiers/fiche";
 import { piecesDuDossier } from "@/modules/ged/pieces";
 import { etatDemande } from "@/modules/homologation/depot";
+import { etatCommission } from "@/modules/homologation/commission";
 import { etatInstruction } from "@/modules/homologation/instruction";
 
 // La page d'un dossier, pour un agent (/dossiers/…) ou pour son demandeur
@@ -37,7 +38,7 @@ export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: s
     if (x instanceof Introuvable) return null;
     throw x;
   };
-  const [feries, messages, journal, porteurs, pieces, documents, modeles, libelles, demande, instruction] = await Promise.all([
+  const [feries, messages, journal, porteurs, pieces, documents, modeles, libelles, demande, instruction, commission] = await Promise.all([
     feriesDuPays(sql),
     messagesDuDossier(sql, fiche.id),
     vue === "agent" && !designation ? journalDuDossier(sql, fiche.id) : Promise.resolve([]),
@@ -49,6 +50,7 @@ export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: s
     // Un dossier d'homologation porte sa demande (sauf un dossier ouvert avant le lot 3, sans demande).
     vue === "agent" && fiche.fonction === "rs" && !designation ? etatDemande(sql, compte, fiche.numero, jour).catch(sansDemande) : Promise.resolve(null),
     fiche.fonction === "rs" ? etatInstruction(sql, compte, fiche.numero, jour).catch(sansDemande) : Promise.resolve(null),
+    fiche.fonction === "rs" ? etatCommission(sql, compte, fiche, designation) : Promise.resolve(null),
   ]);
   const adresse = vue === "agent" ? `/dossiers/${fiche.numero}` : `/mon-espace/${fiche.numero}`;
   return (
@@ -90,6 +92,7 @@ export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: s
                 adresse={adresse}
                 fuseau={infos.fuseau}
                 jour={jour}
+                commission={commission}
               />
             ) : null}
           </>

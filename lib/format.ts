@@ -51,3 +51,8 @@ export function estDateIso(x: string): boolean {
   const d = new Date(`${x}T00:00:00Z`);
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === x;
 }
+
+/** « jeudi 18 février 2027 », pour une date du calendrier (AAAA-MM-JJ, sans heure). */
+export function dateLongue(iso: string): string {
+  return new Intl.DateTimeFormat("fr-FR", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date(`${iso}T00:00:00Z`));
+}

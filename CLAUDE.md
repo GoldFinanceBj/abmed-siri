@@ -1133,6 +1133,41 @@ qu'appeler les server actions).
   - Réglages : onglet « Instruction » (critères administratifs, contrôles
     des échantillons, sections du rapport, délai de réponse, nombre
     d'experts).
+- **10/12/2026** (lot 3, #53d) : **commission** (CNHPS, comité d'experts,
+  commission tarifaire : autant d'**instances** que l'agence en déclare ;
+  migration 0027, `modules/homologation/commission.ts`, règles pures dans
+  `commission-regles.ts`, actions `app/actions/commission.ts`, écrans
+  `/seances`, `/seances/[id]`, `/seances/[id]/pv`,
+  `/administration/instances`).
+  - **Instance** : sigle, quorum, rôle du secrétariat. Nouveau droit
+    `administration.instances` (créer une instance, nommer ses membres,
+    mettre fin à un mandat), **à accorder dans chaque instance** ; puis
+    créer la CNHPS et ses mandats. Un **mandat** est daté (début, fin,
+    acte de nomination), ne se modifie ni ne s'efface ; on y met fin avec
+    un motif. Les membres sont des agents ; ils siègent par leur mandat
+    (`peutSieger`), pas par un rôle.
+  - **Secrétariat** (titulaires du rôle de l'instance, `peutTenirSeances`)
+    : calendrier des séances, une par jour et par instance ; dossiers
+    **prêts** = à l'étape tenue par ce rôle dont les suites portent les
+    déclencheurs `avis_*` (un dossier resté sur une version de circuit sans
+    ces déclencheurs n'apparaît pas). Ordre du jour (rang, rapporteur,
+    synthèse), invités, convocations (notification et courriel, lien
+    `/seances/<id>`), ouverture au jour dit avec le quorum des présents,
+    avis arrêté point par point (modifiable jusqu'à la clôture ; quorum
+    recompté sans les membres déportés), clôture.
+  - **Membre** : déclaration d'intérêts par séance avant de lire les
+    dossiers ; un lien le déporte et lui masque le dossier. Vote une fois,
+    sans retour ; le secrétariat arrête l'avis de l'instance.
+  - **Clôture** : chaque avis s'applique au dossier par son déclencheur
+    (favorable → actes ; réserve ou ajournement → réponse du demandeur, avec
+    échéance ; défavorable → rejet) ; un point sans avis est reporté. Le
+    procès-verbal est figé (jsonb) avec son empreinte SHA-256, vérifiée à
+    chaque lecture ; imprimable.
+  - **Fiche du dossier** : l'agence voit la séance où le dossier est
+    inscrit et les avis rendus ; le demandeur, les avis et le formulaire de
+    réponse à une réserve (retour à l'étape des rapports, pour un nouvel
+    avis). Un compte désigné (expert, membre) n'y voit rien : le membre a
+    la séance.
 - **09/12/2026** (lot 3, #53b-3) : **côté agence du dépôt**.
   - **Représentants** : sur la fiche d'une organisation (Référentiels →
     Organisations), un agent qui a `homologation.representants` voit qui

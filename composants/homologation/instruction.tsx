@@ -1,8 +1,13 @@
+import Link from "next/link";
+import { TAG_AVIS, TAG_STATUT } from "@/composants/commission/commun";
+import { ReponseAvis } from "@/composants/commission/reponse";
 import { Affectation, Declaration, Examen, Fait, Rapport, Reception, RendezVous, Reponse, Retrait, type PointVu, type VoieVue } from "@/composants/homologation/instruction-gestes";
 import type { Compte } from "@/lib/autorisation";
 import { formatDate, formatHorodatage } from "@/lib/format";
 import { etapeDe } from "@/modules/circuits/definition";
 import type { Piece } from "@/modules/ged/pieces";
+import type { EtatCommission } from "@/modules/homologation/commission";
+import { LIBELLES_STATUT_SEANCE, NIVEAU_STATUT_SEANCE } from "@/modules/homologation/commission-regles";
 import type { EtatInstruction, ExamenLu, ExpertiseLue } from "@/modules/homologation/instruction";
 import {
   LIBELLES_APPRECIATION,
@@ -193,6 +198,52 @@ function Historique({ e, agent, fuseau, peutRetirer }: { e: EtatInstruction; age
   );
 }
 
+/** Ce que l'instance a dit du dossier : la séance où il est inscrit (agence), les avis rendus, la réponse attendue. */
+function Commission({ c, agent }: { c: EtatCommission; agent: boolean }) {
+  if (!c.inscription && !c.avis.length) return null;
+  const i = c.inscription;
+  return (
+    <div className="hm-com">
+      {i ? (
+        <div className="hm-com-i">
+          <span className={`v-tag ${TAG_STATUT[NIVEAU_STATUT_SEANCE[i.statut]]}`}>{LIBELLES_STATUT_SEANCE[i.statut]}</span>
+          <span>
+            Inscrit à l&apos;ordre du jour : {i.instance}, {i.libelle}, le {formatDate(i.date)}
+            {i.rapporteur ? ` · rapporteur : ${i.rapporteur}` : " · rapporteur à désigner"}
+          </span>
+          {agent ? (
+            <Link className="lien" href={`/seances/${i.seanceId}`}>
+              Voir la séance
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+      {c.avis.length ? (
+        <ol className="hm-com-l" aria-label="Avis de l'instance">
+          {c.avis.map((a) => (
+            <li key={a.pointId}>
+              <div className="hm-com-h">
+                <span className={`v-tag ${a.niveau ? TAG_AVIS[a.niveau] : "t-neutre"}`}>{a.avis}</span>
+                <span className="v-help">
+                  {a.instance} · {a.seance} · {formatDate(a.date)}
+                </span>
+              </div>
+              {a.motif ? <p className="hm-com-m">{a.motif}</p> : null}
+              {a.echeanceReponse && !a.jourReponse ? <p className="v-help">Réponse attendue au plus tard le {formatDate(a.echeanceReponse)}.</p> : null}
+              {a.reponse ? (
+                <details className="hm-com-r">
+                  <summary>Réponse du demandeur{a.jourReponse ? `, le ${formatDate(a.jourReponse)}` : ""}</summary>
+                  <p>{a.reponse}</p>
+                </details>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      ) : null}
+    </div>
+  );
+}
+
 export function Instruction({
   e,
   compte,
@@ -202,6 +253,7 @@ export function Instruction({
   adresse,
   fuseau,
   jour,
+  commission = null,
 }: {
   e: EtatInstruction;
   compte: Compte;
@@ -212,6 +264,8 @@ export function Instruction({
   adresse: string;
   fuseau: string;
   jour: string;
+  /** Inscription en séance et avis de l'instance (null hors homologation ou pour un compte désigné). */
+  commission?: EtatCommission | null;
 }) {
   if (!e.deposee) return null;
   const f = e.fiche;
@@ -313,6 +367,31 @@ export function Instruction({
           delai={e.voie ? `${dureeEnClair(e.parametre.voies.find((v) => v.code === e.voie!.code)!.evaluation)} (${e.voie.libelle.toLowerCase()})` : "le délai de l'étape"}
         />
       );
+    } else if (e.geste === "commission") {
+      geste = commission?.inscription ? null : (
+        <p className="v-help" style={{ margin: 0 }}>
+          Le dossier est prêt pour l&apos;instance : le secrétariat l&apos;inscrira à l&apos;ordre du jour d&apos;une séance.{" "}
+          <Link className="lien" href="/seances">
+            Calendrier des séances
+          </Link>
+        </p>
+      );
+    } else if (e.geste === "reponse_avis") {
+      const a = commission?.attenteReponse;
+      geste = (
+        <>
+          {a ? (
+            <div className="conflit">
+              <b>
+                {a.avis} · {a.instance}, séance du {formatDate(a.date)}
+                {a.echeanceReponse ? ` · à répondre au plus tard le ${formatDate(a.echeanceReponse)}` : ""}
+              </b>
+              {a.motif ? <p style={{ margin: "4px 0 0" }}>{a.motif}</p> : null}
+            </div>
+          ) : null}
+          <ReponseAvis numero={e.numero} etape={etape} lienPieces={`${adresse}?o=pieces`} />
+        </>
+      );
     } else if (e.geste === "evaluation" && e.maExpertise) {
       const m = e.maExpertise;
       const titulaire = f.organisationNom ?? f.demandeurNom ?? "le titulaire";
@@ -352,6 +431,7 @@ export function Instruction({
       </div>
       <Fait />
       {geste ? <div className="hm-g">{geste}</div> : attente ? <p className="v-help" style={{ margin: 0 }}>En attente : {attente.toLowerCase()}.</p> : null}
+      {commission ? <Commission c={commission} agent={agent && interne} /> : null}
       <Historique e={e} agent={interne} fuseau={fuseau} peutRetirer={peutRetirer} />
     </section>
   );
