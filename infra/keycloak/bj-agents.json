@@ -50,6 +50,19 @@
         "backchannel.logout.session.required": "true",
         "backchannel.logout.revoke.offline.tokens": "false"
       }
+    },
+    {
+      "clientId": "siri-comptes",
+      "name": "SIRI — gestion des identités des agents",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "dev-bj-agents-comptes",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
     }
   ],
   "users": [
@@ -70,6 +83,17 @@
       "enabled": true,
       "firstName": "Abel",
       "lastName": "Essai"
+    },
+    {
+      "username": "service-account-siri-comptes",
+      "enabled": true,
+      "serviceAccountClientId": "siri-comptes",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "view-users"
+        ]
+      }
     }
   ],
   "smtpServer": {

@@ -58,6 +58,13 @@ const schemaPays = z.object({
   }),
   sessionSecret: z.string().min(32, "Le secret de session doit faire au moins 32 caractères."),
   oidc: z.object({ agents: schemaOidc, usagers: schemaOidc }),
+  /**
+   * Client de service du domaine des agents (droits « manage-users » et
+   * « view-users » seulement) : SIRI crée, désactive et réactive l'identité
+   * Keycloak d'un agent quand l'administration ouvre ou ferme son compte.
+   * Sans lui, ces gestes se font à la main dans Keycloak.
+   */
+  keycloakAdmin: z.object({ client: z.string().min(1), secret: z.string().min(8) }).optional(),
   /** Gotenberg du pays (production des PDF), « http://hôte:port ». Sans lui, les documents restent en préparation. */
   gotenberg: z.url({ protocol: /^https?$/ }).optional(),
   /** Antivirus du pays (clamd), « tcp://hôte:port ». Sans lui, les pièces restent en attente d'analyse. */
@@ -101,6 +108,7 @@ export function lireConfigPays(code: CodePays, source: Record<string, string | u
     },
     sessionSecret: v("SESSION_SECRET"),
     oidc: { agents: oidc("AGENTS"), usagers: oidc("USAGERS") },
+    keycloakAdmin: v("KEYCLOAK_ADMIN_CLIENT") ? { client: v("KEYCLOAK_ADMIN_CLIENT"), secret: v("KEYCLOAK_ADMIN_SECRET") } : undefined,
     antivirus: v("ANTIVIRUS") || undefined,
     gotenberg: v("GOTENBERG") || undefined,
     smtp: v("SMTP_URL") ? { url: v("SMTP_URL"), expediteur: v("COURRIEL_EXPEDITEUR") } : undefined,

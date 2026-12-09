@@ -357,3 +357,15 @@ table.t tr[aria-current] td{background:var(--accent-l)}
   .dir-c .ou-b{gap:10px;padding:9px 10px}
   .dir-c .ou-s{min-width:40px;padding:4px 6px}
 }
+
+/* Comptes des agents */
+.cpt-m{display:grid;gap:8px;margin-bottom:14px}
+.cpt-t{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.cpt-t .cal-h{margin:0}
+.cpt-a{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.cpt-s{margin:14px 0 4px;font-size:13px;font-weight:600;color:var(--ink-2)}
+.cpt-h{margin-top:12px}
+.cpt-h>summary{cursor:pointer;font-size:14px;color:var(--ink-2)}
+.cpt-d{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0 0 12px;font-size:14px}
+.cpt-d dt{color:var(--ink-2)}
+.cpt-d dd{margin:0;min-width:0;overflow-wrap:anywhere}

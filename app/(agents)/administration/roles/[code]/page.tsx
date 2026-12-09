@@ -45,6 +45,7 @@ export default async function RolePage({ params, searchParams }: { params: Promi
   );
   const administre = r.droits.includes("administration.roles");
   const usager = r.espace === "usagers";
+  const gereComptes = peut(compte, "administration.comptes");
 
   return (
     <Coquille compte={compte} pays={infos} actif="/administration/roles" groupe="Administration" titre={r.libelle}>
@@ -118,7 +119,13 @@ export default async function RolePage({ params, searchParams }: { params: Promi
                 {titulaires.map((t) => (
                   <li key={`${t.compte_id}-${t.debut}`}>
                     <span>
-                      <b>{t.nom || t.courriel}</b>
+                      {gereComptes ? (
+                        <Link href={`/administration/comptes/${t.compte_id}`}>
+                          <b>{t.nom || t.courriel}</b>
+                        </Link>
+                      ) : (
+                        <b>{t.nom || t.courriel}</b>
+                      )}
                       <small>
                         {t.direction ?? "Sans direction"} · {t.courriel}
                       </small>
@@ -130,7 +137,17 @@ export default async function RolePage({ params, searchParams }: { params: Promi
             ) : (
               <p className="v-help">Aucun compte actif ne tient ce rôle aujourd&apos;hui.</p>
             )}
-            <p className="v-help">Les affectations se font dans la fiche de chaque compte (Administration → Comptes).</p>
+            <p className="v-help">
+              Les affectations se font dans la fiche de chaque compte
+              {gereComptes ? (
+                <>
+                  {" "}
+                  (<Link href="/administration/comptes">Comptes des agents</Link>).
+                </>
+              ) : (
+                " (Administration → Comptes des agents)."
+              )}
+            </p>
           </section>
 
           {usager ? null : (

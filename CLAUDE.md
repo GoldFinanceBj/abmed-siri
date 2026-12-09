@@ -110,8 +110,10 @@ app/
                                aperçu rempli, versions, ?depuis=N, ?vue=reglages)
   (agents)/administration/     organigramme (/administration/directions : arbre, panneau ?d=code, ?vue=nouveau
                                &parent=), rôles et droits (liste ; fiche /administration/roles/[code] : droits par
-                               familles, titulaires, circuits, retrait, ?vue=reglages), journal d'audit
-                               (chaîne vérifiée), comptes…
+                               familles, titulaires, circuits, retrait, ?vue=reglages), comptes des agents
+                               (liste ?q=&etat=, ?vue=nouveau ; fiche /administration/comptes/[id] :
+                               affectations, suppléances, connexion, désactivation, panneaux
+                               ?vue=identite|affectation|terminer&a=|suppleance), journal d'audit (chaîne vérifiée)
   (usagers)/mon-espace/        dossiers du demandeur, et leur fiche (même composant, vue usager)
   verifier/                    page publique « Vérifier un document » (code ou QR code), sans compte
   notifications/               toutes les notifications du compte (agents et usagers)
@@ -123,6 +125,8 @@ app/
   actions/modeles.ts           modèles de documents : création, version, réglages, retrait, aperçu (parametrage.modeles)
   actions/roles.ts             rôles : création, réglages, droits, retrait (administration.roles)
   actions/directions.ts        organigramme : création, nom et rattachement, retrait (administration.roles)
+  actions/comptes.ts           comptes des agents : ouverture, nom, affectations, suppléances, désactivation,
+                               identité Keycloak (administration.comptes)
   api/auth/{connexion,retour,deconnexion,fermeture/[espace]}/   OpenID Connect (fermeture : appelée par Keycloak)
   api/envois/                  dépôt d'une pièce par morceaux (ouvrir, morceaux/[n], fin)
   api/pieces/versions/[id]     téléchargement : droits, antivirus, journal, URL signée 60 s
@@ -136,6 +140,8 @@ lib/
   oidc.ts, flux-connexion.ts   client OpenID Connect
   jeton.ts, session.ts         session SIRI (par pays)
   comptes.ts                   rattachement identité Keycloak ↔ compte SIRI
+  keycloak-admin.ts            identités des agents dans Keycloak (création, réactivation, désactivation
+                               et fermeture des sessions), par le client de service du pays ; ne lève jamais
   autorisation.ts              le point unique de contrôle des droits
   droits.ts                    les droits que l'on donne à un rôle
   journal.ts                   journal chaîné
@@ -157,7 +163,8 @@ modules/
                                modeles.ts : versions de modèles, usages dans les circuits, retrait, aperçu
   administration/              roles.ts : profils, droits par familles, usages dans les circuits, garde du
                                dernier administrateur des rôles ; directions.ts : arbre, déplacement sans
-                               boucle, retrait d'une direction vide
+                               boucle, retrait d'une direction vide ; comptes.ts : ouverture, affectations
+                               datées, suppléances, désactivation, même garde du dernier administrateur
   echeancier/                  tâches de fond d'un pays (cron et pnpm echeancier)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
@@ -444,3 +451,41 @@ qu'appeler les server actions).
   l'on ne crée rien sous une direction retirée. Journal : action
   `parametrage`, entité `direction`, opérations creation, reglages
   (`changements` du nom et du parent, par code), retrait, reprise.
+- **09/12/2026** : comptes des agents (lot 1), droit `administration.comptes`
+  (sinon 404), entrée « Comptes des agents » en tête du groupe
+  Administration. L'administration **ouvre** le compte (adresse, nom,
+  première affectation) ; SIRI crée en même temps l'**identité Keycloak**
+  (sans mot de passe, adresse vérifiée, nom d'utilisateur = adresse) par
+  un **client de service** du domaine des agents (`siri-comptes`, rôles
+  `manage-users` et `view-users` de `realm-management`,
+  `{PAYS}_KEYCLOAK_ADMIN_CLIENT` / `_SECRET`, facultatifs) : l'agent
+  demande aussitôt un lien magique ; sa première connexion relie l'identité
+  au compte (`lib/comptes.ts`). Sans client de service, ou si Keycloak ne
+  répond pas, le compte est ouvert quand même et l'écran dit quoi faire
+  dans Keycloak ; « Mettre à jour l'identité » recrée ou réactive ensuite.
+  L'issue Keycloak (`creee`, `existante`, `reactivee`, `desactivee`,
+  `non_configure`, `echec`) est journalisée. L'adresse ne change plus (elle
+  relie les deux identités) ; le nom se corrige. **Affectations** : un rôle
+  d'agent en service, une direction en activité (ou toute l'agence), un
+  début (pas avant aujourd'hui), une fin facultative ; pas deux fois le même
+  rôle dans la même direction sur des dates qui se chevauchent. Une
+  affectation **se termine** (dernier jour : hier au plus tôt, jamais avant
+  son début, jamais pour la prolonger) ; seule une affectation qui n'a pas
+  commencé s'annule (effacée, journalisée). **Suppléances** : un agent actif
+  autre que le titulaire, du premier au dernier jour d'absence (pas avant
+  aujourd'hui), motif facultatif, sans chevauchement pour le même couple ;
+  le suppléant exerce les rôles du titulaire en plus des siens
+  (`chargerCompte`). Arrêter une suppléance en cours la termine hier soir ;
+  une suppléance qui n'a pas commencé s'annule. **Désactiver** : refusé sur
+  son propre compte ; SIRI refuse le compte dès la page suivante, l'identité
+  Keycloak est désactivée et ses sessions fermées ; rien n'est effacé ; la
+  réactivation rend les rôles des affectations encore en cours. **Garde du
+  dernier administrateur** : terminer une affectation ou désactiver un
+  compte est refusé s'il ne reste pas un autre compte agent actif tenant,
+  par une affectation **sans date de fin**, un rôle actif portant
+  `administration.roles`. Journal : `creation` / `maj` / `desactivation`
+  (entité `compte` ; `changements`, `reactivation`, `identite_keycloak`),
+  `affectation` (ajout, fin, annulation), `suppleance` (ajout,
+  fin_anticipee, annulation). Les titulaires d'un rôle et les agents d'une
+  direction mènent à leur fiche de compte. En développement, le client
+  `siri-comptes` est dans `infra/keycloak/bj-agents.json`.

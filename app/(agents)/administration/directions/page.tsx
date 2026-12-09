@@ -92,6 +92,7 @@ function rattachements(liste: Direction[], sauf: Direction | null): Option[] {
 export default async function Directions({ searchParams }: { searchParams: Promise<Params> }) {
   const compte = await exigerCompte("agents");
   if (!peut(compte, "administration.roles")) notFound();
+  const gereComptes = peut(compte, "administration.comptes");
   const p = await searchParams;
   const { pays, infos } = await paysCourant();
   const jour = aujourdhui(new Date(), infos.fuseau);
@@ -157,7 +158,13 @@ export default async function Directions({ searchParams }: { searchParams: Promi
                 {agents.map((a) => (
                   <li key={`${a.compte_id}-${a.role}`}>
                     <span>
-                      <b>{a.nom || a.courriel}</b>
+                      {gereComptes ? (
+                        <Link href={`/administration/comptes/${a.compte_id}`}>
+                          <b>{a.nom || a.courriel}</b>
+                        </Link>
+                      ) : (
+                        <b>{a.nom || a.courriel}</b>
+                      )}
                       <small>{a.role}</small>
                     </span>
                     <span className="cir-s nw">{a.fin ? `jusqu'au ${formatDate(a.fin)}` : `depuis le ${formatDate(a.debut)}`}</span>

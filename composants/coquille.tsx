@@ -53,6 +53,9 @@ export function menuDe(c: Compte, nombres: { taches?: number } = {}): [string, E
   }
   if (parametrage.length) groupes.push(["Paramétrage", parametrage]);
   const admin: Entree[] = [];
+  if (peut(c, "administration.comptes")) {
+    admin.push({ href: "/administration/comptes", libelle: "Comptes des agents", court: "Comptes", icone: "utilisateur" });
+  }
   if (peut(c, "administration.roles")) {
     admin.push(
       { href: "/administration/directions", libelle: "Organigramme", court: "Directions", icone: "couches" },

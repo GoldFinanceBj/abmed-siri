@@ -48,6 +48,13 @@ lien suivent la même charte.
    - client `siri` : adresses de retour, `post.logout.redirect.uris`,
      fermeture par canal arrière (`backchannel.logout.url` :
      `https://{hôte SIRI}/api/auth/fermeture/{agents|usagers}`).
+   - domaine des agents seulement : client de service `siri-comptes`
+     (comptes de service activés, aucun parcours de connexion), rôles
+     `manage-users` et `view-users` du client `realm-management`. SIRI s'en
+     sert pour créer l'identité d'un agent à l'ouverture de son compte, la
+     réactiver, la désactiver et fermer ses sessions
+     (`{PAYS}_KEYCLOAK_ADMIN_CLIENT`, `{PAYS}_KEYCLOAK_ADMIN_SECRET`). Sans
+     lui, ces gestes se font à la main dans Keycloak, à la même adresse.
 3. Les fichiers `bj-*.json` sont ceux du développement (comptes d'essai
    compris) : ne pas les importer tels quels en production.
 
