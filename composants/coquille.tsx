@@ -107,7 +107,7 @@ export function menuDe(
     parametrage.push({ href: "/parametrage/inspection", libelle: "Grilles d'inspection", court: "Grilles", icone: "tablette" });
   }
   if (peut(c, "parametrage.homologation")) {
-    parametrage.push({ href: "/parametrage/homologation", libelle: "Réglages de l'homologation", court: "Homologation", icone: "produits" });
+    parametrage.push({ href: "/parametrage/homologation", libelle: "Réglages d'homologation", court: "Homologation", icone: "produits" });
   }
   if (peut(c, "parametrage.referentiels")) {
     parametrage.push(

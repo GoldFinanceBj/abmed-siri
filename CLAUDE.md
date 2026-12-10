@@ -1274,6 +1274,41 @@ qu'appeler les server actions).
     génériques et le circuit d'AMM d'exemple (HO-PC-0002 : soumission,
     complétude, échantillons, évaluations, commission, actes, signatures,
     publication), à relire avec l'ABMed.
+- **10/12/2026** (lot 3, #58a-d) : **actes de l'homologation et répertoire
+  public** (HOM-07, REF-06, EX-RS-P4.1, EX-RS-P7.1 ; migration 0028).
+  - **Acte** : la décision qui suit l'avis favorable (délivrance,
+    renouvellement, variation, prix ; mesures depuis 0029). Préparé depuis
+    le dossier, sans ressaisie, à l'étape d'édition : le document part au
+    parapheur (`/parapheur`, droit `homologation.signer`, **à accorder dans
+    chaque instance**) ; le signataire atteste sa signature manuscrite,
+    datée, et l'acte prend effet ; puis notification au titulaire et
+    inscription au répertoire. Renvoi au rédacteur avec motif : l'acte est
+    retiré, son document annulé. Préparé, signé, publié ou retiré : rien
+    d'autre ne change.
+  - **Numéro** réservé dès la préparation (il figure dans l'acte), repris si
+    l'acte est préparé de nouveau ; une autorisation ne naît qu'une fois par
+    dossier. Format `numeroAutorisation` : « BJ-AMM-2026-0001 » (pays,
+    sigle, année, rang) — **différent du stock repris**
+    (« AMM-BJ-2022-0188 ») : à revoir avec l'ABMed, et à rendre
+    paramétrable si elle garde son format.
+  - **Validité** : délivrance, celle des réglages à compter de la signature
+    (veille de la date anniversaire) ; renouvellement, à la suite de la
+    période précédente s'il est signé avant l'échéance, sinon à la
+    signature (hypothèse de travail, à relire avec l'ABMed). Le produit
+    déclaré entre au référentiel à la signature (substances, fabricant,
+    présentations).
+  - **Vie d'une autorisation** (`vie_autorisation`, ajout seul) : chaque
+    changement s'inscrit, daté, avec l'acte qui le fonde ; le prix est une
+    valeur datée par décision, jamais remplacée. Fiche produit : histoire
+    et prix en vigueur.
+  - **Répertoire public** (`/medicaments`, `/medicaments/[numero]`, sans
+    compte) : vue `repertoire_public`, autorisations de produits publiées,
+    ce qui est public seulement ; recherche par nom, substance, titulaire,
+    numéro ou code ATC, sans accents ni casse ; filtres en vigueur ou
+    suspendus (par défaut), en vigueur, suspendus, retirés ou expirés. Le
+    stock saisi au référentiel est public, comme il l'était.
+  - Modèles `decision_amm`, `decision_renouvellement`, `decision_variation`,
+    `decision_prix` (`infra/modeles/`, **à publier dans chaque instance**).
 - **10/12/2026** (lot 3, #58e) : **mesures sur une AMM et échéances**
   (HO-PC-0011, EX-RS-P11.1/P11.2, ARB-RS-05 ; migration 0029).
   - **Une mesure est un dossier** de la fonction rs, famille `mesure` des
@@ -1317,3 +1352,20 @@ qu'appeler les server actions).
     l'histoire de l'AMM (`fin_suspension`, `expiration`) et au journal.
   - Non automatisé : la suspension au troisième avis avec réserve
     (EX-RS-P3.3) reste une mesure ouverte à la main.
+- **10/12/2026** (lot 3, #58f) : **critère de sortie du lot 3**.
+  **Parcours** (`tests/homologation-parcours.test.ts`, base réelle, rejoué
+  en CI) : instance et mandats, dépôt d'une AMM et d'un renouvellement
+  pendant une session de dépôt, instruction par les vraies fonctions
+  (complétude, rendez-vous et réception des échantillons, évaluation
+  administrative, experts, rapports, transmission), séance (convocations,
+  déclarations, ouverture, avis, clôture, procès-verbal scellé), acte
+  préparé, signé, publié ; AMM trouvée au répertoire public ; AMM du stock
+  renouvelée sans interruption ; variation sur la nouvelle AMM, sa
+  validité inchangée ; journal intact. Les modèles d'actes publiés sont
+  ceux d'`infra/modeles/`. **Parcours navigateur** joué le 10/12/2026 sur
+  la base de développement, sans erreur (session de dépôt ouverte dans
+  les réglages, AMM du stock reprise au référentiel, comité d'experts créé
+  dans l'administration : une seule séance par instance et par jour).
+  Rappels : une AMM ne se dépose que pendant une session de dépôt
+  (`sessions: true`) ; la commission reconnaît ses dossiers par
+  `instance.role_secretariat`.
