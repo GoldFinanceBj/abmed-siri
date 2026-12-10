@@ -46,15 +46,15 @@ export function PiecesDossier({
   partie = "le demandeur",
   vide = "Aucune pièce sur ce dossier.",
 }: {
-  /** Un dossier, ou un rapport périodique (PSUR). */
-  objet?: "dossier" | "rapport_periodique";
+  /** Un dossier, un rapport périodique (PSUR) ou un indicateur GBT. */
+  objet?: "dossier" | "rapport_periodique" | "indicateur_gbt";
   numero: string;
   pieces: Piece[];
   peutDeposer: boolean;
   vue: "agent" | "usager";
   pays: Pays;
-  /** Côté usager : « le demandeur », « le titulaire ». */
-  partie?: string;
+  /** Côté usager : « le demandeur », « le titulaire » ; null : pièces internes à l'agence. */
+  partie?: string | null;
   vide?: string;
 }) {
   const auteur = (v: VersionPiece) => (vue === "usager" ? (v.deposeeParEspace === "agents" ? pays.agence : "Vous") : v.deposeePar);
@@ -86,7 +86,7 @@ export function PiecesDossier({
                 <br />
                 par {auteur(v!)}
               </div>
-              {vue === "agent" ? (
+              {vue === "agent" && partie !== null ? (
                 <span className={`v-tag ${p.visibilite === "interne" ? "t-neutre" : "t-reserve"}`}>
                   {p.visibilite === "interne" ? "Agence seulement" : `Partagée avec ${partie}`}
                 </span>

@@ -136,7 +136,9 @@ app/
                                contrôles)
   (agents)/pilotage/           tableaux de pilotage (/pilotage, filtres dans l'adresse : per, fn, pr, et, voie, svc,
                                ag ; vue=ag|svc ; d=trajet en panneau) et de la tutelle (/pilotage/tutelle, sans nom
-                               d'agent ni objet) ; export/ (CSV de la vue, journalisé)
+                               d'agent ni objet) ; export/ (CSV de la vue, journalisé) ; rapport/ et
+                               tutelle/rapport/ (PDF mensuel ou trimestriel, ?per=) ; gbt/ (preuves GBT, ?i= en
+                               panneau, ?annee=) et gbt/export/ (dossier de preuves en PDF, ?annee=, ?i=)
   (agents)/parapheur/          parapheur du signataire : lettres et décisions à signer, signées ces 30 jours, programmes visés
   terrain/                     relevé hors connexion sur tablette (/terrain, hors coquille, installable)
   (agents)/recherche/          recherche globale, page complète (?q=) : 20 résultats par groupe
@@ -145,6 +147,7 @@ app/
                                (préparation : formulaire, pièces, paiement et dépôt), produits, paiements,
                                mandats (homologation, sous une représentation)
   verifier/                    page publique « Vérifier un document » (code ou QR code), sans compte
+  etablissements/              page publique des établissements agréés (?q=, ?departement=), vue publiée seule
   notifications/               toutes les notifications du compte (agents et usagers)
   actions/dossier.ts           gestes sur un dossier (franchir, attribuer, écrire, documents), server actions
   actions/notifications.ts     ouvrir une notification (lue, puis le dossier), tout marquer comme lu
@@ -196,6 +199,7 @@ lib/
   courriel.ts                  envoi SMTP du pays (TLS exigé hors relais local)
   etat-form.ts                 état d'un formulaire (refus métier → phrase à l'écran, saisie gardée)
   csv.ts                       CSV pour Excel en français (« ; », BOM, formules neutralisées), repris de la mission
+  reponse-pdf.ts               réponse PDF (en ligne, nom de fichier sûr) et page de message courte des routes PDF
   xml.ts                       lecteur et écrivain XML maison, sûrs (DOCTYPE et entités externes refusés)
 modules/
   circuits/                    moteur : définition (zod), jours ouvrés, moteur, corbeille
@@ -275,7 +279,12 @@ modules/
                                retards), vue.ts (pur : filtres assainis, niveaux fonction › procédure › étape,
                                lignes, panneau d'un trajet, lignes de l'export), sources.ts (trajets des dossiers,
                                cas de vigilance et signalements ; catalogue des procédures publiées),
-                               pilotage.ts (données d'un écran, export CSV journalisé)
+                               pilotage.ts (données d'un écran, export CSV journalisé),
+                               gbt-regles.ts (pur : six indicateurs GBT, preuves, ce qui manque), gbt.ts (constat
+                               lu en base, pièces versées), gbt-objet.ts (un indicateur comme objet de la GED),
+                               indicateurs.ts (pur : indicateurs de l'offre § 6), rapport-html.ts (pur : mise en
+                               page A4 des rapports et du dossier de preuves), rapport.ts (relevé en base,
+                               production des PDF journalisée)
   interfaces/                  regles.ts (pur : portées, jetons, refus, adresses), interfaces.ts (connecteurs,
                                jetons, test, suivi des appels), api-v1.ts (points, schémas zod, OpenAPI),
                                passerelle.ts (jeton → portée → limite → lecture → appel inscrit)
@@ -295,7 +304,7 @@ composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « /
                                terrain.tsx écrans et synchronisation, mission.tsx relevé, signature.tsx,
                                urgences.tsx risque immédiat et mesure conservatoire avec son PV)
                                pilotage/ (tableau.tsx : tableau et panneau d'un trajet ; ecran.tsx ; pastille.tsx :
-                               filtre en liste déroulante ; repli.tsx : liste repliée)
+                               filtre en liste déroulante ; repli.tsx : liste repliée ; gbt.tsx : preuves GBT)
 public/sw.js, app/manifest.ts  service worker (portée /terrain) et manifeste de l'application installable
 migrations/                    NNNN_nom.sql, jamais modifiées une fois appliquées
 scripts/                       migrer.ts, amorcer.ts, echeancier.ts, verifier-journal.ts, publier-modele.ts ;
@@ -1744,4 +1753,44 @@ qu'appeler les server actions).
     « Agent ». `pilotage.lire` ouvre aussi la vue de la tutelle.
   - **Export** : la vue à l'écran (mêmes filtres), par dossier ou par
     passage d'étape, inscrit au journal (`export`, entité `pilotage`).
-
+- **10/12/2026** (lot 5, #5b, suite ; GBT-SR02.02, SR03.02, SR03.04,
+  SR05.07, SR09.08, offre § 2.5 et § 6) : **preuves GBT, indicateurs de
+  l'offre, rapports PDF, établissements publics** (migration 0037, droit
+  `pilotage.preuves`).
+  - **Preuves GBT** (`/pilotage/gbt`, menu « Preuves GBT ») : six
+    indicateurs (SR02.02, SR03.02, SR03.04, SR05.07, SR09.08 et PERF,
+    « chaque fonction suit ses performances »). Pour chacun, ce que SIRI
+    montre (constat lu en base, liens vers les écrans que la personne peut
+    ouvrir) et **ce qui manque** ; « prêt » quand rien ne manque. SR02.02
+    exige des étapes franchies dans l'année ; SR03.04, la procédure signée
+    de la voie de confiance, **versée par l'agence**.
+  - **Pièces versées sur un indicateur** : la GED accepte un troisième
+    objet, `indicateur_gbt` (numéro « GBT SR03.04 »). Qui pilote les voit ;
+    verser exige `pilotage.preuves` ; **pièces internes d'office** (la base
+    le refuse autrement), sans choix de visibilité à l'écran.
+  - **Étapes « fin »** : l'arrivée à une étape finale, inscrite par le
+    moteur, ne compte ni comme décision (SR02.02) ni comme acte (ind. 17).
+  - **Indicateurs de l'offre** calculés par SIRI (§ 6, n° 17 à 39 ; les
+    autres ont leur source hors de SIRI) ; cibles de l'offre, sinon
+    « référence à fixer au cadrage ». Une lettre de suites partie avant la
+    fin prévue de la mission compte pour zéro jour.
+  - **Rapports PDF** (Gotenberg) : **mensuel** (comité ad hoc,
+    `/pilotage/rapport`, dernier mois terminé par défaut) et
+    **trimestriel** (tutelle, `/pilotage/tutelle/rapport`, dernier
+    trimestre terminé) ; **dossier de preuves** (`/pilotage/gbt/export`,
+    pièces versées avec leur SHA-256). Le rapport de la tutelle **ne nomme
+    ni agent ni dossier**, pas même son producteur. Chaque production est
+    journalisée (`export`, entités `rapport_pilotage` et `preuves_gbt`,
+    empreinte et taille) ; les rapports de pilotage de l'année font la
+    preuve PERF. Sans Gotenberg : message en français (503).
+  - **Établissements agréés** (`/etablissements`, sans compte) : la vue
+    `etablissements_publics` (0037) — établissement actif, licence ou
+    agrément valide, sans responsable ni coordonnées ; une autorisation
+    échue au jour du pays ne s'affiche plus.
+  - **CSS** : la classe `.pc` des pastilles débordait sur les cartes de
+    pièces de la GED (titres longs hors de la carte) ; réservée désormais
+    à `.doc-k.pc`.
+  - **Parcours navigateur** joué le 10/12/2026 : menu, 3/6 puis 4/6 prêts
+    après versement d'une procédure sur SR03.04, sans bouton de versement
+    sans le droit ; les cinq PDF produits en 1 à 1,6 s, indicateur inconnu
+    en 404 ; page publique sur bureau et téléphone, sans erreur.

@@ -12,11 +12,11 @@ import type { Sql } from "@/lib/base";
 import { destinataires } from "@/modules/dossiers/echanges";
 import type { Fiche } from "@/modules/dossiers/fiche";
 
-// Ce à quoi une pièce se rattache (0006, élargi en 0033) : un dossier, ou un
-// rapport périodique de sécurité. Chaque objet dit qui y voit, y dépose et
+// Ce à quoi une pièce se rattache (0006, élargi en 0033 et 0037) : un dossier,
+// un rapport périodique de sécurité, ou un indicateur GBT (preuves versées). Chaque objet dit qui y voit, y dépose et
 // complète les pièces ; la GED (pieces.ts) n'applique que ces règles.
 
-export type TypeObjet = "dossier" | "rapport_periodique";
+export type TypeObjet = "dossier" | "rapport_periodique" | "indicateur_gbt";
 export type Analyse = "en_attente" | "saine" | "infectee" | "non_analysee";
 
 export type ObjetPieces = {
@@ -27,6 +27,8 @@ export type ObjetPieces = {
   ouvert: boolean;
   /** Pourquoi il n'en accepte plus. */
   clos: string;
+  /** Pièces internes à l'agence seulement : pas de choix de visibilité. */
+  interne?: boolean;
   /** L'objet existe pour ce compte (sinon : introuvable, même pour un message). */
   connu(c: Compte): boolean;
   /** Déposer une nouvelle pièce. */

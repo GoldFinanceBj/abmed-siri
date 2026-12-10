@@ -43,6 +43,8 @@ export type Trajet = {
   procedureLibelle: string;
   objet: string;
   voie: string | null;
+  /** Voie de confiance réglementaire (une voie qui exige une décision de référence, SR03.04). */
+  confiance?: boolean;
   depot: string;
   /** Jour de clôture (issue normale ou abandon) ; null : en cours. */
   fin: string | null;
@@ -51,6 +53,9 @@ export type Trajet = {
   cible: number | null;
   passages: Passage[];
 };
+
+/** Une issue défavorable (rejet, refus, irrecevabilité, abandon, retrait) : le reste est une issue favorable ou neutre. */
+export const ISSUE_DEFAVORABLE = /rejet|refus|non retenu|irrecevable|abandon|retir/i;
 
 export const FAMILLES: readonly (readonly [Famille, string])[] = [
   ["abm", "Agents de l'agence"],
@@ -174,7 +179,7 @@ export function periodesProposees(jour: string): [code: string, libelle: string]
   ];
 }
 
-/** Lit une période (« 12m », « annee:2026 », « trimestre », « 30j », « mois:2026-11 ») ; inconnue : 12 derniers mois. */
+/** Lit une période (« 12m », « annee:2026 », « trimestre », « trimestre:2026-3 », « 30j », « mois:2026-11 ») ; inconnue : 12 derniers mois. */
 export function periode(code: string | undefined, jour: string): Periode {
   const demain = ajouterJours(jour, 1);
   const an = Number(jour.slice(0, 4));
@@ -188,6 +193,15 @@ export function periode(code: string | undefined, jour: string): Periode {
     const du = `${mo[1]}-${mo[2]}-01`;
     return { code: code!, libelle: libelleMois(du).replace(/^./, (c) => c.toUpperCase()), du, au: moisPlus(du, 1), prec: { du: moisPlus(du, -1), au: du }, vs: libelleMois(moisPlus(du, -1)), parMois: false };
   }
+  const tr = /^trimestre:(\d{4})-([1-4])$/.exec(code ?? "");
+  if (tr && Number(tr[1]) >= 2000) {
+    const du = `${tr[1]}-${String((Number(tr[2]) - 1) * 3 + 1).padStart(2, "0")}-01`;
+    if (du <= jour) {
+      const prec = moisPlus(du, -3);
+      const t = (j: string) => `T${Math.floor((Number(j.slice(5, 7)) - 1) / 3) + 1} ${j.slice(0, 4)}`;
+      return { code: code!, libelle: t(du), du, au: moisPlus(du, 3), prec: { du: prec, au: du }, vs: t(prec), parMois: true };
+    }
+  }
   if (code === "trimestre") {
     const t = Math.floor((Number(jour.slice(5, 7)) - 1) / 3);
     const du = `${an}-${String(t * 3 + 1).padStart(2, "0")}-01`;
@@ -199,6 +213,14 @@ export function periode(code: string | undefined, jour: string): Periode {
   }
   const du = moisPlus(premierDuMois(jour), -11);
   return { code: "12m", libelle: "12 derniers mois", du, au: demain, prec: { du: moisPlus(du, -12), au: du }, vs: "les 12 mois précédents", parMois: true };
+}
+
+/** Période d'un rapport par défaut : le dernier mois (mensuel) ou le dernier trimestre (trimestriel) terminé. */
+export function periodeParDefaut(nature: "mensuel" | "trimestriel", jour: string): string {
+  const [a, m] = [Number(jour.slice(0, 4)), Number(jour.slice(5, 7))];
+  if (nature === "mensuel") return m === 1 ? `mois:${a - 1}-12` : `mois:${a}-${String(m - 1).padStart(2, "0")}`;
+  const t = Math.floor((m - 1) / 3) + 1;
+  return t === 1 ? `trimestre:${a - 1}-4` : `trimestre:${a}-${t - 1}`;
 }
 
 const dans = (j: string | null, du: string, au: string) => !!j && j >= du && j < au;

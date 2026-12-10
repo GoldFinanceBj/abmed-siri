@@ -122,7 +122,12 @@ export function menuDe(
     groupes.push([
       "Pilotage",
       [
-        ...(peutPiloter(c) ? [{ href: "/pilotage", libelle: "Pilotage", icone: "pilotage" as const }] : []),
+        ...(peutPiloter(c)
+          ? [
+              { href: "/pilotage", libelle: "Pilotage", icone: "pilotage" as const },
+              { href: "/pilotage/gbt", libelle: "Preuves GBT", court: "GBT", icone: "gbt" as const },
+            ]
+          : []),
         { href: "/pilotage/tutelle", libelle: "Tableaux de la tutelle", court: "Tutelle", icone: "globe" },
       ],
     ]);

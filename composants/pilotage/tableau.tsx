@@ -4,7 +4,7 @@ import { Pastille, type ChoixPastille } from "@/composants/pilotage/pastille";
 import { Repli } from "@/composants/pilotage/repli";
 import { Tiroir } from "@/composants/tiroir";
 import { formatDate } from "@/lib/format";
-import { FAMILLES, libelleFamille, type Contexte, type Famille, type Filtres, type Mesure, type Trajet } from "@/modules/pilotage/regles";
+import { FAMILLES, ISSUE_DEFAVORABLE, libelleFamille, type Contexte, type Famille, type Filtres, type Mesure, type Trajet } from "@/modules/pilotage/regles";
 import { ficheTrajet, lienVue, type Option, type Vue } from "@/modules/pilotage/vue";
 
 // L'écran de pilotage (maquette validée, ecrans-pilotage.js) : filtres en
@@ -322,7 +322,17 @@ export function TableauPilotage({ v, c, base, vue: vue0, d, trajet }: { v: Vue; 
         </section>
       ) : null}
 
-      <div className="acts pl-a">{/* Rapport mensuel (PDF) : #99c */}
+      <div className="acts pl-a">
+        <a
+          className="v-btn ghost"
+          href={`${base}/rapport${(tutelle ? /^trimestre:/ : /^mois:/).test(v.per.code) ? `?per=${encodeURIComponent(v.per.code)}` : ""}`}
+          target="_blank"
+          rel="noopener"
+          title={tutelle ? "Le trimestre choisi, sinon le dernier trimestre terminé" : "Le mois choisi, sinon le dernier mois terminé"}
+        >
+          <Icone n="fichier" s={16} />
+          {tutelle ? "Rapport trimestriel (PDF)" : "Rapport mensuel (PDF)"}
+        </a>
         <a className="v-btn ghost" href={lienVue(`${base}/export`, f)}>
           <Icone n="telecharger" s={16} />
           Exporter cette vue
@@ -383,8 +393,6 @@ function Detail({ v, c, lien }: { v: Vue; c: Contexte; lien: (o: { d: string }) 
     </div>
   );
 }
-
-const ISSUE_DEFAVORABLE = /rejet|refus|non retenu|irrecevable|abandon|retir/i;
 
 /** Le trajet d'un dossier : chaque étape, son temps, sa cible. */
 function PanneauTrajet({ t, c, tutelle, agence, fermer }: { t: Trajet; c: Contexte; tutelle: boolean; agence: string; fermer: string }) {

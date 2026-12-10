@@ -9,9 +9,10 @@ import { chargerFiche, type Fiche } from "@/modules/dossiers/fiche";
 import { cleMorceau, effacerMorceaux } from "@/modules/ged/analyse";
 import { objetDossier, type ObjetPieces, type TypeObjet } from "@/modules/ged/objets";
 import { controlerAnnonce, controlerDebut, DUREE_ENVOI_HEURES, nomDeCle, TAILLE_MORCEAU, TAILLE_PARTIE } from "@/modules/ged/regles";
+import { codeDuNumero, objetIndicateur, type LigneIndicateur } from "@/modules/pilotage/gbt-objet";
 import { objetRapport, type LigneRapport } from "@/modules/vigilance/psur-objet";
 
-// Pièces d'un dossier ou d'un rapport périodique (objets.ts). Le navigateur envoie le fichier par morceaux de 4 Mio à
+// Pièces d'un dossier, d'un rapport périodique ou d'un indicateur GBT (objets.ts). Le navigateur envoie le fichier par morceaux de 4 Mio à
 // SIRI (jamais directement au stockage), chacun avec son empreinte ; un envoi
 // coupé se reprend là où il s'est arrêté. À la fin, SIRI relit les morceaux,
 // recalcule l'empreinte du fichier entier, l'assemble dans le stockage et crée
@@ -26,11 +27,16 @@ const porteePiece = (p: LignePiece): PorteePiece => ({ origine: p.origine, visib
 
 const LIGNE_RAPPORT = "id, numero, etat, organisation_id, produit_id, evaluateur_id";
 
-/** L'objet d'un numéro (dossier ou rapport), tel que ce compte le voit ; null s'il n'existe pas. */
+/** L'objet d'un numéro (dossier, rapport, indicateur), tel que ce compte le voit ; null s'il n'existe pas. */
 export async function objetParNumero(sql: Sql, c: Compte, type: TypeObjet, numero: string): Promise<ObjetPieces | null> {
   if (type === "dossier") {
     const f = await chargerFiche(sql, numero);
     return f ? objetDossier(f) : null;
+  }
+  if (type === "indicateur_gbt") {
+    const code = codeDuNumero(numero);
+    const [x] = code ? await sql<LigneIndicateur[]>`select id, code from indicateur_gbt where code = ${code}` : [];
+    return x ? objetIndicateur(x) : null;
   }
   const [r] = await sql<LigneRapport[]>`select ${sql.unsafe(LIGNE_RAPPORT)} from rapport_periodique where numero = ${numero}`;
   return r ? objetRapport(sql, c, r) : null;
@@ -41,6 +47,10 @@ async function objetParId(sql: Sql, c: Compte, type: TypeObjet, id: string): Pro
     const [d] = await sql<{ numero: string }[]>`select numero from dossier where id = ${id}`;
     const f = d ? await chargerFiche(sql, d.numero) : null;
     return f ? objetDossier(f) : null;
+  }
+  if (type === "indicateur_gbt") {
+    const [x] = await sql<LigneIndicateur[]>`select id, code from indicateur_gbt where id = ${id}`;
+    return x ? objetIndicateur(x) : null;
   }
   const [r] = await sql<LigneRapport[]>`select ${sql.unsafe(LIGNE_RAPPORT)} from rapport_periodique where id = ${id}`;
   return r ? objetRapport(sql, c, r) : null;
@@ -110,7 +120,7 @@ export async function ouvrirEnvoi(ctx: Contexte, o: Ouverture): Promise<EtatEnvo
     libelle = (o.libelle ?? "").trim();
     if (libelle.length < 2 || libelle.length > 300) throw new ErreurMetier("Donnez un intitulé à la pièce (de 2 à 300 caractères).");
     // Le demandeur ne dépose que des pièces qu'il voit ; l'agence choisit, interne par défaut.
-    visibilite = ctx.compte.espace === "usagers" ? "dossier" : (o.visibilite ?? "interne");
+    visibilite = ctx.compte.espace === "usagers" ? "dossier" : objet.interne ? "interne" : (o.visibilite ?? "interne");
   }
   const [e] = await ctx.sql<{ id: string; expire_le: Date }[]>`
     insert into envoi (compte_id, objet_type, objet_id, piece_id, libelle, visibilite, nom_fichier, type_mime, taille,

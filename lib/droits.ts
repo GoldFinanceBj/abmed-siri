@@ -45,6 +45,7 @@ export const DROITS = {
   "inspection.penal": "Proposer et consulter les suites pénales d'une inspection, et les pièces transmises (accès restreint)",
   "pilotage.lire": "Tableaux de pilotage et indicateurs (délais, volumes, retards, par service et par agent)",
   "pilotage.tutelle": "Tableaux de la tutelle : pilotage agrégé, sans nom d'agent ni objet de dossier",
+  "pilotage.preuves": "Preuves GBT : verser les documents de l'agence pour l'évaluation de l'OMS (avec le droit du pilotage)",
 } as const;
 
 export type Droit = keyof typeof DROITS;

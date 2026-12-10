@@ -60,10 +60,10 @@ export function DepotPiece({
   libelleFixe,
   partie = "le demandeur",
 }: {
-  /** Ce à quoi la pièce se rattache : un dossier, ou un rapport périodique (PSUR). */
-  objet?: "dossier" | "rapport_periodique";
-  /** Côté usager, nommé dans le choix de visibilité. */
-  partie?: string;
+  /** Ce à quoi la pièce se rattache : un dossier, un rapport périodique (PSUR), un indicateur GBT. */
+  objet?: "dossier" | "rapport_periodique" | "indicateur_gbt";
+  /** Côté usager, nommé dans le choix de visibilité ; null : pièce interne à l'agence, sans choix. */
+  partie?: string | null;
   numero: string;
   /** Nouvelle version d'une pièce existante ; absent : nouvelle pièce. */
   pieceId?: string;
@@ -124,7 +124,7 @@ export function DepotPiece({
               pieceId,
               libelle: pieceId ? undefined : (libelleFixe ?? libelle),
               // Une pièce attendue d'une demande est partagée avec le demandeur.
-              visibilite: !pieceId && agent ? (libelleFixe ? "dossier" : visibilite) : undefined,
+              visibilite: !pieceId && agent ? (partie === null ? "interne" : libelleFixe ? "dossier" : visibilite) : undefined,
               nom: fichier.name,
               taille: fichier.size,
             }),
@@ -259,7 +259,7 @@ export function DepotPiece({
           />
         </label>
       ) : null}
-      {!pieceId && !libelleFixe && agent ? (
+      {!pieceId && !libelleFixe && agent && partie !== null ? (
         <fieldset className="dp-v" disabled={enCours}>
           <legend>Qui la voit</legend>
           <label>

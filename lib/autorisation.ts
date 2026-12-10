@@ -355,6 +355,13 @@ export function peutPiloter(c: Compte): boolean {
 export function peutVoirTutelle(c: Compte): boolean {
   return c.espace === "agents" && (peut(c, "pilotage.tutelle") || peut(c, "pilotage.lire"));
 }
+/**
+ * Preuves GBT : qui pilote les voit (avec les pièces versées, internes à
+ * l'agence) ; verser une preuve demande en plus le droit des preuves.
+ */
+export function peutVerserPreuveGbt(c: Compte): boolean {
+  return peutPiloter(c) && peut(c, "pilotage.preuves");
+}
 
 /** Console des interfaces : connecteurs, jetons des partenaires, suivi des appels. */
 export function peutGererInterfaces(c: Compte): boolean {

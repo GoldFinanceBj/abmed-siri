@@ -1332,6 +1332,7 @@ table.t .v-input{height:36px;width:auto;max-width:100%;min-width:0}
 .fl-l{display:grid;gap:6px}
 .fl{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line-2);border-radius:14px;background:var(--card);font:inherit;color:inherit;text-align:left;cursor:pointer;animation:monte .35s var(--ease-o) backwards;animation-delay:calc(var(--i,0)*35ms)}
 .fl:hover:not(:disabled){border-color:var(--accent-texte)}.fl:disabled{cursor:default;opacity:1;background:none}
+.fl.fl-x{cursor:default}.fl.fl-x:hover{border-color:var(--line-2)}
 .fl-t{display:grid;gap:2px;min-width:0}.fl-t small{color:var(--ink-3);font-size:12.5px}
 .fl-n{font-weight:600;color:var(--accent-texte)}
 .ses-e li.c{background:var(--accent-l);color:var(--accent-texte);font-weight:600}.ses-e li.c i{border-color:var(--accent-texte);color:var(--accent-texte)}

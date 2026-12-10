@@ -95,7 +95,7 @@ async function dossiers(sql: Sql, fuseau: string, gens: Personnes): Promise<Traj
       cible: number | null;
       etapes: { code: string; libelle: string }[];
       voie: string | null;
-      voies: { code: string; libelle: string }[] | null;
+      voies: { code: string; libelle: string; reference?: boolean }[] | null;
     }[]
   >`
     select d.id, d.numero, d.fonction, c.code as procedure, c.libelle as procedure_libelle, d.objet,
@@ -166,7 +166,8 @@ async function dossiers(sql: Sql, fuseau: string, gens: Personnes): Promise<Traj
         sortieLe: e.sortie_le,
       };
     });
-    const voie = d.voie ? (d.voies?.find((v) => v.code === d.voie)?.libelle ?? d.voie) : null;
+    const v = d.voie ? d.voies?.find((x) => x.code === d.voie) : undefined;
+    const voie = d.voie ? (v?.libelle ?? d.voie) : null;
     return {
       id: d.id,
       numero: d.numero,
@@ -176,6 +177,7 @@ async function dossiers(sql: Sql, fuseau: string, gens: Personnes): Promise<Traj
       procedureLibelle: d.procedure_libelle,
       objet: d.objet,
       voie,
+      confiance: v?.reference === true,
       depot: d.depot,
       fin: d.statut === "en_cours" ? null : (d.fin ?? d.depot),
       issue: d.statut === "en_cours" ? null : ((finale && libelles.get(finale.etape_code)) ?? (d.statut === "abandonne" ? "Abandonné" : "Clos")),
