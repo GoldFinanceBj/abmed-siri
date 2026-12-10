@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Definition } from "@/modules/circuits/definition";
-import { sessionDe, type Famille, type Parametre, type TypeDemande } from "@/modules/homologation/regles";
+import { FAMILLES_SUR_AUTORISATION, sessionDe, STATUTS_DE_LA_MESURE, type Famille, type Parametre, type TypeDemande } from "@/modules/homologation/regles";
 
 // Dépôt d'une demande d'homologation : ce que le demandeur déclare
 // (identification du produit, champs du formulaire propres au type), ce qui
@@ -52,9 +52,15 @@ export function circuitPretAuDepot(def: Definition, fonction: string): string | 
   return null;
 }
 
-/** Le type porte-t-il sur une autorisation existante (renouvellement, variation, prix) ? */
+/** Le type porte-t-il sur une autorisation existante (renouvellement, variation, prix, mesure) ? */
 export function surAutorisation(f: Famille): boolean {
-  return f === "renouvellement" || f === "variation" || f === "prix";
+  return FAMILLES_SUR_AUTORISATION.includes(f);
+}
+
+/** Statuts de l'autorisation visée auxquels s'applique un type qui porte sur une autorisation. */
+export function statutsVises(t: Pick<TypeDemande, "famille" | "mesure">): readonly string[] {
+  if (t.famille === "mesure") return t.mesure ? STATUTS_DE_LA_MESURE[t.mesure] : [];
+  return t.famille === "renouvellement" ? ["valide", "expiree"] : ["valide"];
 }
 
 /** Contrôle l'identification déclarée ; rend les erreurs par champ (chemin pointé). */

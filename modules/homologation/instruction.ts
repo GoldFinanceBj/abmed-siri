@@ -6,6 +6,7 @@ import {
   peutAgirSurEtape,
   peutEvaluerDossier,
   peutLireDossier,
+  type CanalDemande,
   type Compte,
 } from "@/lib/autorisation";
 import type { Sql } from "@/lib/base";
@@ -129,7 +130,7 @@ export type Candidat = { id: string; nom: string; charge: number; liens: number 
 export type EtatInstruction = {
   fiche: Fiche;
   numero: string;
-  canal: "portail" | "hors_plateforme";
+  canal: CanalDemande;
   type: TypeDemande;
   parametre: Parametre;
   deposee: boolean;
@@ -160,7 +161,7 @@ export type EtatInstruction = {
 };
 
 export type LigneHomologation = {
-  parametre_id: string; type_code: string; canal: "portail" | "hors_plateforme"; depose_le: string | null;
+  parametre_id: string; type_code: string; canal: CanalDemande; depose_le: string | null;
   organisation_id: string | null; demandeur_id: string | null;
 };
 

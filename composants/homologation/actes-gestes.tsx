@@ -5,7 +5,8 @@ import { preparerActeAction, publierActeAction, renvoyerActeAction, signerActeAc
 import { Erreur, Retour, useGeste } from "@/composants/homologation/instruction-gestes";
 
 // Gestes des actes de l'homologation, à l'écran : préparer l'acte (nature
-// d'une variation, prix retenu, observations), attester la signature
+// d'une variation, prix retenu, durée d'une suspension, observations ou
+// motivation d'une mesure), attester la signature
 // manuscrite datée ou renvoyer l'acte au rédacteur, notifier et publier. Le
 // serveur refait tous les contrôles.
 
@@ -30,10 +31,19 @@ export function PreparerActe({
   const [observations, setObservations] = useState("");
   const [variation, setVariation] = useState(natureVariation ?? "");
   const [prix, setPrix] = useState(prixDemande ? String(prixDemande) : "");
+  const [duree, setDuree] = useState("");
   const g = useGeste();
-  const pret = (nature !== "variation" || !!variation) && (nature !== "prix" || !!prix.trim());
+  const motivee = nature === "suspension" || nature === "retrait";
+  const pret = (nature !== "variation" || !!variation) && (nature !== "prix" || !!prix.trim()) && (!motivee || observations.trim().length >= 3);
   return (
     <div className="hm-rep">
+      {nature === "suspension" ? (
+        <label className="v-field">
+          <span>Durée de la suspension, en mois</span>
+          <input className="v-input" inputMode="numeric" value={duree} maxLength={3} placeholder="Vide : jusqu'à sa levée" onChange={(e) => setDuree(e.target.value)} />
+          <small className="v-help">Une suspension à durée fixée prend fin d&apos;elle-même à son terme ; sans durée, elle dure jusqu&apos;à sa levée.</small>
+        </label>
+      ) : null}
       {nature === "variation" || nature === "prix" ? (
         <div className="hm-2c">
           {nature === "variation" ? (
@@ -60,8 +70,15 @@ export function PreparerActe({
         </div>
       ) : null}
       <label className="v-field">
-        <span>Observations portées sur l&apos;acte (facultatif)</span>
-        <textarea className="v-input" rows={2} maxLength={4000} value={observations} placeholder="Conditions particulières, réserves levées…" onChange={(e) => setObservations(e.target.value)} />
+        <span>{motivee ? "Motivation, portée sur l'acte" : "Observations portées sur l'acte (facultatif)"}</span>
+        <textarea
+          className="v-input"
+          rows={motivee ? 3 : 2}
+          maxLength={4000}
+          value={observations}
+          placeholder={motivee ? "Les faits et les raisons de santé publique qui fondent la mesure…" : "Conditions particulières, réserves levées…"}
+          onChange={(e) => setObservations(e.target.value)}
+        />
         <Erreur e={g.erreurs.observations} />
       </label>
       <Retour r={g.retour} />
@@ -70,7 +87,7 @@ export function PreparerActe({
           type="button"
           className="v-btn sm"
           disabled={g.envoi || !pret}
-          onClick={() => g.lancer(() => preparerActeAction(numero, etape, { observations, nature_variation: variation || null, prix: prix || null }))}
+          onClick={() => g.lancer(() => preparerActeAction(numero, etape, { observations, nature_variation: variation || null, prix: prix || null, duree_mois: duree.trim() || null }))}
         >
           {g.envoi ? "…" : "Préparer l'acte et l'envoyer au parapheur"}
         </button>

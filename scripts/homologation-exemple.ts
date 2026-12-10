@@ -1,10 +1,11 @@
 // Point de départ de l'homologation sur une instance : les rôles génériques
-// et le circuit d'exemple d'une demande d'AMM (modules/homologation/
-// circuit-exemple.ts), publié sous le code « homologation-amm » s'il n'a pas
-// encore de version. Avec --reglages : une nouvelle version des réglages en
+// et les circuits d'exemple (modules/homologation/circuit-exemple.ts) d'une
+// demande d'AMM (« homologation-amm ») et d'une mesure sur une AMM
+// (« homologation-mesure »), publiés s'ils n'ont pas encore de version. Avec --reglages : une nouvelle version des réglages en
 // vigueur (ou du brouillon en cours), où les types sans circuit (AMM,
 // renouvellement, variation, prix) le suivent ; ceux sans échantillons en
-// sautent les étapes d'eux-mêmes. L'autorisation d'utilisation d'urgence,
+// sautent les étapes d'eux-mêmes. Les mesures suivent le leur ; sans aucun
+// type de mesure, ceux de l'exemple sont ajoutés. L'autorisation d'utilisation d'urgence,
 // aux délais bien plus courts, attend un circuit propre. Avec --mettre-a-jour : si la version publiée
 // diffère du circuit d'exemple (déclencheurs de l'instruction ajoutés, par
 // exemple), une nouvelle version est publiée ; les dossiers en cours restent
@@ -21,12 +22,18 @@ import { creerRole } from "@/modules/administration/roles";
 import { controlerDefinition } from "@/modules/circuits/definition";
 import { publierCircuit } from "@/modules/circuits/moteur";
 import { canonique } from "@/modules/parametrage/circuits";
-import { CIRCUIT_AMM_EXEMPLE, ROLES_HOMOLOGATION_EXEMPLE } from "@/modules/homologation/circuit-exemple";
+import { CIRCUIT_AMM_EXEMPLE, CIRCUIT_MESURE_EXEMPLE, ROLES_HOMOLOGATION_EXEMPLE } from "@/modules/homologation/circuit-exemple";
+import { PARAMETRE_EXEMPLE } from "@/modules/homologation/exemple";
 import { enregistrerBrouillon, etatParametrage, ouvrirBrouillon, publierBrouillon } from "@/modules/homologation/parametrage";
 import { schemaParametre } from "@/modules/homologation/regles";
 
 const FAMILLES_DU_CIRCUIT: string[] = ["initiale", "renouvellement", "variation", "prix"];
 const CODE = "homologation-amm";
+const CODE_MESURE = "homologation-mesure";
+const CIRCUITS = [
+  { code: CODE, libelle: "Homologation : demande d'AMM (exemple)", definition: CIRCUIT_AMM_EXEMPLE },
+  { code: CODE_MESURE, libelle: "Homologation : suspension, retrait, levée (exemple)", definition: CIRCUIT_MESURE_EXEMPLE },
+];
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
 const valeur = (nom: string) => {
@@ -56,15 +63,17 @@ try {
     console.log(`Rôle ${r.code} : créé.`);
   }
 
-  const [publie] = await sql<{ numero: number; definition: unknown }[]>`
-    select v.numero, v.definition from circuit ci join circuit_version v on v.circuit_id = ci.id where ci.code = ${CODE} and v.statut = 'publiee'`;
-  const attendu = controlerDefinition(CIRCUIT_AMM_EXEMPLE);
-  const aJour = publie && attendu.ok && canonique(publie.definition) === canonique(attendu.definition);
-  if (publie && (aJour || !args.includes("--mettre-a-jour"))) {
-    console.log(`Circuit ${CODE} : version ${publie.numero} publiée${aJour ? ", à jour" : " ; elle diffère de l'exemple (--mettre-a-jour pour publier la suivante)"}.`);
-  } else {
-    const v = await publierCircuit(sql, { code: CODE, fonction: "rs", libelle: "Homologation : demande d'AMM (exemple)", definition: CIRCUIT_AMM_EXEMPLE, compteId: c.id });
-    console.log(`Circuit ${CODE} : version ${v.numero} publiée.`);
+  for (const ci of CIRCUITS) {
+    const [publie] = await sql<{ numero: number; definition: unknown }[]>`
+      select v.numero, v.definition from circuit x join circuit_version v on v.circuit_id = x.id where x.code = ${ci.code} and v.statut = 'publiee'`;
+    const attendu = controlerDefinition(ci.definition);
+    const aJour = publie && attendu.ok && canonique(publie.definition) === canonique(attendu.definition);
+    if (publie && (aJour || !args.includes("--mettre-a-jour"))) {
+      console.log(`Circuit ${ci.code} : version ${publie.numero} publiée${aJour ? ", à jour" : " ; elle diffère de l'exemple (--mettre-a-jour pour publier la suivante)"}.`);
+    } else {
+      const v = await publierCircuit(sql, { code: ci.code, fonction: "rs", libelle: ci.libelle, definition: ci.definition, compteId: c.id });
+      console.log(`Circuit ${ci.code} : version ${v.numero} publiée.`);
+    }
   }
 
   if (args.includes("--reglages")) {
@@ -74,15 +83,20 @@ try {
     if (!lu.success) throw new Error(`Le brouillon ${numero} des réglages n'est pas complet : le terminer à l'écran (Paramétrage → Homologation).`);
     const p = lu.data;
     const suivis: string[] = [];
+    // Sans aucun type de mesure, ceux de l'exemple sont ajoutés (à relire à l'écran).
+    if (!p.types.some((t) => t.famille === "mesure")) {
+      for (const t of PARAMETRE_EXEMPLE.types) if (t.famille === "mesure" && !p.types.some((x) => x.code === t.code)) p.types.push(structuredClone(t));
+    }
     for (const t of p.types) {
-      if (!t.circuit && FAMILLES_DU_CIRCUIT.includes(t.famille)) {
-        t.circuit = CODE;
-        suivis.push(t.libelle);
-      }
+      if (t.circuit) continue;
+      const code = t.famille === "mesure" ? CODE_MESURE : FAMILLES_DU_CIRCUIT.includes(t.famille) ? CODE : null;
+      if (!code) continue;
+      t.circuit = code;
+      suivis.push(`${t.libelle} (${code})`);
     }
     await enregistrerBrouillon(sql, numero, p);
     await publierBrouillon(sql, qui, numero);
-    console.log(`Réglages : version ${numero} publiée${suivis.length ? ` ; suivent ${CODE} : ${suivis.join(", ")}` : ""}.`);
+    console.log(`Réglages : version ${numero} publiée${suivis.length ? ` ; circuits donnés : ${suivis.join(", ")}` : ""}.`);
   }
 } finally {
   await sql.end();

@@ -9,6 +9,8 @@ import {
   FAMILLES_DELIVRANT,
   ISSUES_AVIS,
   LIBELLES_FAMILLE,
+  LIBELLES_MESURE,
+  NATURES_MESURE,
   LIBELLES_ISSUE,
   LIBELLES_NATURE,
   LIBELLES_UNITE,
@@ -18,6 +20,7 @@ import {
   montantEnClair,
   type Duree,
   type Famille,
+  type NatureMesure,
   type IssueAvis,
   type NatureChamp,
   type Parametre,
@@ -260,6 +263,7 @@ export function EditeurHomologation({
                   sessions: false,
                   avis: x.avis.filter((a) => a.issue === "favorable").map((a) => a.code).slice(0, 1),
                   regularisation: { valeur: 1, unite: "mois" },
+                  mesure: null,
                   delivre: { libelle: "Autorisation", sigle: "AUT", validite_mois: 60, renouvelable: true },
                 }),
               );
@@ -289,6 +293,7 @@ export function EditeurHomologation({
                       x.famille = e.target.value as Famille;
                       if (FAMILLES_DELIVRANT.includes(x.famille)) x.delivre ??= { libelle: "Autorisation", sigle: "AUT", validite_mois: 60, renouvelable: true };
                       else x.delivre = null;
+                      x.mesure = x.famille === "mesure" ? (x.mesure ?? "suspension") : null;
                     })
                   }
                 >
@@ -312,6 +317,18 @@ export function EditeurHomologation({
                 </select>
               </label>
             </div>
+            {t.famille === "mesure" ? (
+              <label className="v-field">
+                <span>Mesure décidée</span>
+                <select className="v-input" value={t.mesure ?? "suspension"} disabled={off} onChange={(e) => majT((x) => void (x.mesure = e.target.value as NatureMesure))}>
+                  {NATURES_MESURE.map((m) => (
+                    <option key={m} value={m}>
+                      {LIBELLES_MESURE[m]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
             <div className="rg-l">
               <span>Redevance</span>
               <Nombre valeur={t.redevance} min={0} pas={1000} label="Redevance" off={off} classe="ins-n" changer={(n) => majT((x) => void (x.redevance = n ?? 0))} />

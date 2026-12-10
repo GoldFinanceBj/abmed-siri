@@ -11,6 +11,7 @@ import { LIBELLES_FAMILLE } from "@/modules/homologation/regles";
 // demande reçue sur papier et pas encore déposée renvoie à sa page de saisie.
 
 const montant = (n: number) => `${n.toLocaleString("fr-FR")} FCFA`;
+const CANAUX: Record<EtatDemande["canal"], string> = { portail: "déposée au portail", hors_plateforme: "reçue hors plateforme", office: "ouverte d'office par l'agence" };
 
 export function EncartDemande({ e, fuseau, quittance }: { e: EtatDemande; fuseau: string; quittance: boolean }) {
   const paye = e.paiements.find((p) => p.objet === "redevance" && p.statut === "paye");
@@ -20,7 +21,7 @@ export function EncartDemande({ e, fuseau, quittance }: { e: EtatDemande; fuseau
       <div className="enc-d-h">
         <div>
           <div className="v-kicker">
-            {LIBELLES_FAMILLE[e.famille]} · {e.canal === "portail" ? "déposée au portail" : "reçue hors plateforme"}
+            {LIBELLES_FAMILLE[e.famille]} · {CANAUX[e.canal]}
           </div>
           <b>{e.type.libelle}</b>
           {e.autorisation ? <small>AMM {e.autorisation.numero}</small> : null}
@@ -28,6 +29,12 @@ export function EncartDemande({ e, fuseau, quittance }: { e: EtatDemande; fuseau
         <span className={`v-tag ${e.deposeLe ? "t-fait" : "t-warn"}`}>{e.deposeLe ? `Déposée le ${formatDate(e.deposeLe)}` : "Pas encore déposée"}</span>
       </div>
       <dl className="defs-l">
+        {e.origine ? (
+          <>
+            <dt>Origine de la mesure</dt>
+            <dd>{e.origine}</dd>
+          </>
+        ) : null}
         <dt>Redevance</dt>
         <dd>
           {e.redevance ? montant(e.redevance) : "Aucune"}

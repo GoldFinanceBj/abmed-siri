@@ -102,7 +102,8 @@ app/
   (agents)/aujourdhui/         « Mes tâches » : la corbeille, par étape
   (agents)/dossiers/           dossiers lisibles ; fiche d'un dossier (/dossiers/RS-2027-00001, encart de la
                                demande d'homologation : redevance, quittance) ; nouvelle (demande d'homologation
-                               reçue hors plateforme) et [numero]/demande (sa saisie avant le dépôt)
+                               reçue hors plateforme) et [numero]/demande (sa saisie avant le dépôt) ; mesure
+                               (suspension, retrait, levée d'une AMM, ouverte d'office depuis sa fiche)
   (agents)/referentiels/       produits et AMM, établissements, organisations : liste, fiche et saisie
                                (fiche organisation : représentants du titulaire au portail, ?vue=representant|fin)
                                en panneau (?id=, &vue=modifier|nouveau|autorisation)
@@ -215,7 +216,9 @@ modules/
                                listes ; versions), depot-regles.ts (pur : produit déclaré, formulaire du type,
                                pièces attendues, ce qui manque au dépôt, doublons, référence de paiement),
                                depot.ts (représentations, ouverture, état, paiement et dépôt, quittance),
-                               circuit-exemple.ts (circuit d'une AMM d'après HO-PC-0002 et ses rôles génériques),
+                               circuit-exemple.ts (circuits d'une AMM, HO-PC-0002, et d'une mesure, HO-PC-0011 ;
+                               rôles génériques), echeances.ts (fin des suspensions, expiration des AMM,
+                               alertes au titulaire avant l'échéance, appelé par l'échéancier),
                                saisie.ts (pur : noms des champs du formulaire de dépôt, lecture d'un envoi,
                                préremplissage), portail.ts (produits, paiements, utilisateurs d'un titulaire ;
                                invitation et fin d'une représentation par le responsable ; compteur du menu),
@@ -1271,3 +1274,46 @@ qu'appeler les server actions).
     génériques et le circuit d'AMM d'exemple (HO-PC-0002 : soumission,
     complétude, échantillons, évaluations, commission, actes, signatures,
     publication), à relire avec l'ABMed.
+- **10/12/2026** (lot 3, #58e) : **mesures sur une AMM et échéances**
+  (HO-PC-0011, EX-RS-P11.1/P11.2, ARB-RS-05 ; migration 0029).
+  - **Une mesure est un dossier** de la fonction rs, famille `mesure` des
+    réglages : chaque type dit la mesure qu'il décide (`mesure` :
+    suspension, retrait, levée) et suit son circuit, paramétrable —
+    l'instruction, le refus et la phase contradictoire que la procédure ne
+    décrit pas se règlent là, sans code (ARB-RS-05). Circuit d'exemple
+    `homologation-mesure` (examen par le service : proposer ou classer sans
+    suite ; édition, signature ou renvoi, notification et publication) et
+    types d'exemple (suspension, retrait, levée, arrêt de commercialisation
+    à la demande du titulaire), posés par `pnpm homologation:exemple --
+    --reglages` si les réglages n'en ont aucun.
+  - **Ouverture d'office** : fiche de l'AMM → « Suspendre ou retirer » /
+    « Lever la suspension ou retirer » → `/dossiers/mesure`, réservé au
+    droit `homologation.mesures` (**à accorder dans chaque instance**).
+    Canal `office` : ni demandeur ni redevance, origine obligatoire (service,
+    instance, signalement), déposée à l'ouverture, l'étape initiale franchie
+    aussitôt. Les représentants du titulaire suivent le dossier comme pour
+    une demande reçue sur papier (contradictoire). Au portail, seuls les
+    types de mesure « en ligne » apparaissent (arrêt de commercialisation).
+  - **Une seule mesure en cours par AMM** ; chacune ne vise que certains
+    statuts (suspension : en vigueur ; retrait : en vigueur, suspendue ou
+    échue ; levée : suspendue). Si le statut change avant la signature
+    (suspension arrivée à son terme…), l'acte est bloqué et la fiche le dit :
+    renvoyer au rédacteur ou classer sans suite.
+  - **Acte** : même parcours que les autres actes (édition → parapheur →
+    notification et publication), effet à la signature. Suspension et
+    retrait exigent une motivation (elle figure dans l'acte) ; la suspension
+    a une durée en mois, ou court jusqu'à sa levée. Modèles
+    `decision_suspension`, `decision_retrait`, `decision_levee`
+    (`infra/modeles/`, **à publier dans chaque instance**). La levée rend
+    l'AMM en vigueur, ou échue si son terme est passé pendant la suspension.
+  - **Échéancier** (`traiterEcheancesAutorisations`, chaque jour) : fin d'une
+    suspension le lendemain de son dernier jour ; AMM en vigueur échue le
+    lendemain de son terme (hypothèse de travail, à confirmer avec l'ABMed :
+    pas de délai de grâce) ; alertes aux représentants du titulaire aux
+    seuils des réglages (`alertes_expiration`), une fois par seuil et par
+    échéance (table `alerte_expiration`, ajout seul), la plus pressante
+    seulement si plusieurs seuils sont atteints le même jour, aucune tant
+    qu'un renouvellement est en cours. Chaque changement s'inscrit à
+    l'histoire de l'AMM (`fin_suspension`, `expiration`) et au journal.
+  - Non automatisé : la suspension au troisième avis avec réserve
+    (EX-RS-P3.3) reste une mesure ouverte à la main.

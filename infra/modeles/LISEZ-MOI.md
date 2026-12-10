@@ -90,12 +90,14 @@ pnpm modele:publier -- --pays bj --code inspection_ordre_mission --fonction ri -
 
 ## Actes de l'homologation
 
-Quatre codes (fonction `rs`, `modules/homologation/actes-regles.ts`,
-`MODELES_ACTES`) : l'acte qui conclut une demande accordée, préparé depuis le
-dossier à l'étape « Édition des actes », signé au parapheur, puis notifié et
-publié. Les champs `acte.*` sont remplis par SIRI (numéro réservé, validité,
-avis de l'instance, nature de la variation, prix retenu) ; rien n'est
-ressaisi.
+Sept codes (fonction `rs`, `modules/homologation/actes-regles.ts`,
+`MODELES_ACTES`) : l'acte qui conclut une demande accordée ou une mesure sur
+une AMM, préparé depuis le dossier à l'étape d'édition, signé au parapheur,
+puis notifié et publié. Les champs `acte.*` sont remplis par SIRI (numéro
+réservé, validité, avis de l'instance, nature de la variation, prix retenu ;
+pour une mesure : son origine `acte.origine`, les faits `acte.objet`, la durée
+de la suspension `acte.mesure_duree`, la motivation `acte.observations`) ;
+rien n'est ressaisi.
 
 | Code | Libellé proposé | Fichier |
 |---|---|---|
@@ -103,10 +105,15 @@ ressaisi.
 | `decision_renouvellement` | Décision de renouvellement de l'AMM | `decision_renouvellement.html` |
 | `decision_variation` | Décision d'approbation d'une variation | `decision_variation.html` |
 | `decision_prix` | Décision fixant le prix grossiste hors taxe | `decision_prix.html` |
+| `decision_suspension` | Décision de suspension d'une autorisation | `decision_suspension.html` |
+| `decision_retrait` | Décision de retrait d'une autorisation | `decision_retrait.html` |
+| `decision_levee` | Décision de levée d'une suspension | `decision_levee.html` |
 
 ```bash
 for m in "amm:Décision de délivrance de l'AMM" "renouvellement:Décision de renouvellement de l'AMM" \
-         "variation:Décision d'approbation d'une variation" "prix:Décision fixant le prix grossiste hors taxe"; do
+         "variation:Décision d'approbation d'une variation" "prix:Décision fixant le prix grossiste hors taxe" \
+         "suspension:Décision de suspension d'une autorisation" "retrait:Décision de retrait d'une autorisation" \
+         "levee:Décision de levée d'une suspension"; do
   pnpm modele:publier -- --pays bj --code "decision_${m%%:*}" --fonction rs --libelle "${m#*:}" --fichier "infra/modeles/decision_${m%%:*}.html"
 done
 ```

@@ -283,6 +283,7 @@ table.t tr[aria-current] td{background:var(--accent-l)}
 .ref-a-h>span:first-child{display:grid;gap:2px}
 .ref-a-h small{color:var(--ink-3);font-size:13px}
 .ref-a-h .v-tag{flex:none}
+.ref-a-m{margin:0}
 .ref-d summary{cursor:pointer;color:var(--accent-texte);font-weight:500;font-size:14px;width:max-content}
 .ref-d[open] summary{margin-bottom:12px}
 .ref-l{gap:0}

@@ -292,7 +292,10 @@ export function peutEnregistrerQuittance(c: Compte, d: PorteeDossier): boolean {
  * paiement) : au portail, qui agit pour le titulaire ; une demande reçue hors
  * plateforme, l'agent qui ouvre ces demandes et voit le dossier.
  */
-export function peutPreparerDemande(c: Compte, d: PorteeDossier, canal: "portail" | "hors_plateforme"): boolean {
+/** D'où vient une demande d'homologation : le portail, le guichet (papier), ou l'agence elle-même (mesure d'office). */
+export type CanalDemande = "portail" | "hors_plateforme" | "office";
+
+export function peutPreparerDemande(c: Compte, d: PorteeDossier, canal: CanalDemande): boolean {
   // Une demande reçue sur papier se complète à l'agence ; le titulaire la suit au portail.
   if (c.espace === "usagers") return canal === "portail" && peutDeposerSurDossier(c, d);
   return canal === "hors_plateforme" && d.statut === "en_cours" && peut(c, "dossiers.ouvrir") && peutLireDossier(c, d);
@@ -304,8 +307,9 @@ export function peutPreparerDemande(c: Compte, d: PorteeDossier, canal: "portail
  * dépôt. Au portail, qui agit pour le titulaire ; une demande reçue sur
  * papier, l'agent qui ouvre ces demandes saisit ce que le titulaire a remis.
  */
-export function peutAgirPourDemandeur(c: Compte, d: PorteeDossier, canal: "portail" | "hors_plateforme"): boolean {
-  return peutPreparerDemande(c, d, canal);
+export function peutAgirPourDemandeur(c: Compte, d: PorteeDossier, canal: CanalDemande): boolean {
+  // Mesure ouverte d'office : le titulaire répond au portail, si le circuit lui donne la parole (phase contradictoire).
+  return peutPreparerDemande(c, d, canal === "office" ? "portail" : canal);
 }
 
 /** Évaluer un dossier comme expert : y être désigné (désignation en cours, ni récusée ni retirée). */

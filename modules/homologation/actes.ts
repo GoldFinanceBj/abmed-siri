@@ -11,6 +11,8 @@ import { chargerFiche, ouverteDe, type Fiche } from "@/modules/dossiers/fiche";
 import {
   ceQueDelivre,
   controlerPreparation,
+  dureeSuspensionEnClair,
+  finSuspension,
   LIBELLES_NATURE_ACTE,
   MODELES_ACTES,
   natureDeLaDemande,
@@ -41,7 +43,8 @@ import {
   type Tx,
 } from "@/modules/homologation/instruction";
 import { gesteDeLEtape } from "@/modules/homologation/instruction-regles";
-import { montantEnClair, type Famille, type Parametre, type TypeDemande } from "@/modules/homologation/regles";
+import { montantEnClair, STATUTS_DE_LA_MESURE, type Famille, type NatureMesure, type Parametre, type TypeDemande } from "@/modules/homologation/regles";
+import { STATUTS_AUTORISATION, type StatutAutorisation } from "@/modules/referentiels/referentiels";
 
 // Actes de l'homologation (lot 3, #53e) : après l'avis favorable de
 // l'instance, l'agent de l'étape « Édition des actes » prépare l'acte depuis
@@ -55,7 +58,11 @@ import { montantEnClair, type Famille, type Parametre, type TypeDemande } from "
 // - renouvellement : la période suivante s'ouvre (sans interruption si la
 //   signature précède l'échéance) ;
 // - variation : inscrite dans la vie de l'autorisation, avec sa nature ;
-// - prix : nouvelle valeur datée, l'ancienne reste dans l'histoire.
+// - prix : nouvelle valeur datée, l'ancienne reste dans l'histoire ;
+// - suspension : l'autorisation est suspendue à compter de la signature,
+//   jusqu'à sa levée ou pour la durée fixée (elle prend fin d'elle-même) ;
+// - retrait : l'autorisation est retirée, définitivement ;
+// - levée : la suspension cesse, l'autorisation retrouve son statut.
 // Puis l'acte est notifié au titulaire et l'autorisation inscrite au
 // répertoire public ; le demandeur ne lit l'acte qu'à ce moment-là.
 // Chaque geste fait franchir la suite du circuit qui suit son déclencheur.
@@ -75,6 +82,9 @@ export type ActeLu = {
   validiteMois: number | null;
   natureVariation: string | null;
   prix: number | null;
+  /** Suspension : durée fixée (nulle : jusqu'à sa levée). */
+  dureeMois: number | null;
+  origine: string | null;
   observations: string;
   document: { id: string; numero: string; etat: string; annule: boolean };
   prepare: { le: string; par: string };
@@ -115,13 +125,17 @@ export type EtatActes = {
   prixDemande: number | null;
   prixActuel: { montant: number; du: string } | null;
   avis: { instance: string; sigle: string; date: string; avis: string } | null;
+  /** Mesure : d'où elle vient. */
+  origine: string | null;
+  /** Mesure : l'autorisation n'a plus le statut auquel elle s'applique (une autre décision est intervenue). */
+  mesureCaduque: string | null;
   modeleManquant: string | null;
 };
 
 type LigneActe = {
   id: string; nature: NatureActe; statut: StatutActe; libelle: string | null; sigle: string | null; numero: string | null;
-  validite_mois: number | null; nature_variation: string | null; prix: number | null; observations: string;
-  document_id: string; document_numero: string; document_etat: string; document_annule: boolean;
+  validite_mois: number | null; nature_variation: string | null; prix: number | null; duree_mois: number | null; origine: string | null;
+  observations: string; document_id: string; document_numero: string; document_etat: string; document_annule: boolean;
   prepare_le: string; prep_prenom: string | null; prep_nom: string;
   signe_le: string | null; sig_prenom: string | null; sig_nom: string | null; effet_du: string | null; effet_au: string | null;
   publie_le: string | null; pub_prenom: string | null; pub_nom: string | null;
@@ -131,8 +145,8 @@ type LigneActe = {
 
 async function actesDu(sql: Executeur, dossierId: string): Promise<(ActeLu & { autorisationId: string | null })[]> {
   const l = await sql<LigneActe[]>`
-    select a.id, a.nature, a.statut, a.libelle, a.sigle, a.numero, a.validite_mois, a.nature_variation, a.prix, a.observations,
-           d.id as document_id, d.numero as document_numero, d.etat as document_etat, d.annule_le is not null as document_annule,
+    select a.id, a.nature, a.statut, a.libelle, a.sigle, a.numero, a.validite_mois, a.nature_variation, a.prix, a.duree_mois, a.origine,
+           a.observations, d.id as document_id, d.numero as document_numero, d.etat as document_etat, d.annule_le is not null as document_annule,
            a.prepare_le, cp.prenom as prep_prenom, cp.nom as prep_nom,
            a.signe_le, cs.prenom as sig_prenom, cs.nom as sig_nom, a.effet_du, a.effet_au,
            a.publie_le, cu.prenom as pub_prenom, cu.nom as pub_nom,
@@ -155,6 +169,8 @@ async function actesDu(sql: Executeur, dossierId: string): Promise<(ActeLu & { a
     validiteMois: x.validite_mois,
     natureVariation: x.nature_variation,
     prix: x.prix,
+    dureeMois: x.duree_mois,
+    origine: x.origine,
     observations: x.observations,
     document: { id: x.document_id, numero: x.document_numero, etat: x.document_etat, annule: x.document_annule },
     prepare: { le: x.prepare_le, par: nom(x.prep_prenom, x.prep_nom)! },
@@ -168,12 +184,12 @@ async function actesDu(sql: Executeur, dossierId: string): Promise<(ActeLu & { a
 
 type LigneDemandeActe = {
   famille: Famille; autorisation_id: string | null; produit: unknown; formulaire: Record<string, unknown>;
-  nature_variation: string | null; organisation_id: string | null; produit_id: string | null;
+  nature_variation: string | null; organisation_id: string | null; produit_id: string | null; origine: string | null;
 };
 
 async function demandeDe(sql: Executeur, dossierId: string): Promise<LigneDemandeActe> {
   const [d] = await sql<LigneDemandeActe[]>`
-    select h.famille, h.autorisation_id, h.produit, h.formulaire, h.nature_variation, d.organisation_id, d.produit_id
+    select h.famille, h.autorisation_id, h.produit, h.formulaire, h.nature_variation, d.organisation_id, d.produit_id, h.origine
     from demande_homologation h join dossier d on d.id = h.dossier_id
     where h.dossier_id = ${dossierId}`;
   if (!d) throw new Introuvable();
@@ -242,6 +258,13 @@ function objetDeLaVariation(t: TypeDemande, formulaire: Record<string, unknown>,
 
 const GESTES_ACTE = new Set(["edition", "signature", "publication"]);
 
+const statutEnClair = (s: string) => (STATUTS_AUTORISATION[s as StatutAutorisation] ?? s).toLowerCase();
+
+/** Raison pour laquelle une mesure ne s'applique plus à l'autorisation (son statut a changé) ; nulle : elle s'applique. */
+function mesureInapplicable(m: NatureMesure, a: Pick<AutorisationVisee, "numero" | "statut">): string | null {
+  return STATUTS_DE_LA_MESURE[m].includes(a.statut) ? null : `L'AMM ${a.numero} est ${statutEnClair(a.statut)} : cette mesure ne s'y applique plus.`;
+}
+
 /** Ce que la fiche d'un dossier d'homologation montre de ses actes, à un agent qui le lit (pas à un expert désigné). */
 export async function etatActes(sql: Sql, c: Compte, f: Fiche, jour: string): Promise<EtatActes | null> {
   if (f.fonction !== "rs" || c.espace !== "agents" || accesParDesignation(c, f.portee)) return null;
@@ -253,7 +276,7 @@ export async function etatActes(sql: Sql, c: Compte, f: Fiche, jour: string): Pr
   if (!geste && !actes.length) return null;
   const { parametre, type } = await reglagesDe(sql, h);
   const d = await demandeDe(sql, f.id);
-  const nature = natureDeLaDemande(type.famille);
+  const nature = natureDeLaDemande(type.famille, type.mesure);
   const courant = actes.find((a) => a.statut !== "retire") ?? null;
   const autorisationId = courant?.autorisationId ?? d.autorisation_id;
   const delivre = ceQueDelivre(type);
@@ -263,6 +286,7 @@ export async function etatActes(sql: Sql, c: Compte, f: Fiche, jour: string): Pr
     peutAgirSurEtape(c, f.portee, f.ouverte.etape, ouverteDe(f.ouverte.ligne)) &&
     (geste !== "signature" || peutSignerActeHomologation(c));
   const modele = MODELES_ACTES[nature];
+  const autorisation = autorisationId ? await autorisationVisee(sql, autorisationId) : null;
   return {
     nature,
     libelleNature: LIBELLES_NATURE_ACTE[nature],
@@ -270,7 +294,7 @@ export async function etatActes(sql: Sql, c: Compte, f: Fiche, jour: string): Pr
     peutAgir,
     courant,
     retires: actes.filter((a) => a.statut === "retire"),
-    autorisation: autorisationId ? await autorisationVisee(sql, autorisationId) : null,
+    autorisation,
     delivre: delivre ? { libelle: delivre.libelle, sigle: delivre.sigle, validite: validiteEnClair(delivre.validite_mois) } : null,
     numeroReserve: actes.find((a) => a.nature === "delivrance")?.numero ?? null,
     naturesVariation: parametre.natures_variation,
@@ -278,6 +302,8 @@ export async function etatActes(sql: Sql, c: Compte, f: Fiche, jour: string): Pr
     prixDemande: prixDemande(type, d.formulaire),
     prixActuel: d.autorisation_id ? await prixEnVigueur(sql, d.autorisation_id, jour) : null,
     avis: await avisRetenu(sql, f.id, parametre),
+    origine: d.origine,
+    mesureCaduque: type.mesure && autorisation && !courant?.signe ? mesureInapplicable(type.mesure, autorisation) : null,
     modeleManquant: geste === "edition" && (await modelesAbsents(sql, [modele])).length ? modele : null,
   };
 }
@@ -346,7 +372,7 @@ export async function preparerActe(ctx: ContexteActes, numero: string, etapeLue:
     const k = await cadre(tx, ctx.compte, numero, etapeLue, ["edition"]);
     exigerAgentDeLEtape(ctx.compte, k);
     const d = await demandeDe(tx, k.f.id);
-    const nature = natureDeLaDemande(d.famille);
+    const nature = natureDeLaDemande(d.famille, k.type.mesure);
     const [vivant] = await tx`select 1 from acte_homologation where dossier_id = ${k.f.id} and statut <> 'retire'`;
     if (vivant) throw new ErreurMetier("Un acte est déjà préparé pour ce dossier : rechargez la page.");
     const modele = MODELES_ACTES[nature];
@@ -359,6 +385,8 @@ export async function preparerActe(ctx: ContexteActes, numero: string, etapeLue:
     const a = d.autorisation_id ? await autorisationVisee(tx, d.autorisation_id) : null;
     if (nature !== "delivrance" && !a) throw new Error("Demande sur autorisation sans autorisation visée.");
     if (a && (a.statut === "retiree" || a.statut === "refusee")) throw new ErreurMetier(`L'autorisation ${a.numero} est retirée : aucun acte ne s'y applique plus.`);
+    const caduque = k.type.mesure && a ? mesureInapplicable(k.type.mesure, a) : null;
+    if (caduque) throw new ErreurMetier(caduque);
 
     const delivre = ceQueDelivre(k.type);
     if ((nature === "delivrance" || nature === "renouvellement") && !delivre) {
@@ -387,6 +415,10 @@ export async function preparerActe(ctx: ContexteActes, numero: string, etapeLue:
     if (s.prix) {
       Object.assign(complements, { "acte.prix": montantEnClair(s.prix), "acte.prix_precedent": prixActuel ? montantEnClair(prixActuel.montant) : "non enregistré" });
     }
+    if (k.type.mesure) {
+      Object.assign(complements, { "acte.origine": d.origine ?? "", "acte.objet": objetDeLaVariation(k.type, d.formulaire, k.f.objet) });
+      if (nature === "suspension") complements["acte.mesure_duree"] = dureeSuspensionEnClair(s.duree_mois);
+    }
 
     const doc = await demanderDocument(tx, {
       pays: ctx.pays,
@@ -402,11 +434,12 @@ export async function preparerActe(ctx: ContexteActes, numero: string, etapeLue:
     });
     const [x] = await tx<{ id: string }[]>`
       insert into acte_homologation (dossier_id, nature, autorisation_id, libelle, sigle, numero, validite_mois, nature_variation, prix,
-                                     observations, document_id, statut, prepare_le, cree_par)
+                                     duree_mois, origine, observations, document_id, statut, prepare_le, cree_par)
       values (${k.f.id}, ${nature}, ${nature === "delivrance" ? null : a!.id},
               ${nature === "delivrance" ? delivre!.libelle : null}, ${nature === "delivrance" ? delivre!.sigle : null}, ${numeroAut},
               ${nature === "delivrance" || nature === "renouvellement" ? delivre!.validite_mois : null},
-              ${s.nature_variation}, ${s.prix}, ${s.observations}, ${doc.id}, 'prepare', ${ctx.jour}, ${ctx.compte.id})
+              ${s.nature_variation}, ${s.prix}, ${s.duree_mois}, ${k.type.mesure ? (d.origine ?? "Agence") : null},
+              ${s.observations}, ${doc.id}, 'prepare', ${ctx.jour}, ${ctx.compte.id})
       returning id`;
     if (nature === "variation" && !d.nature_variation) {
       await tx`update demande_homologation set nature_variation = ${s.nature_variation} where dossier_id = ${k.f.id}`;
@@ -423,6 +456,7 @@ export async function preparerActe(ctx: ContexteActes, numero: string, etapeLue:
         ...(numeroAut ? { autorisation: numeroAut } : a ? { autorisation: a.numero } : {}),
         ...(s.nature_variation ? { nature_variation: s.nature_variation } : {}),
         ...(s.prix ? { prix: s.prix } : {}),
+        ...(nature === "suspension" ? { duree_mois: s.duree_mois } : {}),
       }),
     ]);
     return { ok: true, documents: [doc.id, ...av.documents], acte: x!.id };
@@ -432,12 +466,13 @@ export async function preparerActe(ctx: ContexteActes, numero: string, etapeLue:
 type ActeVerrouille = {
   id: string; nature: NatureActe; statut: StatutActe; autorisation_id: string | null; libelle: string | null; sigle: string | null;
   numero: string | null; validite_mois: number | null; nature_variation: string | null; prix: number | null; document_id: string;
-  prepare_le: string; signe_le: string | null;
+  prepare_le: string; signe_le: string | null; duree_mois: number | null; origine: string | null;
 };
 
 async function acteVivant(tx: Tx, dossierId: string, attendus: readonly StatutActe[]): Promise<ActeVerrouille> {
   const [x] = await tx<ActeVerrouille[]>`
-    select id, nature, statut, autorisation_id, libelle, sigle, numero, validite_mois, nature_variation, prix, document_id, prepare_le, signe_le
+    select id, nature, statut, autorisation_id, libelle, sigle, numero, validite_mois, nature_variation, prix, document_id, prepare_le, signe_le,
+           duree_mois, origine
     from acte_homologation where dossier_id = ${dossierId} and statut <> 'retire' for update`;
   if (!x || !attendus.includes(x.statut)) throw new ErreurMetier("L'acte a changé entre-temps : rechargez la page avant d'agir.");
   return x;
@@ -478,7 +513,11 @@ async function inscrireProduit(tx: Tx, p: ProduitDeclare, titulaireId: string | 
 
 type Effet = { autorisationId: string; effet: { du: string; au: string | null } | null; details: Record<string, unknown> };
 
-/** L'acte prend effet à sa signature : l'autorisation naît, est renouvelée, voit sa variation ou son prix inscrits. */
+/**
+ * L'acte prend effet à sa signature : l'autorisation naît, est renouvelée,
+ * voit sa variation ou son prix inscrits, est suspendue, retirée, ou sa
+ * suspension levée.
+ */
 async function appliquer(tx: Tx, ctx: ContexteActes, k: Cadre, x: ActeVerrouille, le: string): Promise<Effet> {
   const vie = async (autorisationId: string, statut: string, expire: string | null, details: Record<string, unknown>) => {
     await tx`
@@ -529,7 +568,27 @@ async function appliquer(tx: Tx, ctx: ContexteActes, k: Cadre, x: ActeVerrouille
     await vie(a.id, a.statut, a.expireLe, details);
     return { autorisationId: a.id, effet: null, details };
   }
-  throw new ErreurMetier("Cette mesure se signe depuis la fiche de l'autorisation.");
+  const caduque = mesureInapplicable(x.nature as NatureMesure, a);
+  if (caduque) throw new ErreurMetier(`${caduque} Renvoyez l'acte au rédacteur.`);
+  if (x.nature === "suspension") {
+    const jusquau = finSuspension(le, x.duree_mois);
+    await tx`update autorisation set statut = 'suspendue', suspension_fin = ${jusquau} where id = ${a.id}`;
+    const details = { numero: a.numero, du: le, jusquau, duree_mois: x.duree_mois, origine: x.origine };
+    await vie(a.id, "suspendue", a.expireLe, details);
+    return { autorisationId: a.id, effet: { du: le, au: jusquau }, details };
+  }
+  if (x.nature === "retrait") {
+    await tx`update autorisation set statut = 'retiree', suspension_fin = null where id = ${a.id}`;
+    const details = { numero: a.numero, avant: a.statut, origine: x.origine };
+    await vie(a.id, "retiree", a.expireLe, details);
+    return { autorisationId: a.id, effet: null, details };
+  }
+  // Levée : l'autorisation retrouve sa validité, ou expire si son terme est passé pendant la suspension.
+  const statut = a.expireLe && a.expireLe < le ? "expiree" : "valide";
+  await tx`update autorisation set statut = ${statut}, suspension_fin = null where id = ${a.id}`;
+  const details = { numero: a.numero, statut, origine: x.origine };
+  await vie(a.id, statut, a.expireLe, details);
+  return { autorisationId: a.id, effet: null, details };
 }
 
 /** Le signataire atteste sa signature manuscrite de l'acte, à sa date : l'acte prend effet. */

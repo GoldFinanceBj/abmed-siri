@@ -82,16 +82,26 @@ export function Limite({ n, limite }: { n: number; limite: number }) {
 const DATE_OU_TIRET = (d: string | null) => (d ? formatDate(d) : "—");
 
 /** Les autorisations d'une fiche ; avec le droit de modifier, le statut se change avec un motif. */
+/** Les mesures qu'une AMM peut encore recevoir, selon son statut. */
+const MESURES_POSSIBLES: Record<string, string> = {
+  valide: "Suspendre ou retirer",
+  suspendue: "Lever la suspension ou retirer",
+  expiree: "Retirer",
+};
+
 export function Autorisations({
   liste,
   jour,
   modifier,
   inscrire,
   histoires,
+  mesures,
 }: {
   liste: Autorisation[];
   jour: string;
   modifier: boolean;
+  /** Le compte peut ouvrir une mesure (suspension, retrait, levée) sur une AMM. */
+  mesures?: boolean;
   /** Histoire et prix en vigueur des AMM, quand l'écran les a lus. */
   histoires?: Record<string, Histoire>;
   /** Adresse du formulaire d'inscription, si le droit le permet. */
@@ -137,6 +147,13 @@ export function Autorisations({
                 <PrixEnVigueur h={histoires?.[a.id]} />
               </dl>
               <HistoireAutorisation h={histoires?.[a.id]} espace="agents" />
+              {mesures && a.type === "amm" && MESURES_POSSIBLES[a.statut] ? (
+                <p className="ref-a-m">
+                  <Link className="v-btn ghost sm" href={`/dossiers/mesure?autorisation=${a.id}`}>
+                    <Icone n="tampon" s={15} /> {MESURES_POSSIBLES[a.statut]}
+                  </Link>
+                </p>
+              ) : null}
               {modifier ? (
                 <details className="ref-d">
                   <summary>Changer le statut</summary>

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { formatDate } from "@/lib/format";
 import { ajouterJours, ajouterMois } from "@/modules/circuits/jours-ouvres";
-import { montantEnClair, type Famille, type Parametre, type TypeDemande } from "@/modules/homologation/regles";
+import { montantEnClair, type Famille, type NatureMesure, type Parametre, type TypeDemande } from "@/modules/homologation/regles";
 
 // Règles pures des actes de l'homologation (lot 3, #53e) : ce qu'une demande
 // appelle comme acte, le numéro d'une autorisation délivrée, la période de
@@ -42,12 +42,24 @@ export const LIBELLES_STATUT_ACTE: Record<StatutActe, string> = {
 };
 export const NIVEAU_STATUT_ACTE: Record<StatutActe, "cours" | "fait" | "neutre"> = { prepare: "cours", signe: "cours", publie: "fait", retire: "neutre" };
 
-/** L'acte qu'appelle une demande accordée, selon la famille de son type. */
-export function natureDeLaDemande(f: Famille): NatureActe {
+/** L'acte qu'appelle une demande accordée, selon la famille de son type (et, pour une mesure, la mesure qu'il décide). */
+export function natureDeLaDemande(f: Famille, mesure: NatureMesure | null = null): NatureActe {
   if (f === "renouvellement") return "renouvellement";
   if (f === "variation") return "variation";
   if (f === "prix") return "prix";
+  if (f === "mesure") {
+    if (!mesure) throw new Error("Type de mesure sans mesure décidée : les réglages sont incohérents.");
+    return mesure;
+  }
   return "delivrance";
+}
+
+/** Les mesures sur une autorisation. */
+export const NATURES_DE_MESURE: readonly NatureActe[] = ["suspension", "retrait", "levee"];
+
+/** Durée d'une suspension dans l'acte : « 6 mois », « 1 an », ou jusqu'à sa levée. */
+export function dureeSuspensionEnClair(mois: number | null): string {
+  return mois === null ? "jusqu'à sa levée" : validiteEnClair(mois);
 }
 
 /** « BJ-AMM-2026-0007 » : pays, sigle de ce que délivre le type, année de préparation, rang. */
@@ -92,11 +104,27 @@ export function ceQueDelivre(t: Pick<TypeDemande, "delivre" | "famille" | "libel
 const jourIso = (quoi: string) => z.string().regex(/^\d{4}-\d{2}-\d{2}$/, `Indiquez ${quoi}.`);
 const observations = z.string().trim().max(4000, "Observations : 4 000 caractères au plus.").default("");
 
-/** Préparation de l'acte d'une demande accordée : observations ; la nature d'une variation ; le prix retenu. */
+const videANul = (v: unknown) => (v === "" || v === undefined || v === null ? null : typeof v === "string" ? Number(v) : v);
+
+/**
+ * Préparation de l'acte d'une demande accordée : observations (motivation,
+ * pour une mesure) ; la nature d'une variation ; le prix retenu ; la durée
+ * d'une suspension (vide : jusqu'à sa levée).
+ */
 export const schemaPreparation = z.object({
   observations,
   nature_variation: z.string().regex(/^[A-Za-z0-9_.-]{1,20}$/).nullable().default(null),
   prix: z.coerce.number({ error: "Prix : un nombre entier de francs CFA." }).int("Prix : un nombre entier de francs CFA.").positive("Prix : un montant positif.").max(1_000_000_000).nullable().default(null),
+  duree_mois: z.preprocess(
+    videANul,
+    z
+      .number({ error: "Durée : un nombre entier de mois." })
+      .int("Durée : un nombre entier de mois.")
+      .min(1, "Durée : un mois au moins.")
+      .max(120, "Durée : 120 mois au plus.")
+      .nullable()
+      .default(null),
+  ),
 });
 export type SaisiePreparation = z.infer<typeof schemaPreparation>;
 
@@ -119,6 +147,10 @@ export function controlerPreparation(
     s.prix ??= deja.prix_demande;
     if (!s.prix) return { ok: false, erreur: "Indiquez le prix grossiste hors taxe retenu." };
   } else s.prix = null;
+  if (nature !== "suspension") s.duree_mois = null;
+  if ((nature === "suspension" || nature === "retrait") && s.observations.length < 3) {
+    return { ok: false, erreur: `Indiquez la motivation ${nature === "suspension" ? "de la suspension" : "du retrait"} : elle figure dans l'acte.` };
+  }
   return { ok: true, saisie: s };
 }
 
@@ -128,7 +160,7 @@ export const schemaRetraitActe = z.object({ motif: z.string().trim().min(3, "Ind
 
 // ── Histoire d'une autorisation ─────────────────────────────────────────
 
-export const NATURES_VIE = ["delivrance", "renouvellement", "variation", "prix", "suspension", "retrait", "levee", "fin_suspension", "saisie"] as const;
+export const NATURES_VIE = ["delivrance", "renouvellement", "variation", "prix", "suspension", "retrait", "levee", "fin_suspension", "expiration", "saisie"] as const;
 export type NatureVie = (typeof NATURES_VIE)[number];
 
 export const LIBELLES_NATURE_VIE: Record<NatureVie, string> = {
@@ -140,6 +172,7 @@ export const LIBELLES_NATURE_VIE: Record<NatureVie, string> = {
   retrait: "Retrait",
   levee: "Levée de la suspension",
   fin_suspension: "Fin de la suspension",
+  expiration: "Expiration",
   saisie: "Statut saisi au référentiel",
 };
 
@@ -162,13 +195,15 @@ export function resumeVie(nature: NatureVie, d: Record<string, unknown>): string
     case "prix":
       return `Prix grossiste hors taxe : ${montant(d.montant) ?? "—"}${montant(d.precedent) ? ` (précédent : ${montant(d.precedent)})` : ""}`;
     case "suspension":
-      return jj(d.jusquau) ? `Suspendue jusqu'au ${jj(d.jusquau)}` : "Suspendue";
+      return jj(d.jusquau) ? `Suspendue jusqu'au ${jj(d.jusquau)}` : "Suspendue jusqu'à sa levée";
     case "retrait":
       return "Retirée";
     case "levee":
       return "Suspension levée";
     case "fin_suspension":
       return "Fin de la suspension à son terme";
+    case "expiration":
+      return jj(d.echeance) ? `Arrivée à échéance le ${jj(d.echeance)}` : "Arrivée à échéance";
     case "saisie": {
       const avant = STATUTS_EN_CLAIR[String(d.avant)] ?? String(d.avant ?? "—");
       const apres = STATUTS_EN_CLAIR[String(d.apres)] ?? String(d.apres ?? "—");

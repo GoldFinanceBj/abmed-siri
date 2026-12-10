@@ -15,6 +15,7 @@ const TAG: Record<string, string> = {
   retrait: "t-alerte",
   levee: "t-fait",
   fin_suspension: "t-fait",
+  expiration: "t-warn",
   saisie: "t-neutre",
 };
 

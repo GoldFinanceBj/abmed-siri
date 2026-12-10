@@ -71,3 +71,38 @@ export const CIRCUIT_AMM_EXEMPLE: Definition = {
     { de: "publication", vers: "autorisee", action: "publier", libelle: "Publier", motif: "interdit", documents: [], declencheur: "acte_publie" },
   ],
 };
+
+// Circuit d'exemple d'une mesure sur une AMM (HO-PC-0011) : suspension,
+// retrait, levée de la suspension. La procédure cartographiée ne décrit ni
+// instruction, ni refus, ni phase contradictoire (EX-RS-P11.1, ARB-RS-05) :
+// l'exemple prévoit un examen par le service, qui propose la mesure ou classe
+// le dossier sans suite, puis l'acte (édition, signature, notification et
+// publication). L'agence l'ajuste à l'écran (Paramétrage → Circuits), par
+// exemple pour inviter le titulaire à présenter ses observations. Une mesure
+// ouverte d'office franchit d'elle-même l'étape initiale ; une demande du
+// titulaire (arrêt de commercialisation) la franchit à son dépôt.
+export const CIRCUIT_MESURE_EXEMPLE: Definition = {
+  initiale: "ouverture",
+  delai_global: { jours: 60, unite: "calendaires" },
+  etapes: [
+    { code: "ouverture", libelle: "Ouverture de la mesure", acteur: "demandeur", relances: [], finale: false },
+    { code: "examen", libelle: "Examen par le service", acteur: "agence", role: "collaborateur_homologation", delai: { jours: 10, unite: "ouvres" }, relances: [3], finale: false },
+    { code: "edition", libelle: "Édition de l'acte", acteur: "agence", role: "collaborateur_homologation", delai: { jours: 5, unite: "ouvres" }, relances: [2], finale: false },
+    { code: "signatures", libelle: "Signature", acteur: "agence", role: "signataire", delai: { jours: 10, unite: "ouvres" }, relances: [3], finale: false },
+    { code: "publication", libelle: "Notification et publication", acteur: "agence", role: "collaborateur_homologation", delai: { jours: 5, unite: "ouvres" }, relances: [2], finale: false },
+    { code: "prise", libelle: "Mesure prise et publiée", acteur: "systeme", relances: [], finale: true, issue: "clos" },
+    { code: "sans_suite", libelle: "Classée sans suite", acteur: "systeme", relances: [], finale: true, issue: "clos" },
+    { code: "abandonnee", libelle: "Demande retirée", acteur: "systeme", relances: [], finale: true, issue: "abandonne" },
+  ],
+  transitions: [
+    { de: "ouverture", vers: "examen", action: "deposer", libelle: "Ouvrir la mesure", motif: "interdit", documents: [], declencheur: "demande_deposee" },
+    { de: "ouverture", vers: "abandonnee", action: "abandonner", libelle: "Retirer la demande", motif: "facultatif", documents: [] },
+    { de: "examen", vers: "edition", action: "proposer", libelle: "Proposer la mesure", motif: "facultatif", documents: [] },
+    { de: "examen", vers: "sans_suite", action: "classer", libelle: "Classer sans suite", motif: "obligatoire", documents: [] },
+    { de: "edition", vers: "signatures", action: "acte_edite", libelle: "Acte édité", motif: "interdit", documents: [], declencheur: "acte_prepare" },
+    { de: "edition", vers: "sans_suite", action: "classer", libelle: "Classer sans suite", motif: "obligatoire", documents: [] },
+    { de: "signatures", vers: "publication", action: "acte_signe", libelle: "Acte signé", motif: "interdit", documents: [], declencheur: "acte_signe" },
+    { de: "signatures", vers: "edition", action: "renvoyer_acte", libelle: "Renvoyer au rédacteur", motif: "facultatif", documents: [], declencheur: "acte_renvoye" },
+    { de: "publication", vers: "prise", action: "publier", libelle: "Publier", motif: "interdit", documents: [], declencheur: "acte_publie" },
+  ],
+};

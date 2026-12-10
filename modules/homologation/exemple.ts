@@ -1,4 +1,4 @@
-import { INSTRUCTION_PAR_DEFAUT, type Parametre } from "@/modules/homologation/regles";
+import { INSTRUCTION_PAR_DEFAUT, type NatureMesure, type Parametre, type TypeDemande } from "@/modules/homologation/regles";
 
 // Réglages d'EXEMPLE de l'homologation, repris de la maquette validée et des
 // procédures cartographiées (HO-PC-0002 à 0011). Ils servent aux tests et de
@@ -10,6 +10,22 @@ import { INSTRUCTION_PAR_DEFAUT, type Parametre } from "@/modules/homologation/r
 const p = (code: string, libelle: string, obligatoire = true, aide = "") => ({ code, libelle, obligatoire, aide });
 const mois = (valeur: number) => ({ valeur, unite: "mois" as const });
 const jo = (valeur: number) => ({ valeur, unite: "jours_ouvres" as const });
+const mesureExemple = (code: string, libelle: string, mesure: NatureMesure, faits: string): TypeDemande => ({
+  code,
+  libelle,
+  famille: "mesure",
+  circuit: null,
+  en_ligne: false,
+  redevance: 0,
+  pieces: [p("rapport", "Rapport motivant la mesure", false, "Rapport de pharmacovigilance, d'inspection ou d'analyse.")],
+  champs: [{ code: "faits", libelle: faits, nature: "texte_long", liste: null, obligatoire: true, aide: "" }],
+  echantillons: false,
+  sessions: false,
+  avis: ["accepte"],
+  regularisation: { valeur: 15, unite: "jours" },
+  delivre: null,
+  mesure,
+});
 
 export const PARAMETRE_EXEMPLE: Parametre = {
   types: [
@@ -37,6 +53,7 @@ export const PARAMETRE_EXEMPLE: Parametre = {
       avis: ["accepte", "accepte_reserve", "ajourne", "rejete"],
       regularisation: mois(1),
       delivre: { libelle: "Autorisation de mise sur le marché", sigle: "AMM", validite_mois: 60, renouvelable: true },
+      mesure: null,
     },
     {
       code: "renouvellement",
@@ -57,6 +74,7 @@ export const PARAMETRE_EXEMPLE: Parametre = {
       avis: ["accepte", "rejete"],
       regularisation: mois(1),
       delivre: { libelle: "Autorisation de mise sur le marché", sigle: "AMM", validite_mois: 60, renouvelable: true },
+      mesure: null,
     },
     {
       code: "variation",
@@ -72,6 +90,7 @@ export const PARAMETRE_EXEMPLE: Parametre = {
       avis: ["accepte", "accepte_reserve", "rejete"],
       regularisation: mois(3),
       delivre: null,
+      mesure: null,
     },
     {
       code: "prix",
@@ -87,6 +106,7 @@ export const PARAMETRE_EXEMPLE: Parametre = {
       avis: ["accepte", "rejete"],
       regularisation: mois(3),
       delivre: null,
+      mesure: null,
     },
     {
       code: "eua",
@@ -102,6 +122,17 @@ export const PARAMETRE_EXEMPLE: Parametre = {
       avis: ["accepte", "accepte_reserve", "ajourne", "rejete"],
       regularisation: { valeur: 7, unite: "jours" },
       delivre: { libelle: "Autorisation d'utilisation d'urgence", sigle: "EUA", validite_mois: 12, renouvelable: true },
+      mesure: null,
+    },
+    // Mesures sur une AMM (HO-PC-0011) : ouvertes d'office depuis la fiche de
+    // l'autorisation, ou demandées par le titulaire (arrêt de commercialisation).
+    mesureExemple("suspension", "Suspension de l'AMM", "suspension", "Faits à l'origine de la suspension"),
+    mesureExemple("retrait", "Retrait de l'AMM", "retrait", "Faits à l'origine du retrait"),
+    mesureExemple("levee", "Levée de la suspension", "levee", "Motif de la levée"),
+    {
+      ...mesureExemple("arret_commercialisation", "Arrêt de commercialisation à la demande du titulaire", "retrait", "Raisons de l'arrêt"),
+      en_ligne: true,
+      pieces: [p("lettre", "Lettre de demande"), p("stocks", "État des stocks et plan d'écoulement ou de rappel", false)],
     },
   ],
   voies: [

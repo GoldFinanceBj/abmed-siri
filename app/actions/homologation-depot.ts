@@ -9,7 +9,7 @@ import { refus, valeursSaisies, type EtatForm } from "@/lib/etat-form";
 import { aujourdhui } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { adresseIp } from "@/lib/requete";
-import { enregistrerDemande, enregistrerQuittance, ouvrirDemande, payerEtDeposer, type Contexte } from "@/modules/homologation/depot";
+import { enregistrerDemande, enregistrerQuittance, ouvrirDemande, ouvrirMesure, payerEtDeposer, type Contexte } from "@/modules/homologation/depot";
 import { finirRepresentation, inviterRepresentant } from "@/modules/homologation/portail";
 import { enregistrerRepresentation, finirRepresentationParAgent } from "@/modules/homologation/representants";
 import { lireFormulaire, lireProduit } from "@/modules/homologation/saisie";
@@ -49,6 +49,24 @@ export async function ouvrirDemandeAction(_: EtatForm, fd: FormData): Promise<Et
     return refus(e, fd);
   }
   redirect(c.compte.espace === "agents" ? `/dossiers/${numero}/demande?fait=ouverte` : `/mon-espace/demandes/${numero}?fait=ouverte`);
+}
+
+/** Mesure ouverte d'office sur une autorisation : le dossier naît déposé, au circuit du type. */
+export async function ouvrirMesureAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  const c = await contexte("agents");
+  if (!c) return { erreur: HORS_SESSION, n: Date.now(), valeurs: valeursSaisies(fd) };
+  let numero: string;
+  try {
+    ({ numero } = await ouvrirMesure(c, {
+      typeCode: texte(fd, "type"),
+      autorisationId: texte(fd, "autorisation"),
+      origine: texte(fd, "origine"),
+      formulaire: lireFormulaire(fd),
+    }));
+  } catch (e) {
+    return refus(e, fd);
+  }
+  redirect(`/dossiers/${numero}`);
 }
 
 /** Identification du produit et formulaire du type, tant que la demande n'est pas déposée. */

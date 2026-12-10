@@ -6,6 +6,8 @@ import {
   peutLireDossier,
   peutOuvrirDemandeHorsPlateforme,
   peutPreparerDemande,
+  peutPrendreMesureAutorisation,
+  type CanalDemande,
   type Compte,
   type PorteeRepresentation,
 } from "@/lib/autorisation";
@@ -25,6 +27,7 @@ import {
   piecesAttendues,
   referencePaiement,
   ressemble,
+  statutsVises,
   surAutorisation,
   type EtatPiece,
   type ProduitDeclare,
@@ -32,6 +35,7 @@ import {
 } from "@/modules/homologation/depot-regles";
 import { parametreEnVigueur, parametreVersion } from "@/modules/homologation/parametrage";
 import { sessionDe, type Famille, type Parametre, type TypeDemande } from "@/modules/homologation/regles";
+import { estUuid, STATUTS_AUTORISATION, type StatutAutorisation } from "@/modules/referentiels/referentiels";
 
 // Dépôt d'une demande d'homologation (lot 3, #53b). Le demandeur ouvre sa
 // demande au portail, sous une représentation du titulaire : le dossier naît
@@ -41,6 +45,9 @@ import { sessionDe, type Famille, type Parametre, type TypeDemande } from "@/mod
 // le déclencheur « demande_deposee », et l'examen de complétude commence.
 // Une demande reçue sur papier suit le même chemin, ouverte par un agent
 // (canal hors plateforme), la redevance réglée à l'agence (quittance).
+// Une mesure sur une autorisation (suspension, retrait, levée) s'ouvre aussi
+// d'office, par l'agence (canal « office ») : ni demandeur ni redevance, elle
+// est déposée à son ouverture.
 
 type Tx = postgres.TransactionSql<{ dateSeule: string }>;
 type Executeur = Sql | Tx;
@@ -106,6 +113,8 @@ export async function typesAuDepot(sql: Executeur, jour: string, canal: "portail
   if (!v) return { version: null, types: [] };
   const types: TypeAuDepot[] = [];
   for (const t of v.parametre.types) {
+    // Une mesure prise d'office par l'agence n'a rien à faire au portail.
+    if (canal === "portail" && t.famille === "mesure" && !t.en_ligne) continue;
     const c = await circuitDuType(sql, t);
     const ferme = canal === "portail" && !t.en_ligne ? "il se dépose à l'agence" : typeof c === "string" ? `l'agence n'a pas fini de le régler (${c})` : null;
     types.push({ type: t, ferme, session: t.sessions ? sessionDe(v.parametre, jour) : null });
@@ -237,7 +246,7 @@ export async function ouvrirDemande(ctx: Contexte, o: Ouverture): Promise<{ nume
     let autorisation: { id: string; numero: string; produit_id: string | null; produit: string | null; forme: string | null } | null = null;
     let produit: ProduitDeclare | null = null;
     if (surAutorisation(t.famille)) {
-      const statuts = t.famille === "renouvellement" ? ["valide", "expiree"] : ["valide"];
+      const statuts = statutsVises(t);
       const [a] = o.autorisationId
         ? await tx<{ id: string; numero: string; produit_id: string | null; produit: string | null; forme: string | null; statut: string; organisation_id: string | null }[]>`
             select a.id, a.numero, a.produit_id, p.nom as produit, p.forme, a.statut, a.organisation_id
@@ -247,11 +256,9 @@ export async function ouvrirDemande(ctx: Contexte, o: Ouverture): Promise<{ nume
       if (!a || a.organisation_id !== organisationId || (produits && (!a.produit_id || !produits.includes(a.produit_id)))) {
         throw new ErreurMetier("Choisir l'AMM du titulaire sur laquelle porte la demande.");
       }
-      if (!statuts.includes(a.statut)) throw new ErreurMetier(`L'AMM ${a.numero} n'est pas en vigueur : « ${t.libelle} » ne s'y applique pas.`);
-      const [deja] = await tx<{ numero: string }[]>`
-        select d.numero from demande_homologation h join dossier d on d.id = h.dossier_id
-        where h.autorisation_id = ${a.id} and h.type_code = ${t.code} and d.statut = 'en_cours'`;
-      if (deja) throw new ErreurMetier(`Une demande « ${t.libelle} » est déjà en cours pour l'AMM ${a.numero} (${deja.numero}).`);
+      if (!statuts.includes(a.statut)) throw new ErreurMetier(`L'AMM ${a.numero} est ${statutEnClair(a.statut)} : « ${t.libelle} » ne s'y applique pas.`);
+      const deja = await demandeEnCours(tx, a.id, t);
+      if (deja) throw new ErreurMetier(`Une demande « ${deja.libelle} » est déjà en cours pour l'AMM ${a.numero} (${deja.numero}).`);
       autorisation = a;
     } else {
       const r = controlerProduit(o.produit);
@@ -274,10 +281,10 @@ export async function ouvrirDemande(ctx: Contexte, o: Ouverture): Promise<{ nume
     });
     await tx`
       insert into demande_homologation (dossier_id, parametre_id, type_code, famille, canal, representation_id, autorisation_id,
-                                        produit, formulaire, redevance)
+                                        produit, formulaire, redevance, origine)
       values (${d.id}, ${v.id}, ${t.code}, ${t.famille}, ${portail ? "portail" : "hors_plateforme"}, ${rep?.id ?? null},
               ${autorisation?.id ?? null}, ${tx.json((produit ?? {}) as postgres.JSONValue)}, ${tx.json(f.valeurs as postgres.JSONValue)},
-              ${t.redevance})`;
+              ${t.redevance}, ${t.famille === "mesure" ? "Demande du titulaire" : null})`;
     await journaliser(tx, [
       d.evenement,
       {
@@ -302,6 +309,145 @@ export async function ouvrirDemande(ctx: Contexte, o: Ouverture): Promise<{ nume
   });
 }
 
+const statutEnClair = (s: string) => (STATUTS_AUTORISATION[s as StatutAutorisation] ?? s).toLowerCase();
+
+/**
+ * Demande déjà en cours sur une autorisation, qui empêche d'en ouvrir une
+ * autre du même type ; pour une mesure, toute autre mesure en cours (deux
+ * décisions contraires ne s'instruisent pas en même temps).
+ */
+async function demandeEnCours(tx: Executeur, autorisationId: string, t: Pick<TypeDemande, "code" | "famille">): Promise<{ numero: string; libelle: string } | null> {
+  const [x] = await tx<{ numero: string; objet: string; type_code: string }[]>`
+    select d.numero, d.objet, h.type_code from demande_homologation h join dossier d on d.id = h.dossier_id
+    where h.autorisation_id = ${autorisationId} and d.statut = 'en_cours'
+      and (h.type_code = ${t.code} or (${t.famille === "mesure"} and h.famille = 'mesure'))
+    order by d.ouvert_le limit 1`;
+  return x ? { numero: x.numero, libelle: x.objet.split(" — ")[0] ?? x.type_code } : null;
+}
+
+export type MesuresPossibles = {
+  autorisation: {
+    id: string; numero: string; statut: string; produit: string | null; titulaire: string | null;
+    delivree_le: string | null; expire_le: string | null; suspension_fin: string | null;
+  };
+  /** Mesure déjà en cours sur l'autorisation : aucune autre ne s'ouvre. */
+  enCours: { numero: string; libelle: string } | null;
+  version: { numero: number } | null;
+  /** Types de la famille « mesure », avec ce qui empêche d'en ouvrir un (circuit, statut de l'autorisation). */
+  types: TypeAuDepot[];
+};
+
+/** Ce qu'un agent peut ouvrir comme mesure sur une AMM (page « Prendre une mesure ») ; null : AMM inconnue. */
+export async function mesuresPossibles(sql: Sql, autorisationId: string, jour: string): Promise<MesuresPossibles | null> {
+  if (!estUuid(autorisationId)) return null;
+  const [a] = await sql<MesuresPossibles["autorisation"][]>`
+    select a.id, a.numero, a.statut, p.nom as produit, coalesce(o.sigle, o.raison_sociale) as titulaire,
+           a.delivree_le, a.expire_le, a.suspension_fin
+    from autorisation a left join produit p on p.id = a.produit_id left join organisation o on o.id = a.organisation_id
+    where a.id = ${autorisationId} and a.type = 'amm'`;
+  if (!a) return null;
+  const depot = await typesAuDepot(sql, jour, "hors_plateforme");
+  const types = depot.types
+    .filter((x) => x.type.famille === "mesure")
+    .map((x) => ({
+      ...x,
+      ferme: x.ferme ?? (statutsVises(x.type).includes(a.statut) ? null : `ne s'applique pas à une AMM ${statutEnClair(a.statut)}`),
+    }));
+  const enCours = await demandeEnCours(sql, a.id, { code: "", famille: "mesure" });
+  return { autorisation: a, enCours, version: depot.version ? { numero: depot.version.numero } : null, types };
+}
+
+export type OuvertureMesure = {
+  typeCode: string;
+  autorisationId: string;
+  /** D'où vient la mesure : service, instance, signalement… (repris dans l'acte). */
+  origine: string;
+  formulaire?: Record<string, unknown>;
+};
+
+/**
+ * Ouvre d'office une mesure sur une autorisation (suspension, retrait, levée
+ * de la suspension), depuis sa fiche : un agent qui en a le droit. Le
+ * titulaire est celui de l'autorisation ; ni demandeur ni redevance : la
+ * demande est déposée à son ouverture et le circuit du type commence (son
+ * étape initiale, à la main du demandeur, est franchie aussitôt).
+ */
+export async function ouvrirMesure(ctx: Contexte, o: OuvertureMesure): Promise<{ numero: string }> {
+  if (ctx.compte.espace !== "agents" || !peutPrendreMesureAutorisation(ctx.compte)) throw new Introuvable();
+  const origine = o.origine.trim();
+  if (origine.length < 2 || origine.length > 120) {
+    throw new ErreurMetier("Indiquez d'où vient la mesure (service, instance, signalement…), en 120 caractères au plus.");
+  }
+  return ctx.sql.begin(async (tx) => {
+    const v = await parametreEnVigueur(tx);
+    if (!v) throw new ErreurMetier("L'agence n'a pas encore publié ses réglages de l'homologation : aucune mesure ne peut être ouverte.");
+    const t = v.parametre.types.find((x) => x.code === o.typeCode && x.famille === "mesure");
+    if (!t) throw new ErreurMetier("Ce type de mesure n'existe plus : rechargez la page.");
+    const circuit = await circuitDuType(tx, t);
+    if (typeof circuit === "string") throw new ErreurMetier(`« ${t.libelle} » ne peut pas encore être ouverte : ${circuit}.`);
+    const [a] = estUuid(o.autorisationId)
+      ? await tx<{ id: string; numero: string; statut: string; organisation_id: string | null; produit_id: string | null; produit: string | null; forme: string | null }[]>`
+          select a.id, a.numero, a.statut, a.organisation_id, a.produit_id, p.nom as produit, p.forme
+          from autorisation a left join produit p on p.id = a.produit_id
+          where a.id = ${o.autorisationId} and a.type = 'amm'
+          for update of a`
+      : [];
+    if (!a) throw new Introuvable();
+    if (!a.organisation_id) throw new ErreurMetier(`L'AMM ${a.numero} n'a pas de titulaire au référentiel : complétez sa fiche avant d'ouvrir une mesure.`);
+    if (!statutsVises(t).includes(a.statut)) throw new ErreurMetier(`L'AMM ${a.numero} est ${statutEnClair(a.statut)} : « ${t.libelle} » ne s'y applique pas.`);
+    const deja = await demandeEnCours(tx, a.id, t);
+    if (deja) throw new ErreurMetier(`Une demande « ${deja.libelle} » est déjà en cours pour l'AMM ${a.numero} (${deja.numero}) : la mener à son terme d'abord.`);
+    const f = controlerFormulaire(t, o.formulaire ?? {}, await listesDuType(tx, t), true);
+    if (Object.keys(f.erreurs).length) throw new ErreurMetier(premiereErreur(f.erreurs));
+
+    const d = await preparerDossier(tx, {
+      circuitCode: circuit.code,
+      objet: objetDeLaDemande(t, { nom: a.produit ?? `AMM ${a.numero}`, forme: a.forme }),
+      demandeurId: null,
+      organisationId: a.organisation_id,
+      produitId: a.produit_id,
+      dateDepot: ctx.jour,
+      compteId: ctx.compte.id,
+      adresseIp: ctx.adresseIp,
+    });
+    await tx`
+      insert into demande_homologation (dossier_id, parametre_id, type_code, famille, canal, autorisation_id, formulaire, redevance, origine, depose_le)
+      values (${d.id}, ${v.id}, ${t.code}, 'mesure', 'office', ${a.id}, ${tx.json(f.valeurs as postgres.JSONValue)}, 0, ${origine}, ${ctx.jour})`;
+    // circuitPretAuDepot l'a vérifié : l'étape initiale se franchit au dépôt.
+    const depot = circuit.definition.transitions.find((x) => x.de === circuit.definition.initiale && x.declencheur === DECLENCHEUR_DEPOT)!;
+    const r = await franchirTx(tx, {
+      dossierId: d.id,
+      action: depot.action,
+      declencheur: DECLENCHEUR_DEPOT,
+      compteId: ctx.compte.id,
+      jour: ctx.jour,
+      adresseIp: ctx.adresseIp,
+      autoriser: () => true,
+    });
+    await journaliser(tx, [
+      d.evenement,
+      {
+        action: "homologation",
+        compteId: ctx.compte.id,
+        entite: "dossier",
+        entiteId: d.id,
+        adresseIp: ctx.adresseIp,
+        details: { operation: "ouverture", numero: d.numero, type: t.code, canal: "office", mesure: t.mesure, origine, titulaire: a.organisation_id, autorisation: a.numero, reglages: v.numero },
+      },
+      {
+        action: "homologation",
+        compteId: ctx.compte.id,
+        entite: "dossier",
+        entiteId: d.id,
+        adresseIp: ctx.adresseIp,
+        details: { operation: "depot", numero: d.numero, type: t.code, redevance: 0, pieces: 0 },
+      },
+      ...r.evenements,
+    ]);
+    return { numero: d.numero };
+  });
+}
+
 // ── État d'une demande ──────────────────────────────────────────────────
 
 export type Paiement = {
@@ -315,7 +461,9 @@ export type EtatDemande = {
   numero: string;
   type: TypeDemande;
   famille: Famille;
-  canal: "portail" | "hors_plateforme";
+  canal: CanalDemande;
+  /** Mesure : d'où elle vient (service, instance, titulaire). */
+  origine: string | null;
   reglages: { id: string; numero: number; parametre: Parametre };
   titulaire: { id: string; nom: string } | null;
   autorisation: { id: string; numero: string; statut: string; expire_le: string | null } | null;
@@ -338,17 +486,17 @@ export type EtatDemande = {
 };
 
 type LigneDemande = {
-  dossier_id: string; parametre_id: string; type_code: string; famille: Famille; canal: "portail" | "hors_plateforme";
+  dossier_id: string; parametre_id: string; type_code: string; famille: Famille; canal: CanalDemande;
   autorisation_id: string | null; aut_numero: string | null; aut_statut: string | null; aut_expire: string | null;
   organisation_id: string | null; org_nom: string | null; produit: unknown; formulaire: Record<string, unknown>;
-  redevance: number; depose_le: string | null; etape_initiale: boolean;
+  redevance: number; depose_le: string | null; etape_initiale: boolean; origine: string | null;
 };
 
 async function lireDemande(sql: Executeur, f: Fiche, jour: string, c: Compte | null): Promise<EtatDemande> {
   const [h] = await sql<LigneDemande[]>`
     select h.dossier_id, h.parametre_id, h.type_code, h.famille, h.canal, h.autorisation_id,
            a.numero as aut_numero, a.statut as aut_statut, a.expire_le as aut_expire,
-           d.organisation_id, coalesce(o.sigle, o.raison_sociale) as org_nom, h.produit, h.formulaire, h.redevance, h.depose_le,
+           d.organisation_id, coalesce(o.sigle, o.raison_sociale) as org_nom, h.produit, h.formulaire, h.redevance, h.depose_le, h.origine,
            d.etape_code = (cv.definition->>'initiale') as etape_initiale
     from demande_homologation h
     join dossier d on d.id = h.dossier_id
@@ -393,6 +541,7 @@ async function lireDemande(sql: Executeur, f: Fiche, jour: string, c: Compte | n
     type: t,
     famille: h.famille,
     canal: h.canal,
+    origine: h.origine,
     reglages,
     titulaire: h.organisation_id ? { id: h.organisation_id, nom: h.org_nom ?? "" } : null,
     autorisation: h.autorisation_id ? { id: h.autorisation_id, numero: h.aut_numero!, statut: h.aut_statut!, expire_le: h.aut_expire } : null,

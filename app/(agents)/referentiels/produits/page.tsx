@@ -18,7 +18,7 @@ import {
   type Params,
 } from "@/composants/referentiels/commun";
 import { Tiroir } from "@/composants/tiroir";
-import { exigerCompte, peut } from "@/lib/autorisation";
+import { exigerCompte, peut, peutPrendreMesureAutorisation } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { aujourdhui, formatDate } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
@@ -236,6 +236,7 @@ export default async function Produits({ searchParams }: { searchParams: Promise
             modifier={modifier}
             inscrire={modifier ? lien(CHEMIN, { ...ici, id: fiche.id, vue: "autorisation" }) : undefined}
             histoires={vies}
+            mesures={peutPrendreMesureAutorisation(compte)}
           />
           <DossiersLies liste={dossiers} />
         </Tiroir>

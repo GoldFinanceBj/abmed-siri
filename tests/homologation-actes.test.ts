@@ -76,7 +76,7 @@ describe("règles des actes", () => {
     expect(controlerPreparation("prix", P, { prix: "-5" }, sans)).toMatchObject({ ok: false, erreur: "Prix : un montant positif." });
     expect(controlerPreparation("delivrance", P, { prix: "2300", nature_variation: "IB", observations: "  RAS  " }, sans)).toEqual({
       ok: true,
-      saisie: { prix: null, nature_variation: null, observations: "RAS" },
+      saisie: { prix: null, nature_variation: null, observations: "RAS", duree_mois: null },
     });
   });
 

@@ -285,6 +285,8 @@ describe.skipIf(!ESSAI_PG_URL)("dépôt d'une demande en base", () => {
       ["variation", "l'agence n'a pas fini de le régler (aucun circuit)"],
       ["prix", "l'agence n'a pas fini de le régler (aucun circuit)"],
       ["eua", "l'agence n'a pas fini de le régler (aucun circuit)"],
+      // Seule mesure que le titulaire demande lui-même ; les autres se prennent d'office.
+      ["arret_commercialisation", "l'agence n'a pas fini de le régler (aucun circuit)"],
     ]);
     expect(types[0]!.session?.ouverte?.libelle).toBe("Session de janvier 2027");
     expect((await representationsDuCompte(sql, resp.id)).map((r) => [r.organisation, r.qualite])).toEqual([["LABESSAI", "responsable"]]);

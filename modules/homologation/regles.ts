@@ -15,7 +15,7 @@ import { z } from "zod";
 // Pur : testé seul.
 
 /** Ce que fait un type de demande, quel que soit son nom dans la procédure. */
-export const FAMILLES = ["initiale", "renouvellement", "variation", "prix", "temporaire"] as const;
+export const FAMILLES = ["initiale", "renouvellement", "variation", "prix", "temporaire", "mesure"] as const;
 export type Famille = (typeof FAMILLES)[number];
 export const LIBELLES_FAMILLE: Record<Famille, string> = {
   initiale: "Première autorisation",
@@ -23,9 +23,29 @@ export const LIBELLES_FAMILLE: Record<Famille, string> = {
   variation: "Variation",
   prix: "Prix grossiste hors taxe",
   temporaire: "Autorisation temporaire",
+  mesure: "Mesure sur une autorisation",
 };
 /** Familles qui partent d'une autorisation en vigueur (le dossier est prérempli depuis elle). */
-export const FAMILLES_SUR_AUTORISATION: readonly Famille[] = ["renouvellement", "variation", "prix"];
+export const FAMILLES_SUR_AUTORISATION: readonly Famille[] = ["renouvellement", "variation", "prix", "mesure"];
+
+/**
+ * Ce que décide un type de la famille « mesure » (HO-PC-0011, EX-RS-P11.2) :
+ * suspendre (réversible : durée, levée), retirer, lever une suspension. Son
+ * circuit dit s'il y a instruction, phase contradictoire ou avis (ARB-RS-05).
+ */
+export const NATURES_MESURE = ["suspension", "retrait", "levee"] as const;
+export type NatureMesure = (typeof NATURES_MESURE)[number];
+export const LIBELLES_MESURE: Record<NatureMesure, string> = {
+  suspension: "Suspension",
+  retrait: "Retrait",
+  levee: "Levée de la suspension",
+};
+/** Statuts de l'autorisation auxquels chaque mesure s'applique. */
+export const STATUTS_DE_LA_MESURE: Record<NatureMesure, readonly string[]> = {
+  suspension: ["valide"],
+  retrait: ["valide", "suspendue", "expiree"],
+  levee: ["suspendue"],
+};
 /** Familles qui délivrent (ou renouvellent) une autorisation. */
 export const FAMILLES_DELIVRANT: readonly Famille[] = ["initiale", "renouvellement", "temporaire"];
 
@@ -111,6 +131,8 @@ const typeDemande = z.object({
   /** Délai laissé au demandeur pour compléter après l'examen de complétude (EX-RS-R01), horloge arrêtée. */
   regularisation: duree,
   delivre: delivre.nullable().default(null),
+  /** Famille « mesure » : la mesure que décide ce type (suspension, retrait, levée). */
+  mesure: z.enum(NATURES_MESURE).nullable().default(null),
 });
 
 const voie = z.object({
@@ -259,6 +281,8 @@ export function controlerParametre(brut: unknown): { ok: true; parametre: Parame
     if (delivrant && !t.delivre) erreurs.push(`${quoi} : indiquer l'autorisation délivrée et sa validité.`);
     if (!delivrant && t.delivre) erreurs.push(`${quoi} : une ${LIBELLES_FAMILLE[t.famille].toLowerCase()} ne délivre pas d'autorisation.`);
     if (t.famille === "variation" && !p.natures_variation.length) erreurs.push(`${quoi} : indiquer les natures de variation (mineure, majeure).`);
+    if (t.famille === "mesure" && !t.mesure) erreurs.push(`${quoi} : indiquer la mesure décidée (suspension, retrait, levée).`);
+    if (t.famille !== "mesure" && t.mesure) erreurs.push(`${quoi} : seule une mesure sur une autorisation suspend, retire ou lève.`);
   }
   if (p.penalites.plafond !== null && p.penalites.plafond < p.penalites.par_mois) {
     erreurs.push("Pénalités : le plafond est inférieur à la pénalité d'un mois.");

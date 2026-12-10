@@ -54,8 +54,8 @@ async function geste(numero: unknown, f: (c: ContexteActes, numero: string) => P
   return { ok };
 }
 
-export async function preparerActeAction(numero: string, etapeLue: string, saisie: { observations: string; nature_variation: string | null; prix: string | null }): Promise<RetourGeste> {
-  const s = typeof saisie === "object" && saisie ? saisie : { observations: "", nature_variation: null, prix: null };
+export async function preparerActeAction(numero: string, etapeLue: string, saisie: { observations: string; nature_variation: string | null; prix: string | null; duree_mois?: string | null }): Promise<RetourGeste> {
+  const s = typeof saisie === "object" && saisie ? saisie : { observations: "", nature_variation: null, prix: null, duree_mois: null };
   return geste(
     numero,
     (c, n) =>
@@ -63,6 +63,7 @@ export async function preparerActeAction(numero: string, etapeLue: string, saisi
         observations: typeof s.observations === "string" ? s.observations : "",
         nature_variation: typeof s.nature_variation === "string" && s.nature_variation ? s.nature_variation : null,
         prix: typeof s.prix === "string" && s.prix.trim() ? s.prix.replace(/[\s  ]/g, "") : null,
+        duree_mois: typeof s.duree_mois === "string" && s.duree_mois.trim() ? s.duree_mois.trim() : null,
       }),
     "Acte préparé : il est au parapheur du signataire. Le PDF sera prêt dans un instant.",
   );

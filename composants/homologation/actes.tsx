@@ -1,7 +1,7 @@
 import { PreparerActe, PublierActe, SignerActe } from "@/composants/homologation/actes-gestes";
 import { formatDate, formatHorodatage } from "@/lib/format";
 import type { ActeLu, EtatActes } from "@/modules/homologation/actes";
-import { LIBELLES_STATUT_ACTE, NIVEAU_STATUT_ACTE } from "@/modules/homologation/actes-regles";
+import { dureeSuspensionEnClair, LIBELLES_STATUT_ACTE, NATURES_DE_MESURE, NIVEAU_STATUT_ACTE } from "@/modules/homologation/actes-regles";
 import { STATUTS_AUTORISATION, type StatutAutorisation } from "@/modules/referentiels/referentiels";
 
 // Sur la fiche d'un dossier d'homologation, côté agence : l'acte qui conclut
@@ -36,9 +36,14 @@ export function Actes({ a, numero, etape, jour, fuseau }: { a: EtatActes; numero
   const x = a.courant;
   const aut = a.autorisation;
   const variation = a.naturesVariation.find((n) => n.code === (x?.natureVariation ?? a.natureVariation));
+  const mesure = NATURES_DE_MESURE.includes(a.nature);
   let geste: React.ReactNode = null;
   if (a.peutAgir && a.geste === "edition") {
-    geste = a.modeleManquant ? (
+    geste = a.mesureCaduque ? (
+      <p className="frm-e" role="alert">
+        {a.mesureCaduque} Le dossier peut être clos sans suite depuis ses actions.
+      </p>
+    ) : a.modeleManquant ? (
       <p className="frm-e" role="alert">
         Le modèle « {a.modeleManquant} » n&apos;est pas publié : publiez-le dans Paramétrage → Modèles de documents (fonction Homologation), puis revenez.
       </p>
@@ -113,8 +118,30 @@ export function Actes({ a, numero, etape, jour, fuseau }: { a: EtatActes; numero
             </dd>
           </>
         ) : null}
-        <dt>Avis</dt>
-        <dd>{a.avis ? `${a.avis.avis} · ${a.avis.sigle}, séance du ${formatDate(a.avis.date)}` : <small>aucun avis d&apos;instance enregistré</small>}</dd>
+        {mesure ? (
+          <>
+            <dt>Origine</dt>
+            <dd>{x?.origine ?? a.origine ?? "—"}</dd>
+          </>
+        ) : null}
+        {a.nature === "suspension" && x ? (
+          <>
+            <dt>Durée</dt>
+            <dd>{dureeSuspensionEnClair(x.dureeMois)}</dd>
+          </>
+        ) : null}
+        {a.mesureCaduque && !a.geste ? (
+          <>
+            <dt>Attention</dt>
+            <dd>{a.mesureCaduque}</dd>
+          </>
+        ) : null}
+        {mesure && !a.avis ? null : (
+          <>
+            <dt>Avis</dt>
+            <dd>{a.avis ? `${a.avis.avis} · ${a.avis.sigle}, séance du ${formatDate(a.avis.date)}` : <small>aucun avis d&apos;instance enregistré</small>}</dd>
+          </>
+        )}
         {x ? (
           <>
             <dt>Document</dt>
