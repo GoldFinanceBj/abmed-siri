@@ -43,7 +43,8 @@ export const DROITS = {
   "inspection.signalements": "Recevoir et instruire les signalements : recevabilité, cotation du risque, investigation, transmission des résultats",
   "inspection.importations": "Contrôler sur site les lots importés (contrôle technique à l'importation, marges de péremption)",
   "inspection.penal": "Proposer et consulter les suites pénales d'une inspection, et les pièces transmises (accès restreint)",
-  "pilotage.lire": "Tableaux de pilotage et indicateurs",
+  "pilotage.lire": "Tableaux de pilotage et indicateurs (délais, volumes, retards, par service et par agent)",
+  "pilotage.tutelle": "Tableaux de la tutelle : pilotage agrégé, sans nom d'agent ni objet de dossier",
 } as const;
 
 export type Droit = keyof typeof DROITS;

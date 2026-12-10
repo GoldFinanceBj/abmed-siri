@@ -342,6 +342,20 @@ export function peutEchangerE2B(c: Compte): boolean {
   return c.espace === "agents" && peut(c, "vigilance.echanges");
 }
 
+/**
+ * Pilotage (TRA-05, INS-13, OF-12) : délais, volumes et retards de toutes les
+ * procédures, par service et par agent, avec l'objet des dossiers. Les
+ * tableaux de la tutelle (ACC-12) montrent les mêmes chiffres, sans nom
+ * d'agent ni objet : ils se lisent avec le droit de la tutelle, ou avec celui
+ * du pilotage (pour voir ce que voit la tutelle).
+ */
+export function peutPiloter(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "pilotage.lire");
+}
+export function peutVoirTutelle(c: Compte): boolean {
+  return c.espace === "agents" && (peut(c, "pilotage.tutelle") || peut(c, "pilotage.lire"));
+}
+
 /** Console des interfaces : connecteurs, jetons des partenaires, suivi des appels. */
 export function peutGererInterfaces(c: Compte): boolean {
   return c.espace === "agents" && peut(c, "administration.interfaces");

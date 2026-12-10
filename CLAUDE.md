@@ -134,6 +134,9 @@ app/
                                décisions et suites (/inspection/decisions ?vue=a_traiter|toutes, ancre #r-<rapport> :
                                certificat, suivi, décision du DG, classement ; signature, notification, transmissions,
                                contrôles)
+  (agents)/pilotage/           tableaux de pilotage (/pilotage, filtres dans l'adresse : per, fn, pr, et, voie, svc,
+                               ag ; vue=ag|svc ; d=trajet en panneau) et de la tutelle (/pilotage/tutelle, sans nom
+                               d'agent ni objet) ; export/ (CSV de la vue, journalisé)
   (agents)/parapheur/          parapheur du signataire : lettres et décisions à signer, signées ces 30 jours, programmes visés
   terrain/                     relevé hors connexion sur tablette (/terrain, hors coquille, installable)
   (agents)/recherche/          recherche globale, page complète (?q=) : 20 résultats par groupe
@@ -192,6 +195,7 @@ lib/
   api.ts                       contexte des routes d'API (pays, compte, origine), erreurs JSON
   courriel.ts                  envoi SMTP du pays (TLS exigé hors relais local)
   etat-form.ts                 état d'un formulaire (refus métier → phrase à l'écran, saisie gardée)
+  csv.ts                       CSV pour Excel en français (« ; », BOM, formules neutralisées), repris de la mission
   xml.ts                       lecteur et écrivain XML maison, sûrs (DOCTYPE et entités externes refusés)
 modules/
   circuits/                    moteur : définition (zod), jours ouvrés, moteur, corbeille
@@ -267,6 +271,11 @@ modules/
                                e2b-xml.ts (pur : lots ICSR et accusés E2B(R3), écriture et lecture),
                                e2b-regles.ts (pur : cas → rapport, rapport → cas, contrôles, accusé
                                d'un lot reçu), e2b.ts (envoi, import d'un lot ou d'un accusé, lectures)
+  pilotage/                    regles.ts (pur : trajets, périodes, mesures en jours ouvrés, séries, groupes,
+                               retards), vue.ts (pur : filtres assainis, niveaux fonction › procédure › étape,
+                               lignes, panneau d'un trajet, lignes de l'export), sources.ts (trajets des dossiers,
+                               cas de vigilance et signalements ; catalogue des procédures publiées),
+                               pilotage.ts (données d'un écran, export CSV journalisé)
   interfaces/                  regles.ts (pur : portées, jetons, refus, adresses), interfaces.ts (connecteurs,
                                jetons, test, suivi des appels), api-v1.ts (points, schémas zod, OpenAPI),
                                passerelle.ts (jeton → portée → limite → lecture → appel inscrit)
@@ -285,6 +294,8 @@ composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « /
                                terrain/ (tablette : coffre.ts IndexedDB chiffré, etat.ts état local pur,
                                terrain.tsx écrans et synchronisation, mission.tsx relevé, signature.tsx,
                                urgences.tsx risque immédiat et mesure conservatoire avec son PV)
+                               pilotage/ (tableau.tsx : tableau et panneau d'un trajet ; ecran.tsx ; pastille.tsx :
+                               filtre en liste déroulante ; repli.tsx : liste repliée)
 public/sw.js, app/manifest.ts  service worker (portée /terrain) et manifeste de l'application installable
 migrations/                    NNNN_nom.sql, jamais modifiées une fois appliquées
 scripts/                       migrer.ts, amorcer.ts, echeancier.ts, verifier-journal.ts, publier-modele.ts ;
@@ -1706,3 +1717,31 @@ qu'appeler les server actions).
     (affiché une fois), appels 200, 401 et 403 (hors portée), suivi des
     appels, coupure (403), réouverture ; bureau et téléphone ; aucune
     erreur.
+- **10/12/2026** (lot 5, #5b ; GBT-SR03.02, OF-12, ACC-12, STR-03) :
+  **pilotage** (`modules/pilotage/`, `/pilotage`, `/pilotage/tutelle`,
+  droits `pilotage.lire` et `pilotage.tutelle`).
+  - **Trajets** : un dossier (toutes fonctions), un cas de vigilance ou
+    un signalement, avec ses passages d'étape (qui, quand, service). Ne
+    comptent pas : les demandes encore en brouillon au portail, le passage
+    du dépôt lui-même, les étapes « système », les cas fusionnés.
+  - **Mesures** en jours ouvrés (calendrier du pays) ; l'horloge arrêtée
+    (temps du demandeur) est montrée à part et ne compte pas dans le délai
+    de l'agence ; les cibles sont celles des circuits publiés ; seuil
+    d'avertissement à 75 % dans les délais, comme la maquette.
+  - **Niveaux** : fonction › procédure › étape › dossiers de l'étape ;
+    procédures et étapes dans l'ordre du circuit publié (le dernier
+    publié, sinon la dernière version). Filtres dans l'adresse : période
+    (12 mois, année, trimestre, mois `mois:AAAA-MM`, 30 jours), voie,
+    service, agent ; un filtre inconnu est ignoré.
+  - **Écarts à la maquette** : un clic sur un dossier ouvre un **panneau
+    du trajet** (étapes, délais, « Ouvrir la fiche ») plutôt que la fiche
+    elle-même ; pas de « Relancer » manuel (l'échéancier relance déjà) ;
+    l'export est un **CSV** (pas de .xlsx : pas de dépendance) ; la
+    signature (DG) n'entre pas dans « Par personne », comme dans la
+    maquette.
+  - **Tutelle** : mêmes tableaux sans nom d'agent, sans objet de dossier
+    ni lien vers la fiche ; l'export de la tutelle n'a pas de colonne
+    « Agent ». `pilotage.lire` ouvre aussi la vue de la tutelle.
+  - **Export** : la vue à l'écran (mêmes filtres), par dossier ou par
+    passage d'étape, inscrit au journal (`export`, entité `pilotage`).
+

@@ -4,7 +4,7 @@ import { Cloche } from "@/composants/cloche";
 import { Icone } from "@/composants/icones";
 import { Palette } from "@/composants/palette";
 import type { Compte } from "@/lib/autorisation";
-import { peut, peutGererInstances, peutGererInterfaces, peutSignerActeHomologation, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, peutVoirAlertes, peutVoirInspection, peutVoirVigilance } from "@/lib/autorisation";
+import { peut, peutGererInstances, peutGererInterfaces, peutPiloter, peutSignerActeHomologation, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, peutVoirAlertes, peutVoirInspection, peutVoirTutelle, peutVoirVigilance } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import type { Pays } from "@/lib/pays";
 import { actionsEnAttente } from "@/modules/inspection/mesures";
@@ -117,6 +117,15 @@ export function menuDe(
   } else if (peutVoirAlertes(c)) {
     // L'inspection lit les alertes sans tenir de droit de la vigilance.
     groupes.push(["Vigilance", [{ href: "/vigilance/alertes", libelle: "Alertes qualité", court: "Alertes", icone: "alerte" }]]);
+  }
+  if (peutVoirTutelle(c)) {
+    groupes.push([
+      "Pilotage",
+      [
+        ...(peutPiloter(c) ? [{ href: "/pilotage", libelle: "Pilotage", icone: "pilotage" as const }] : []),
+        { href: "/pilotage/tutelle", libelle: "Tableaux de la tutelle", court: "Tutelle", icone: "globe" },
+      ],
+    ]);
   }
   if (peut(c, "referentiels.lire")) {
     groupes.push([

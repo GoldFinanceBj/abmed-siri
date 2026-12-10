@@ -1067,3 +1067,8 @@ section.alq-levee{margin:0 0 14px}
 .itf-s .ent-s{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .itf-q{white-space:normal;word-break:break-all}
 .itf-tab td{vertical-align:top}
+/* Pilotage : les lignes, barres de mois, groupes et retards sont des liens (filtres dans l'adresse). */
+a.pl-r,a.pl-mb,a.pl-tl,a.pl-hr,.app a.pl-r,.app a.pl-mb,.app a.pl-tl,.app a.pl-hr{color:inherit;text-decoration:none}
+.pl-r.off,.pl-mb.off{cursor:default}
+.pl-r.off{opacity:.55}
+.pl-p[aria-busy=true]{opacity:.6}
