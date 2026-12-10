@@ -67,8 +67,17 @@ export const DECLENCHEURS: Partial<Record<Fonction, readonly Declencheur[]>> = {
   // fait franchir l'étape initiale ; une démarche ouverte d'office par
   // l'agence part aussitôt, sans déclencheur.
   li: [...DEPOT_DEMARCHE, DECISION_DEMARCHE],
-  mc: DEPOT_DEMARCHE,
-  lt: DEPOT_DEMARCHE,
+  mc: [
+    ...DEPOT_DEMARCHE,
+    { code: "prelevements_confies", libelle: "Prélèvements terminés : chacun confié au laboratoire" },
+    { code: "analyses_rendues", libelle: "Résultat rendu par le laboratoire pour chaque prélèvement" },
+  ],
+  lt: [
+    ...DEPOT_DEMARCHE,
+    { code: "resultat_inscrit", libelle: "Résultat de l'analyse inscrit (laboratoire de l'agence ou partenaire)" },
+    { code: "analyse_impossible", libelle: "Analyse déclarée impossible par le laboratoire" },
+    { code: "resultat_rendu", libelle: "Résultat validé et rendu au dossier d'origine" },
+  ],
   ct: DEPOT_DEMARCHE,
   lr: DEPOT_DEMARCHE,
   nrs: DEPOT_DEMARCHE,

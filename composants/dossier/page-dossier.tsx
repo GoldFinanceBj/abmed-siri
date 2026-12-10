@@ -1,6 +1,7 @@
 import "server-only";
 import { notFound } from "next/navigation";
 import { Coquille } from "@/composants/coquille";
+import { EncartAnalyse, EncartCampagne } from "@/composants/demarches/laboratoire";
 import { EncartDemarche } from "@/composants/demarches/encart";
 import { FicheDossier, type Vue } from "@/composants/dossier/fiche";
 import { champsDuType, listesDuType } from "@/composants/homologation/champs";
@@ -14,6 +15,7 @@ import { aujourdhui } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { feriesDuPays } from "@/modules/circuits/corbeille";
 import { decisionDeLaDemarche } from "@/modules/demarches/decisions";
+import { analyseDeLaDemarche, campagneDeLaDemarche } from "@/modules/demarches/laboratoire";
 import { demarcheDeLaFiche } from "@/modules/demarches/demarches";
 import { ECRANS } from "@/modules/demarches/regles";
 import { libellesModeles } from "@/modules/documents/documents";
@@ -73,6 +75,18 @@ export async function PageDossier({ vue, numero, onglet, fait }: { vue: Vue; num
     decision?.possible && decision.effet === "ouverture_etablissement"
       ? ((await nomenclatures(sql, ["categorie_etablissement"])).categorie_etablissement ?? []).filter((x) => x.actif).map((x) => ({ code: x.code, libelle: x.libelle }))
       : [];
+  // Surveillance du marché et laboratoire : prélèvements d'une campagne, analyse d'une demande au laboratoire.
+  const [campagne, analyse] =
+    demarche && vue === "agent"
+      ? await Promise.all([campagneDeLaDemarche(sql, compte, demarche), analyseDeLaDemarche(sql, compte, demarche, jour)])
+      : [null, null];
+  const etablissements = campagne?.saisie
+    ? (await sql<{ id: string; nom: string; commune: string | null }[]>`
+        select id, nom, commune from etablissement where statut <> 'ferme' order by nom limit 2000`).map((x) => ({
+        code: x.id,
+        libelle: x.commune ? `${x.nom} (${x.commune})` : x.nom,
+      }))
+    : [];
   const ecran = demarche ? ECRANS[demarche.fonction] : null;
   const adresse = vue === "agent" ? `/dossiers/${fiche.numero}` : `/mon-espace/${fiche.numero}`;
   return (
@@ -112,6 +126,8 @@ export async function PageDossier({ vue, numero, onglet, fait }: { vue: Vue; num
                 decision={decision}
                 categories={categories}
               /> : null}
+            {campagne ? <EncartCampagne numero={fiche.numero} c={campagne} etablissements={etablissements} /> : null}
+            {analyse ? <EncartAnalyse numero={fiche.numero} a={analyse} pays={infos} /> : null}
             {demande ? <EncartDemande e={demande} fuseau={infos.fuseau} quittance={peutEnregistrerQuittance(compte, fiche.portee)} /> : null}
             {psur ? <EncartPsur e={psur} numero={fiche.numero} jour={jour} fuseau={infos.fuseau} fait={fait === "psur"} /> : null}
             {instruction ? (

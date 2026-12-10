@@ -419,6 +419,15 @@ export function peutGererCollaborateurs(c: Compte, r: PorteeRepresentation, main
   return peutDeposerPourTitulaire(c, r, maintenant) && r.qualite === "responsable";
 }
 
+/**
+ * Répondre à une analyse pour un laboratoire partenaire (lot 6, #6c) : un
+ * compte du portail qui représente, à cet instant, le laboratoire à qui
+ * l'analyse est confiée. Les autres analyses n'existent pas pour lui.
+ */
+export function peutRepondrePourLaboratoire(c: Compte, r: Pick<PorteeRepresentation, "compte_id" | "debut" | "fin">, maintenant: Date): boolean {
+  return c.espace === "usagers" && r.compte_id === c.id && representationEnCours(r, maintenant);
+}
+
 /** Enregistrer un représentant sur la foi d'un mandat, ou y mettre fin : un agent qui en a le droit. */
 export function peutEnregistrerRepresentants(c: Compte): boolean {
   return c.espace === "agents" && peut(c, "homologation.representants");

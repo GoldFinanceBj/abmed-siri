@@ -1985,3 +1985,46 @@ qu'appeler les server actions).
     dépôt, examen, visa (BJ-AI-2026-0001, deux produits écartés), puis
     demande de contrôle citant l'autorisation, vue de l'inspection ; sans
     erreur.
+- **10/12/2026** (lot 6, #6c) : **surveillance du marché et laboratoire**
+  (migration 0042, `modules/demarches/laboratoire.ts` et
+  `laboratoire-regles.ts`, encarts `composants/demarches/laboratoire.tsx`).
+  - **Prélèvements** d'une campagne (`prelevement`) : inscrits à l'étape où
+    le circuit attend le déclencheur `prelevements_confies` ; lieu ou
+    établissement obligatoire, date jamais dans le futur, AMM rapprochée du
+    référentiel. Code `P-01`… Retirer un prélèvement : seulement tant qu'il
+    n'est pas confié (`retire_le`, rien ne s'efface).
+  - **Confier au laboratoire** ouvre d'office une demande d'analyse LT
+    (`ouvrirDemarcheTx`, droit vérifié côté campagne), avec produit, lot,
+    échantillons et essais (texte par défaut modifiable). La campagne passe
+    à « Analyses » quand chaque prélèvement actif est confié, puis aux
+    conclusions quand chaque analyse est rendue (`analyses_rendues`).
+  - **Demande d'analyse** (`analyse_laboratoire`) : réception (étape du
+    circuit), rangement (échantillothèque), puis résultat inscrit par le
+    laboratoire de l'agence, ou analyse confiée à un **laboratoire
+    partenaire** (organisation de type laboratoire ou partenaire, avec ses
+    représentants). Le partenaire répond depuis son portail (« Analyses
+    demandées », `/mon-espace/analyses`) : certificat joint obligatoire, sauf
+    « analyse impossible ». L'agence valide et rend : le résultat revient à la
+    campagne et ne change plus (triggers de 0042). Résultat impossible : rendu
+    d'office. Une demande d'analyse s'ouvre aussi seule (dossier d'origine
+    facultatif).
+  - **Retrait de lot** : un prélèvement non conforme rendu propose « Décider
+    un retrait de lot », qui préremplit une alerte qualité (titre, produit,
+    lot, constat, origine « surveillance du marché »).
+  - **Échantillothèque** sur l'écran Laboratoire : demandes d'analyse et
+    échantillons reçus à l'homologation, emplacement et état.
+  - Droits `marche.lire|ouvrir`, `laboratoire.lire|ouvrir` ; le partenaire
+    n'agit que sous une représentation en cours
+    (`peutRepondrePourLaboratoire`). Notifications au partenaire (lien vers
+    son portail) et à l'agence (réponse, résultat rendu).
+  - Circuits d'exemple v2 (campagne, analyse) portent les déclencheurs ;
+    `pnpm demarches:exemple -- --mettre-a-jour` les publie.
+  - Journal : `demarche` (`prelevement`, `prelevement_retire`,
+    `prelevement_confie`, `prelevements_termines`, `echantillons_ranges`,
+    `analyse_confiee`, `resultat`, `resultat_rendu`).
+  - **Parcours navigateur** joué le 10/12/2026 : campagne lancée, deux
+    prélèvements, deux analyses ouvertes ; l'une confiée au laboratoire
+    partenaire qui dépose son certificat et répond « non conforme » au
+    portail, l'autre analysée par l'agence (« conforme ») ; résultats rendus,
+    campagne aux conclusions, alerte de retrait préremplie, échantillothèque ;
+    sans erreur.

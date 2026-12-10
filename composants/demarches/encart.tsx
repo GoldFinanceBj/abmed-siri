@@ -27,6 +27,10 @@ const MESSAGES: Record<string, string> = {
   ouverte_office: "Démarche ouverte d'office : elle est entrée dans son circuit.",
   deposee: "Démarche déposée : l'instruction commence.",
   decidee: "Décision inscrite : le référentiel est à jour et le dossier a avancé.",
+  prelevements_termines: "Prélèvements terminés : la campagne attend les résultats du laboratoire.",
+  analyse_confiee: "Analyse confiée : le laboratoire partenaire est prévenu et répond depuis son portail.",
+  resultat_inscrit: "Résultat inscrit : il reste à le valider et à le rendre.",
+  resultat_rendu: "Résultat rendu : la demande d'analyse est close et la campagne en est informée.",
 };
 
 function lisible(v: unknown): string {

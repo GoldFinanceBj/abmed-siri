@@ -29,6 +29,7 @@ import {
   type Presence,
   type TypeDemarche,
 } from "@/modules/demarches/regles";
+import { ESSAIS_PAR_DEFAUT } from "@/modules/demarches/laboratoire-regles";
 import { chargerFiche, type Fiche } from "@/modules/dossiers/fiche";
 import { controlerFormulaire, piecesAttendues, type EtatPiece, type ValeursFormulaire } from "@/modules/homologation/depot-regles";
 
@@ -195,16 +196,41 @@ function exiger(presence: Presence, valeur: string | null, message: string): voi
  * ensuite au dossier.
  */
 export async function ouvrirDemarche(ctx: Contexte, o: OuvertureDemarche): Promise<{ numero: string; mode: "depot" | "office" }> {
-  const portail = ctx.compte.espace === "usagers";
   return ctx.sql.begin(async (tx) => {
+    const r = await ouvrirDemarcheTx(tx as Tx, ctx, o);
+    await journaliser(tx, r.evenements);
+    return { numero: r.numero, mode: r.mode };
+  });
+}
+
+/** Ce qu'une demande d'analyse ouverte par une autre fonction reçoit d'elle (prélèvement d'une campagne). */
+export type AnalyseDemandee = { origineId: string; designation: string; lot: string | null };
+
+/**
+ * Ouverture dans la transaction de l'appelant, qui écrit les événements rendus
+ * avec les siens, en dernier. `office` : ouverte par le geste d'une autre
+ * fonction, qui a contrôlé son propre droit (un prélèvement confié au
+ * laboratoire par l'agent de la campagne) ; le type doit alors s'ouvrir d'office.
+ */
+export async function ouvrirDemarcheTx(
+  tx: Tx,
+  ctx: Contexte,
+  o: OuvertureDemarche,
+  office?: { analyse: AnalyseDemandee },
+): Promise<{ numero: string; mode: "depot" | "office"; dossierId: string; evenements: Evenement[] }> {
+  const portail = ctx.compte.espace === "usagers";
+  {
     const v = await parametreEnVigueur(tx);
     if (!v) throw new ErreurMetier("L'agence n'a pas encore publié ses réglages des démarches : aucune démarche ne peut être ouverte.");
     const t = v.parametre.types.find((x) => x.code === o.typeCode);
     if (!t) throw new ErreurMetier("Ce type de démarche n'existe plus : rechargez la page.");
-    if (portail ? !t.en_ligne : !peutOuvrirDemarche(ctx.compte, t.fonction)) throw new Introuvable();
+    if (office) {
+      if (portail || t.effet !== "analyse") throw new Introuvable();
+    } else if (portail ? !t.en_ligne : !peutOuvrirDemarche(ctx.compte, t.fonction)) throw new Introuvable();
     const circuit = await circuitDuType(tx, t);
     if (typeof circuit === "string") throw new ErreurMetier(`« ${t.libelle} » ne peut pas encore être ouverte : ${circuit}.`);
     const mode = modeOuverture(circuit.definition);
+    if (office && mode !== "office") throw new ErreurMetier(`« ${t.libelle} » ne s'ouvre pas d'office : son circuit commence par le dépôt d'un demandeur.`);
 
     // L'organisation demanderesse : au portail, celle de la représentation ; à l'agence, celle choisie.
     let rep: RepresentationLue | null = null;
@@ -295,7 +321,28 @@ export async function ouvrirDemarche(ctx: Contexte, o: OuvertureDemarche): Promi
       insert into demarche (dossier_id, parametre_id, type_code, fonction, canal, representation_id, formulaire, deposee_le)
       values (${d.id}, ${v.id}, ${t.code}, ${t.fonction}, ${canal}, ${rep?.id ?? null},
               ${tx.json(f.valeurs as postgres.JSONValue)}, ${canal === "office" ? tx`now()` : null})`;
-    await journaliser(tx, [
+    if (t.effet === "analyse") {
+      // La demande d'analyse naît avec ce qui est analysé : du prélèvement qui la
+      // demande, sinon de son formulaire (dossier d'origine désigné par son numéro).
+      const valeur = (k: string) => {
+        const x = f.valeurs[k];
+        return typeof x === "string" && x.trim() ? x.trim() : typeof x === "number" ? String(x) : null;
+      };
+      let origineId = office?.analyse.origineId ?? null;
+      const origine = valeur("origine");
+      if (!origineId && origine) {
+        const [x] = await tx<{ id: string }[]>`select id from dossier where numero = ${origine.toUpperCase()}`;
+        if (!x) throw new ErreurMetier(`Dossier d'origine ${origine} introuvable : vérifiez son numéro, ou laissez le champ vide.`);
+        origineId = x.id;
+      }
+      const echantillons = Math.min(Math.max(Math.trunc(Number(valeur("echantillons") ?? 1)) || 1, 1), 1000);
+      await tx`
+        insert into analyse_laboratoire (dossier_id, origine_id, designation, lot, echantillons, essais, cree_par)
+        values (${d.id}, ${origineId}, ${(office?.analyse.designation ?? produit?.nom ?? precision ?? t.libelle).slice(0, 300)},
+                ${(office ? office.analyse.lot : valeur("lot"))?.slice(0, 60) ?? null}, ${echantillons},
+                ${(valeur("essais") ?? ESSAIS_PAR_DEFAUT).slice(0, 2000)}, ${ctx.compte.id})`;
+    }
+    const evenements: Evenement[] = [
       d.evenement,
       {
         action: "demarche",
@@ -316,9 +363,9 @@ export async function ouvrirDemarche(ctx: Contexte, o: OuvertureDemarche): Promi
           reglages: v.numero,
         },
       },
-    ]);
-    return { numero: d.numero, mode };
-  });
+    ];
+    return { numero: d.numero, mode, dossierId: d.id, evenements };
+  }
 }
 
 // ── État d'une démarche ─────────────────────────────────────────────────

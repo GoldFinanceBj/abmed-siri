@@ -47,7 +47,7 @@ export function PiecesDossier({
   vide = "Aucune pièce sur ce dossier.",
 }: {
   /** Un dossier, un rapport périodique (PSUR) ou un indicateur GBT. */
-  objet?: "dossier" | "rapport_periodique" | "indicateur_gbt";
+  objet?: "dossier" | "rapport_periodique" | "indicateur_gbt" | "analyse_laboratoire";
   numero: string;
   pieces: Piece[];
   peutDeposer: boolean;

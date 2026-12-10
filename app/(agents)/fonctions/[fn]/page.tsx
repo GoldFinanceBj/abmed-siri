@@ -5,17 +5,20 @@ import { TableDossiers } from "@/composants/dossier/table-dossiers";
 import { Icone, type NomIcone } from "@/composants/icones";
 import { exigerCompte, peutOuvrirDemarche, peutVoirFonction } from "@/lib/autorisation";
 import { base } from "@/lib/base";
-import { aujourdhui } from "@/lib/format";
+import { aujourdhui, formatDate } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { feriesDuPays } from "@/modules/circuits/corbeille";
 import { resumeFonction } from "@/modules/demarches/demarches";
+import { echantillotheque, type LigneEchantillotheque } from "@/modules/demarches/laboratoire";
 import { ECRANS, fonctionDuSlug } from "@/modules/demarches/regles";
 import { dossiersVisibles, type FiltreDossiers } from "@/modules/dossiers/liste";
 
 // Écran d'une des six autres fonctions (licences, marché, laboratoire,
 // essais, lots, système réglementaire) : compteurs, dossiers de la fonction,
 // ouverture d'une démarche pour qui en tient le droit. Hors de ses droits,
-// la fonction n'existe pas (404).
+// la fonction n'existe pas (404). Le laboratoire y ajoute l'échantillothèque.
+
+const TONS: Record<LigneEchantillotheque["ton"], string> = { ok: "t-fait", crit: "t-alerte", warn: "t-warn", info: "t-cours", neutre: "t-neutre" };
 
 export async function generateMetadata({ params }: { params: Promise<{ fn: string }> }) {
   const f = fonctionDuSlug((await params).fn);
@@ -32,7 +35,12 @@ export default async function Fonction({ params, searchParams }: { params: Promi
   const sql = base(pays);
   const filtre: FiltreDossiers = (await searchParams).f === "termines" ? "termines" : "en_cours";
   const jour = aujourdhui(new Date(), infos.fuseau);
-  const [resume, liste, feries] = await Promise.all([resumeFonction(sql, compte, f), dossiersVisibles(sql, compte, filtre, 300, f), feriesDuPays(sql)]);
+  const [resume, liste, feries, echantillons] = await Promise.all([
+    resumeFonction(sql, compte, f),
+    dossiersVisibles(sql, compte, filtre, 300, f),
+    feriesDuPays(sql),
+    f === "lt" ? echantillotheque(sql, compte) : null,
+  ]);
   const r = resume ?? { enCours: 0, aDeposer: 0, terminees30j: 0 };
   const kpis: [string, number, string, NomIcone][] = [
     ["En cours", r.enCours, "dossiers dans leur circuit", "flux"],
@@ -91,6 +99,57 @@ export default async function Fonction({ params, searchParams }: { params: Promi
           </span>
         </div>
       )}
+      {echantillons ? (
+        <section className="sec" id="echantillotheque">
+          <div className="sec-h">
+            <h2>Échantillothèque</h2>
+            <span className="v-help">{echantillons.length ? `${echantillons.length} échantillon${echantillons.length > 1 ? "s" : ""} tenu${echantillons.length > 1 ? "s" : ""} par l'agence` : ""}</span>
+          </div>
+          {echantillons.length ? (
+            <div className="v-card tab-w">
+              <table className="t">
+                <thead>
+                  <tr>
+                    <th scope="col">Échantillon</th>
+                    <th scope="col">Reçu le</th>
+                    <th scope="col">Emplacement</th>
+                    <th scope="col">État</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {echantillons.map((x) => (
+                    <tr key={`${x.source}-${x.numero}`}>
+                      <td>
+                        <Link className="t-lien" href={`/dossiers/${x.numero}`}>
+                          <b>{x.designation}</b>
+                        </Link>
+                        <div className="v-help">
+                          {x.numero}
+                          {x.lot ? ` · lot ${x.lot}` : ""}
+                          {x.source === "homologation" ? " · échantillons d'homologation" : x.origine ? ` · pour ${x.origine}` : ""}
+                        </div>
+                      </td>
+                      <td className="nw" data-l="Reçu le">
+                        {x.recuLe ? formatDate(x.recuLe) : "—"}
+                      </td>
+                      <td data-l="Emplacement">{x.emplacement ?? <span className="v-help">Non rangé</span>}</td>
+                      <td data-l="État">
+                        <span className={`v-tag ${TONS[x.ton]}`}>{x.etat}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="vide-c">
+              <Icone n="echantillons" s={28} w={2} />
+              <b>Aucun échantillon</b>
+              <span className="v-help">Les échantillons des demandes d&apos;analyse et ceux reçus à l&apos;homologation apparaîtront ici, avec leur emplacement.</span>
+            </div>
+          )}
+        </section>
+      ) : null}
     </Coquille>
   );
 }

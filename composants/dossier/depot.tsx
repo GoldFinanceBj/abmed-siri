@@ -61,7 +61,7 @@ export function DepotPiece({
   partie = "le demandeur",
 }: {
   /** Ce à quoi la pièce se rattache : un dossier, un rapport périodique (PSUR), un indicateur GBT. */
-  objet?: "dossier" | "rapport_periodique" | "indicateur_gbt";
+  objet?: "dossier" | "rapport_periodique" | "indicateur_gbt" | "analyse_laboratoire";
   /** Côté usager, nommé dans le choix de visibilité ; null : pièce interne à l'agence, sans choix. */
   partie?: string | null;
   numero: string;

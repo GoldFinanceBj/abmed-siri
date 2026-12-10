@@ -106,8 +106,8 @@ const PRELEVEMENT: Definition = {
   transitions: [
     suite("plan", "prelevements", "lancer", "Lancer la campagne"),
     suite("plan", "annulee", "annuler", "Annuler la campagne", "obligatoire"),
-    suite("prelevements", "analyses", "prelevements_faits", "Prélèvements faits"),
-    suite("analyses", "conclusions", "resultats_recus", "Résultats reçus"),
+    suite("prelevements", "analyses", "prelevements_faits", "Prélèvements faits", "interdit", "prelevements_confies"),
+    suite("analyses", "conclusions", "resultats_recus", "Résultats reçus", "interdit", "analyses_rendues"),
     suite("conclusions", "mesures", "mesures_requises", "Des mesures sont requises", "facultatif"),
     suite("conclusions", "close", "conforme", "Aucune mesure requise", "facultatif"),
     suite("mesures", "close", "mesures_prises", "Mesures prises", "facultatif"),
@@ -148,9 +148,9 @@ const ANALYSE: Definition = {
   transitions: [
     suite("reception", "analyse", "recus", "Échantillons reçus"),
     suite("reception", "impossible", "non_recevables", "Échantillons non recevables", "obligatoire"),
-    suite("analyse", "certificat", "analyse_faite", "Analyse faite"),
-    suite("analyse", "impossible", "impossible", "Analyse impossible", "obligatoire"),
-    suite("certificat", "rendue", "rendre", "Rendre le résultat"),
+    suite("analyse", "certificat", "analyse_faite", "Analyse faite", "interdit", "resultat_inscrit"),
+    suite("analyse", "impossible", "impossible", "Analyse impossible", "interdit", "analyse_impossible"),
+    suite("certificat", "rendue", "rendre", "Rendre le résultat", "interdit", "resultat_rendu"),
   ],
 };
 

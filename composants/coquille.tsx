@@ -19,6 +19,7 @@ import { resumeNotifications } from "@/modules/notifications/notifications";
 import { casAFaire } from "@/modules/vigilance/cas";
 import { alertesAFaire, resumeAlertesPortail } from "@/modules/vigilance/alertes";
 import { psurAFaire } from "@/modules/vigilance/psur";
+import { resumeAnalysesPortail } from "@/modules/demarches/laboratoire";
 import { signauxAFaire } from "@/modules/vigilance/signaux";
 import { aujourdhui } from "@/lib/format";
 import { sectionsPermises } from "@/modules/parametrage/transfert";
@@ -47,6 +48,8 @@ export function menuDe(
     /** Alertes qualité : brouillons à diffuser (agence) ; au portail, accès et accusés à faire. */
     alertes?: number;
     alertesPortail?: { acces: boolean; aFaire: number };
+    /** Laboratoire partenaire : demandes d'analyse reçues, et celles qui attendent sa réponse. */
+    analysesPortail?: { acces: boolean; aFaire: number };
     /** Séances des instances : tenues ou siégées ; le nombre, celui des déclarations d'intérêts à signer. */
     seances?: { acces: boolean; aDeclarer: number };
   } = {},
@@ -72,6 +75,9 @@ export function menuDe(
           // Alertes adressées aux établissements que le compte représente.
           ...(nombres.alertesPortail?.acces
             ? [{ href: "/mon-espace/alertes", libelle: "Alertes qualité", court: "Alertes", icone: "alerte" as const, nombre: nombres.alertesPortail.aFaire || undefined }]
+            : []),
+          ...(nombres.analysesPortail?.acces
+            ? [{ href: "/mon-espace/analyses", libelle: "Analyses demandées", court: "Analyses", icone: "echantillons" as const, nombre: nombres.analysesPortail.aFaire || undefined }]
             : []),
           { href: "/mon-espace/support", libelle: "Aide et support", court: "Support", icone: "message" },
         ],
@@ -226,7 +232,7 @@ export async function Coquille({
 }) {
   const nomComplet = [compte.prenom, compte.nom].filter(Boolean).join(" ");
   const inspection = compte.espace === "agents" && peutVoirInspection(compte);
-  const [notifications, parapheur, urgences, signalements, importations, portail, seances, vigilance, signaux, alertes] = await Promise.all([
+  const [notifications, parapheur, urgences, signalements, importations, portail, seances, vigilance, signaux, alertes, analyses] = await Promise.all([
     resumeNotifications(base(compte.pays), compte.id),
     compte.espace === "agents" ? aSignerParapheur(base(compte.pays), compte) : 0,
     // Alertes à évaluer et mesures conservatoires en vigueur.
@@ -247,6 +253,8 @@ export async function Coquille({
       : 0,
     // Alertes qualité : brouillons à diffuser ; au portail, accusés de réception à faire.
     compte.espace === "agents" ? alertesAFaire(base(compte.pays), compte) : resumeAlertesPortail(base(compte.pays), compte),
+    // Laboratoire partenaire : demandes d'analyse qui attendent sa réponse.
+    compte.espace === "usagers" ? resumeAnalysesPortail(base(compte.pays), compte) : undefined,
   ]);
   const groupes = menuDe(compte, { ...nombres, parapheur: parapheur || undefined, urgences: urgences || undefined, signalements: signalements || undefined,
     importations: importations || undefined,
@@ -256,6 +264,7 @@ export async function Coquille({
     titulaire: portail?.titulaire,
     seances,
     ...(typeof alertes === "number" ? { alertes: alertes || undefined } : { alertesPortail: alertes }),
+    analysesPortail: analyses,
   });
   const role = compte.espace === "agents" ? compte.roles.join(", ") || "Aucun rôle actif" : "Usager";
   return (

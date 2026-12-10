@@ -6,7 +6,7 @@ import { ouvrirEnvoi } from "@/modules/ged/pieces";
 // Un dossier (RS-2026-00012), un rapport périodique (PSUR 2026-016) ou un
 // indicateur GBT (GBT SR03.04).
 const schema = z.object({
-  objet: z.enum(["dossier", "rapport_periodique", "indicateur_gbt"]).default("dossier"),
+  objet: z.enum(["dossier", "rapport_periodique", "indicateur_gbt", "analyse_laboratoire"]).default("dossier"),
   numero: z.string().regex(/^(?:[A-Z]{2,10}-\d{4}-\d{5,}|PSUR \d{4}-\d{3,}|GBT (?:[A-Z]{2}\d{2}\.\d{2}|PERF))$/),
   pieceId: z.uuid().optional(),
   libelle: z.string().max(300).optional(),

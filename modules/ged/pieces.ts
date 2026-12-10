@@ -7,6 +7,7 @@ import { journaliser } from "@/lib/journal";
 import type { Stockage } from "@/lib/stockage";
 import { chargerFiche, type Fiche } from "@/modules/dossiers/fiche";
 import { cleMorceau, effacerMorceaux } from "@/modules/ged/analyse";
+import { FROM_ANALYSE_PIECES, objetAnalyse, SELECT_ANALYSE_PIECES, type LigneAnalysePieces } from "@/modules/demarches/analyse-objet";
 import { objetDossier, type ObjetPieces, type TypeObjet } from "@/modules/ged/objets";
 import { controlerAnnonce, controlerDebut, DUREE_ENVOI_HEURES, nomDeCle, TAILLE_MORCEAU, TAILLE_PARTIE } from "@/modules/ged/regles";
 import { codeDuNumero, objetIndicateur, type LigneIndicateur } from "@/modules/pilotage/gbt-objet";
@@ -27,11 +28,15 @@ const porteePiece = (p: LignePiece): PorteePiece => ({ origine: p.origine, visib
 
 const LIGNE_RAPPORT = "id, numero, etat, organisation_id, produit_id, evaluateur_id";
 
-/** L'objet d'un numéro (dossier, rapport, indicateur), tel que ce compte le voit ; null s'il n'existe pas. */
+/** L'objet d'un numéro (dossier, rapport, indicateur, analyse), tel que ce compte le voit ; null s'il n'existe pas. */
 export async function objetParNumero(sql: Sql, c: Compte, type: TypeObjet, numero: string): Promise<ObjetPieces | null> {
   if (type === "dossier") {
     const f = await chargerFiche(sql, numero);
     return f ? objetDossier(f) : null;
+  }
+  if (type === "analyse_laboratoire") {
+    const [a] = await sql<LigneAnalysePieces[]>`select ${sql.unsafe(SELECT_ANALYSE_PIECES)} from ${sql.unsafe(FROM_ANALYSE_PIECES)} where d.numero = ${numero}`;
+    return a ? objetAnalyse(sql, c, a) : null;
   }
   if (type === "indicateur_gbt") {
     const code = codeDuNumero(numero);
@@ -47,6 +52,10 @@ async function objetParId(sql: Sql, c: Compte, type: TypeObjet, id: string): Pro
     const [d] = await sql<{ numero: string }[]>`select numero from dossier where id = ${id}`;
     const f = d ? await chargerFiche(sql, d.numero) : null;
     return f ? objetDossier(f) : null;
+  }
+  if (type === "analyse_laboratoire") {
+    const [a] = await sql<LigneAnalysePieces[]>`select ${sql.unsafe(SELECT_ANALYSE_PIECES)} from ${sql.unsafe(FROM_ANALYSE_PIECES)} where a.id = ${id}`;
+    return a ? objetAnalyse(sql, c, a) : null;
   }
   if (type === "indicateur_gbt") {
     const [x] = await sql<LigneIndicateur[]>`select id, code from indicateur_gbt where id = ${id}`;

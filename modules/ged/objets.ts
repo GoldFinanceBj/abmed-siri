@@ -12,11 +12,12 @@ import type { Sql } from "@/lib/base";
 import { destinataires } from "@/modules/dossiers/echanges";
 import type { Fiche } from "@/modules/dossiers/fiche";
 
-// Ce à quoi une pièce se rattache (0006, élargi en 0033 et 0037) : un dossier,
-// un rapport périodique de sécurité, ou un indicateur GBT (preuves versées). Chaque objet dit qui y voit, y dépose et
+// Ce à quoi une pièce se rattache (0006, élargi en 0033, 0037 et 0042) : un dossier,
+// un rapport périodique de sécurité, un indicateur GBT (preuves versées) ou une
+// analyse confiée au laboratoire (certificat du laboratoire partenaire). Chaque objet dit qui y voit, y dépose et
 // complète les pièces ; la GED (pieces.ts) n'applique que ces règles.
 
-export type TypeObjet = "dossier" | "rapport_periodique" | "indicateur_gbt";
+export type TypeObjet = "dossier" | "rapport_periodique" | "indicateur_gbt" | "analyse_laboratoire";
 export type Analyse = "en_attente" | "saine" | "infectee" | "non_analysee";
 
 export type ObjetPieces = {
