@@ -11,7 +11,7 @@ import { controlerParametre, PARAMETRE_EXEMPLE, rubriquesModifiees, schemaParame
 
 export type EtatParametrage = R.EtatParametrage<Parametre>;
 
-async function controlerBrouillon(_sql: Executeur, brut: unknown): Promise<EtatBrouillon & { parametre: Parametre | null }> {
+export async function controlerBrouillon(_sql: Executeur, brut: unknown): Promise<EtatBrouillon & { parametre: Parametre | null }> {
   const ctl = controlerParametre(brut);
   return ctl.ok ? { erreurs: [], avertissements: [], parametre: ctl.parametre } : { erreurs: ctl.erreurs, avertissements: [], parametre: null };
 }

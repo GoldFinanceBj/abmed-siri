@@ -110,7 +110,7 @@ export default async function Medicaments({ searchParams }: { searchParams: Prom
         )}
         {liste.length >= LIMITE ? <p className="v-help">Seuls les {LIMITE} premiers sont affichés : précisez la recherche.</p> : null}
         <p className="v-help">
-          Consulté le {formatDate(jour)}. <Link href="/verifier">Vérifier une décision</Link> · <Link href="/signaler">Signaler un problème</Link>
+          Consulté le {formatDate(jour)}. <Link href="/verifier">Vérifier une décision</Link> · <Link href="/signaler">Signaler un problème</Link> · <Link href="/declarer">Déclarer un effet indésirable</Link>
         </p>
       </div>
     </main>

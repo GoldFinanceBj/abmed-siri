@@ -1402,3 +1402,19 @@ qu'appeler les server actions).
     évaluateur évalue les cas qui lui sont désignés (ou qu'il prend), ou
     ceux de qui il supplée. Réglages publiables, exportables avec le reste
     du paramétrage.
+- **10/12/2026** (lot 4, #76b) : **écrans des cas**. Page publique
+  `/declarer` en quatre temps (vous êtes, le médicament, l'effet, vous
+  recontacter ; mots du public, pas ceux d'ICH) et son suivi
+  `/declarer/suivi` ; liens depuis la connexion, le guichet des signalements
+  et le répertoire des médicaments. Côté agence : liste `/vigilance/cas`
+  (compteurs, filtres, échéance en clair), saisie structurée, fiche (tri,
+  doublons et rattachement, désignation, évaluation : gravité, terme et
+  code MedDRA par effet, tableau d'imputabilité, avis ; clôture ; versions
+  et historique), « ajouter une information », réglages
+  `/parametrage/vigilance` (brouillon, publication). **Portail du
+  titulaire** `/mon-espace/vigilance` : il voit ce qu'il a déclaré, et ce
+  que ses collègues ont déclaré s'il représente le titulaire sans
+  restriction de produits ; il ne lit ni l'évaluation ni ce que l'agence a
+  recueilli ailleurs ; une **demande d'information** lui est montrée (motif
+  compris : le libellé du tri le dit) et il en est prévenu par une
+  notification sans contenu ; sa réponse devient une version nouvelle.

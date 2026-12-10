@@ -906,3 +906,60 @@ a.cherche{text-decoration:none}
 .hm-hd{border-top:1px solid var(--line-2);padding-top:12px}
 .hm-hd>summary{cursor:pointer;font-size:14px;font-weight:500;color:var(--ink-2);display:flex;align-items:center;gap:8px}
 .hm-hd>.hm-h{border-top:0;margin-top:10px;padding-top:0}
+/* vigilance : déclaration publique en quatre temps */
+.sgn-f>[hidden]{display:none}
+.vig-t{margin:0;font:500 22px/1.2 var(--serif);letter-spacing:-.01em;outline:none}
+.vig-age{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:8px}
+.vig-nav{display:flex;justify-content:space-between;gap:8px;margin-top:4px}
+/* vigilance : cas (liste, fiche, saisie, évaluation, portail, réglages) */
+.vig-ef{max-width:34ch;overflow-wrap:anywhere}
+.vig-s,.vig-ev{display:grid;gap:18px}
+.vig-g3{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr))}
+.vig-l2{grid-column:span 2}
+@container (max-width:520px){.vig-l2{grid-column:auto}}
+.vig-l{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:12px}
+.vig-i{display:grid;gap:12px;padding:14px;border:1px solid var(--line-2);border-radius:14px;background:var(--card)}
+.vig-ih{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.vig-plus>summary{cursor:pointer;color:var(--accent-texte);font-size:13.5px;padding:2px 0}
+.vig-plus[open]>summary{margin-bottom:12px}
+.vig-cg{border:0;margin:0;padding:0;display:grid;gap:8px;min-width:0}
+.vig-cg>legend{padding:0;margin-bottom:8px;font-size:13px;color:var(--ink-2)}
+.vig-ev-s{display:grid;gap:10px}
+.vig-ev-s h3,.vig-h3,.vig-c h3,.vig-va h3{margin:4px 0 0;font:600 13px/1.3 var(--sans);color:var(--ink-2)}
+.vig-cod{display:grid;gap:8px;padding:12px 0;border-top:1px solid var(--line-2)}
+.vig-cod p{margin:0}
+.vig-cod-c{display:grid;gap:10px;grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+@container (max-width:520px){.vig-cod-c{grid-template-columns:minmax(0,1fr)}}
+.vig-imp select{min-width:150px}
+.vig-imp td,.vig-imp th{vertical-align:top}
+.vig-c{display:grid;gap:10px}
+.vig-c-a{opacity:.85}
+.vig-p,.vig-e{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.vig-p li{display:flex;gap:10px;align-items:flex-start}
+.vig-p li>.v-tag{flex:none;margin-top:2px}
+.vig-e li{padding:10px 12px;border-radius:12px;background:var(--bg);display:grid;gap:6px}
+.vig-e p{margin:0}
+.vig-e .chips{gap:6px}
+.vig-vh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.vig-vh .cal-h{margin:0}
+.vig-va{padding-top:12px;margin-top:12px;border-top:1px solid var(--line-2)}
+.vig-d{display:grid;gap:18px;align-content:start}
+.vig-min{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px}
+.vig-min li{display:flex;gap:8px;align-items:center}
+.vig-min li.ok svg{color:var(--ok)}
+.vig-min li.ko{color:var(--ink-3)}
+.vig-min li.ko svg{color:var(--crit)}
+.vig-pr{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:10px}
+.vig-dbl{border-color:var(--warn)}
+.vig-evl{display:grid;gap:14px}
+.vig-old{opacity:.75}
+.vig-motif{margin:4px 0;padding:8px 10px;border-radius:10px;background:var(--bg);font-size:13.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+.vig-et{margin:0;font:500 18px/1.35 var(--serif)}
+.vig-att{margin-bottom:14px}
+.vig-cat{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.vig-cat li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
+.vig-cat code{font-size:12px}
+.vig-cat .et-o{padding:0}
+.vig-rc{display:grid;gap:12px;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start}
+@container (max-width:620px){.vig-rc{grid-template-columns:minmax(0,1fr)}}
+.vig-reg .rg-l .v-input{width:84px}

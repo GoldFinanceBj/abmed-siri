@@ -100,7 +100,8 @@ export default async function Medicament({ params }: { params: Promise<{ numero:
         </dl>
         <p className="v-help">
           La décision d&apos;autorisation porte un code de vérification : <Link href="/verifier">vérifiez-la</Link>. Médicament suspect, falsifié ou vendu
-          hors d&apos;une pharmacie : <Link href="/signaler">signalez-le</Link>.
+          hors d&apos;une pharmacie : <Link href="/signaler">signalez-le</Link>. Un effet indésirable après sa prise :{" "}
+          <Link href="/declarer">déclarez-le</Link>.
         </p>
         <p className="v-help">
           Consulté le {formatDate(jour)}. <Link href="/medicaments">Tous les médicaments autorisés</Link>

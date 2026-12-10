@@ -4,7 +4,7 @@ import { Cloche } from "@/composants/cloche";
 import { Icone } from "@/composants/icones";
 import { Palette } from "@/composants/palette";
 import type { Compte } from "@/lib/autorisation";
-import { peut, peutGererInstances, peutSignerActeHomologation, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, peutVoirInspection } from "@/lib/autorisation";
+import { peut, peutGererInstances, peutSignerActeHomologation, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, peutVoirInspection, peutVoirVigilance } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import type { Pays } from "@/lib/pays";
 import { actionsEnAttente } from "@/modules/inspection/mesures";
@@ -14,6 +14,7 @@ import { aSignerParapheur } from "@/modules/inspection/parapheur";
 import { resumeSeances } from "@/modules/homologation/commission";
 import { resumePortail } from "@/modules/homologation/portail";
 import { resumeNotifications } from "@/modules/notifications/notifications";
+import { casAFaire } from "@/modules/vigilance/cas";
 import { sectionsPermises } from "@/modules/parametrage/transfert";
 
 // La coque de la maquette validée : rail sombre à gauche (menu par groupes),
@@ -31,6 +32,8 @@ export function menuDe(
     urgences?: number;
     signalements?: number;
     importations?: number;
+    /** Cas de vigilance à trier (ou à évaluer, pour un évaluateur). */
+    vigilance?: number;
     demandes?: number;
     titulaire?: boolean;
     /** Séances des instances : tenues ou siégées ; le nombre, celui des déclarations d'intérêts à signer. */
@@ -49,6 +52,7 @@ export function menuDe(
                 { href: "/mon-espace/produits", libelle: "Mes produits", court: "Produits", icone: "produits" as const },
                 { href: "/mon-espace/paiements", libelle: "Paiements", icone: "carte" as const },
                 { href: "/mon-espace/mandats", libelle: "Utilisateurs et mandats", court: "Mandats", icone: "equipe" as const },
+                { href: "/mon-espace/vigilance", libelle: "Déclarations de vigilance", court: "Vigilance", icone: "activite" as const },
               ]
             : []),
           { href: "/mon-espace/importations", libelle: "Mes importations", court: "Importations", icone: "boite" },
@@ -86,6 +90,9 @@ export function menuDe(
       ],
     ]);
   }
+  if (peutVoirVigilance(c)) {
+    groupes.push(["Vigilance", [{ href: "/vigilance/cas", libelle: "Cas de vigilance", court: "Cas", icone: "activite", nombre: nombres.vigilance }]]);
+  }
   if (peut(c, "referentiels.lire")) {
     groupes.push([
       "Référentiels",
@@ -108,6 +115,9 @@ export function menuDe(
   }
   if (peut(c, "parametrage.homologation")) {
     parametrage.push({ href: "/parametrage/homologation", libelle: "Réglages d'homologation", court: "Homologation", icone: "produits" });
+  }
+  if (peut(c, "parametrage.vigilance")) {
+    parametrage.push({ href: "/parametrage/vigilance", libelle: "Réglages de la vigilance", court: "Vigilance", icone: "activite" });
   }
   if (peut(c, "parametrage.referentiels")) {
     parametrage.push(
@@ -158,7 +168,7 @@ export async function Coquille({
 }) {
   const nomComplet = [compte.prenom, compte.nom].filter(Boolean).join(" ");
   const inspection = compte.espace === "agents" && peutVoirInspection(compte);
-  const [notifications, parapheur, urgences, signalements, importations, portail, seances] = await Promise.all([
+  const [notifications, parapheur, urgences, signalements, importations, portail, seances, vigilance] = await Promise.all([
     resumeNotifications(base(compte.pays), compte.id),
     compte.espace === "agents" ? aSignerParapheur(base(compte.pays), compte) : 0,
     // Alertes à évaluer et mesures conservatoires en vigueur.
@@ -171,9 +181,12 @@ export async function Coquille({
     compte.espace === "usagers" ? resumePortail(base(compte.pays), compte) : null,
     // Séances : instances tenues ou siégées, déclarations à signer.
     compte.espace === "agents" ? resumeSeances(base(compte.pays), compte) : undefined,
+    // Vigilance : cas à trier, ou à évaluer.
+    compte.espace === "agents" ? casAFaire(base(compte.pays), compte) : 0,
   ]);
   const groupes = menuDe(compte, { ...nombres, parapheur: parapheur || undefined, urgences: urgences || undefined, signalements: signalements || undefined,
     importations: importations || undefined,
+    vigilance: vigilance || undefined,
     demandes: portail?.aFaire || undefined,
     titulaire: portail?.titulaire,
     seances,

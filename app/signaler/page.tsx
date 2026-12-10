@@ -22,7 +22,7 @@ export default async function Signaler() {
           <h1 className="titre">Signaler un problème</h1>
           <p className="v-help">
             Vente de médicaments hors d&apos;une pharmacie, produit suspect ou falsifié, établissement qui exerce sans autorisation, pratique dangereuse :
-            dites-le à l&apos;{infos.agence}. Pas besoin de compte. Pour un effet indésirable d&apos;un médicament, adressez-vous à la pharmacovigilance.
+            dites-le à l&apos;{infos.agence}. Pas besoin de compte. Pour un effet indésirable d&apos;un médicament ou d&apos;un vaccin, <Link href="/declarer">déclarez-le à la vigilance</Link>.
           </p>
         </div>
         <FormulaireSignalement action={deposerSignalementAction} agence={infos.agence} jour={aujourdhui(new Date(), infos.fuseau)} />

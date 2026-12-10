@@ -65,6 +65,15 @@ async function prevenir(tx: Executeur, comptes: Iterable<string>, numero: string
   }
 }
 
+/** Le titulaire qui a déclaré depuis son portail est prévenu qu'une information lui est demandée (rien du contenu). */
+async function prevenirDeclarant(tx: Executeur, casId: string, numero: string) {
+  const [d] = await tx<{ declare_par: string | null }[]>`select declare_par from cas_vigilance where id = ${casId} and canal = 'portail'`;
+  if (!d?.declare_par) return;
+  await tx`
+    insert into notification (compte_id, type, titre, lien)
+    values (${d.declare_par}, 'vigilance', ${`Déclaration ${numero} : l'agence vous demande une information complémentaire`}, ${`/mon-espace/vigilance/${slugCas(numero)}`})`;
+}
+
 const trace = (numero: string, compteId: string | null, adresseIp: string | null | undefined, details: Record<string, unknown>): Evenement => ({
   action: "vigilance",
   compteId,
@@ -277,6 +286,15 @@ export async function listeCas(sql: Sql, compte: Compte, limite = 500): Promise<
   return l.map((x) => ligne(x, p));
 }
 
+/** Le nombre du menu : les cas à trier pour qui trie, sinon ceux que le compte a à évaluer. */
+export async function casAFaire(sql: Sql, compte: Compte): Promise<number> {
+  if (!peutVoirVigilance(compte)) return 0;
+  const [n] = peutTrierCas(compte)
+    ? await sql<{ n: number }[]>`select count(*)::int as n from cas_vigilance where etat = 'a_trier'`
+    : await sql<{ n: number }[]>`select count(*)::int as n from cas_vigilance where etat = 'evaluation' and evaluateur_id = ${compte.id}`;
+  return n!.n;
+}
+
 /** Compteurs de la liste : à trier, graves à évaluer, information demandée, MAPI ouvertes. */
 export async function compteursCas(sql: Sql): Promise<{ aTrier: number; gravesAEvaluer: number; complement: number; mapi: number; ceMois: number }> {
   const [n] = await sql<{ a_trier: number; graves: number; complement: number; mapi: number; ce_mois: number }[]>`
@@ -296,7 +314,7 @@ export type EvaluationLue = {
   imputabilite: { produit: number; effet: number; categorie: string }[];
   methode: string; avis: string;
 };
-export type GesteLu = { nature: string; le: Date; par: string | null; motif: string | null; details: Record<string, unknown> };
+export type GesteLu = { nature: string; le: Date; par: string | null; motif: string | null; details: Record<string, unknown>; /** L'évaluateur désigné, nommé. */ cible: string | null };
 export type CasProche = { numero: string; recuLe: Date; etat: EtatCas; raisons: string[] };
 
 export type FicheCas = LigneCas & {
@@ -357,8 +375,10 @@ export async function ficheCas(sql: Sql, compte: Compte, slug: string): Promise<
     select e.id, e.version_numero, e.le, concat_ws(' ', p.prenom, p.nom) as par, e.grave, e.criteres, e.codage, e.imputabilite, e.methode, e.avis
     from evaluation_cas e join compte p on p.id = e.par where e.cas_id = ${c.id} order by e.le desc`;
   const gestes = await sql<GesteLu[]>`
-    select g.nature, g.le, nullif(concat_ws(' ', p.prenom, p.nom), '') as par, g.motif, g.details
-    from geste_cas g left join compte p on p.id = g.par where g.cas_id = ${c.id} order by g.ordre`;
+    select g.nature, g.le, nullif(concat_ws(' ', p.prenom, p.nom), '') as par, g.motif, g.details,
+           nullif(concat_ws(' ', d.prenom, d.nom), '') as cible
+    from geste_cas g left join compte p on p.id = g.par left join compte d on d.id::text = g.details->>'evaluateur'
+    where g.cas_id = ${c.id} order by g.ordre`;
   const fusionnes = (await sql<{ numero: string }[]>`select numero from cas_vigilance where doublon_de = ${c.id} order by numero`).map((x) => x.numero);
   const contenu = schemaContenu.parse(c.contenu);
   const ouvert = ETATS_OUVERTS.includes(c.etat);
@@ -383,6 +403,16 @@ export async function ficheCas(sql: Sql, compte: Compte, slug: string): Promise<
       prendre: c.evaluateur_id === null && ouvert && peutEvaluerCas(compte, null),
     },
   };
+}
+
+/** Les médicaments du référentiel (AMM), pour rattacher un produit déclaré ; « nom · numéro ». */
+export async function medicamentsAuChoix(sql: Executeur, organisations?: string[]): Promise<{ id: string; libelle: string }[]> {
+  if (organisations && !organisations.length) return [];
+  return sql<{ id: string; libelle: string }[]>`
+    select a.id, p.nom || ' · ' || a.numero as libelle
+    from autorisation a join produit p on p.id = a.produit_id
+    where a.type = 'amm' ${organisations ? sql`and a.organisation_id in ${sql(organisations)}` : sql``}
+    order by lower(p.nom), a.numero limit 5000`;
 }
 
 /** Évaluateurs qu'un trieur peut désigner. */
@@ -472,6 +502,7 @@ export async function trierCas(ctx: ContexteVigilance, slug: string, brut: unkno
       const avant = ajouterJours(new Date(`${ctx.jour}T12:00:00Z`), parametre.delais.complement_jours).toISOString().slice(0, 10);
       await tx`update cas_vigilance set etat = 'complement', nature = ${t.nature}, complement_avant = ${avant}, evaluateur_id = ${evaluateur} where id = ${c.id}`;
       await geste(tx, c.id, "complement_demande", ctx.compte.id, t.motif, { avant, au_tri: true });
+      await prevenirDeclarant(tx, c.id, c.numero);
       await journaliser(tx, trace(c.numero, ctx.compte.id, ctx.adresseIp, { operation: "tri", decision: "complement", avant }));
     } else {
       await tx`update cas_vigilance set etat = 'non_retenu', nature = ${t.nature}, complement_avant = null where id = ${c.id}`;
@@ -492,6 +523,7 @@ export async function demanderComplement(ctx: ContexteVigilance, slug: string, b
     const avant = ajouterJours(new Date(`${ctx.jour}T12:00:00Z`), parametre.delais.complement_jours).toISOString().slice(0, 10);
     await tx`update cas_vigilance set etat = 'complement', complement_avant = ${avant} where id = ${c.id}`;
     await geste(tx, c.id, "complement_demande", ctx.compte.id, v.motif, { avant });
+    await prevenirDeclarant(tx, c.id, c.numero);
     await journaliser(tx, trace(c.numero, ctx.compte.id, ctx.adresseIp, { operation: "complement_demande", avant }));
   });
 }
@@ -551,11 +583,12 @@ export async function completerDepuisPortail(ctx: ContexteVigilance, slug: strin
   const erreur = controlerContenu(contenu, ctx.jour);
   if (erreur) throw new ErreurMetier(erreur);
   await controlerAutorisations(ctx.sql, contenu);
-  const organisations = new Set((await representationsDuCompte(ctx.sql, ctx.compte.id)).map((r) => r.organisation_id));
+  const portee = await porteePortail(ctx.sql, ctx.compte.id);
   const version = await ctx.sql.begin(async (tx) => {
     const c = await verrouiller(tx, slug);
-    const [o] = await tx<{ organisation_id: string | null }[]>`select organisation_id from cas_vigilance where id = ${c.id}`;
-    if (!o?.organisation_id || !organisations.has(o.organisation_id)) throw new Introuvable();
+    const [o] = await tx<{ organisation_id: string | null; declare_par: string | null; canal: CanalCas }[]>`
+      select organisation_id, declare_par, canal from cas_vigilance where id = ${c.id}`;
+    if (!o || !visibleAuPortail(o, portee, ctx.compte.id)) throw new Introuvable();
     return ajouterVersion(tx, c, contenu, "complement_declarant", ctx.compte.id, ctx);
   });
   return { version };
@@ -624,6 +657,94 @@ export async function cloreCas(ctx: ContexteVigilance, slug: string): Promise<vo
     await geste(tx, c.id, "cloture", ctx.compte.id, null);
     await journaliser(tx, trace(c.numero, ctx.compte.id, ctx.adresseIp, { operation: "cloture" }));
   });
+}
+
+// ─── Portail du titulaire ──────────────────────────────────────────────────
+
+// Le titulaire voit les déclarations qu'il a faites, et celles de ses
+// collègues pour les titulaires qu'il représente sans restriction de
+// produits. Il ne lit que ce que le titulaire a déclaré (première version et
+// ses compléments) : ni l'évaluation, ni les informations recueillies par
+// l'agence auprès d'autres sources. Une demande d'information lui est montrée.
+
+type Portee = { entieres: Set<string>; toutes: Set<string> };
+
+async function porteePortail(sql: Executeur, compteId: string): Promise<Portee> {
+  const reps = await representationsDuCompte(sql, compteId);
+  return { entieres: new Set(reps.filter((r) => !r.produits).map((r) => r.organisation_id)), toutes: new Set(reps.map((r) => r.organisation_id)) };
+}
+
+function visibleAuPortail(c: { organisation_id: string | null; declare_par: string | null; canal: CanalCas }, p: Portee, compteId: string): boolean {
+  if (c.canal !== "portail" || !c.organisation_id || !p.toutes.has(c.organisation_id)) return false;
+  return c.declare_par === compteId || p.entieres.has(c.organisation_id);
+}
+
+const DU_DECLARANT = ["declaration", "complement_declarant"];
+
+export type CasDuPortail = { numero: string; recuLe: Date; etat: EtatCas; nature: NatureCas; organisation: string; produit: string; effet: string; complementAvant: string | null };
+
+export async function casDuPortail(sql: Sql, compte: Compte): Promise<CasDuPortail[]> {
+  if (compte.espace !== "usagers") throw new Introuvable();
+  const p = await porteePortail(sql, compte.id);
+  if (!p.toutes.size) return [];
+  const l = await sql<{ numero: string; recu_le: Date; etat: EtatCas; nature: NatureCas; organisation: string; complement_avant: string | null; organisation_id: string; declare_par: string | null; canal: CanalCas; contenu: Contenu }[]>`
+    select c.numero, c.recu_le, c.etat, c.nature, coalesce(o.sigle, o.raison_sociale) as organisation, c.complement_avant::text as complement_avant,
+           c.organisation_id, c.declare_par, c.canal, v.contenu
+    from cas_vigilance c join organisation o on o.id = c.organisation_id
+    join lateral (select contenu from cas_version where cas_id = c.id and origine in ${sql(DU_DECLARANT)} order by numero desc limit 1) v on true
+    where c.canal = 'portail' and c.organisation_id in ${sql([...p.toutes])}
+    order by c.recu_le desc limit 500`;
+  return l
+    .filter((x) => visibleAuPortail(x, p, compte.id))
+    .map((x) => {
+      const r = resumeCas(x.contenu);
+      return { numero: x.numero, recuLe: x.recu_le, etat: x.etat, nature: x.nature, organisation: x.organisation, produit: r.produit, effet: r.effet, complementAvant: x.complement_avant };
+    });
+}
+
+export type FicheCasPortail = {
+  numero: string;
+  recuLe: Date;
+  etat: EtatCas;
+  nature: NatureCas;
+  organisation: string;
+  versions: { numero: number; recuLe: Date; origine: string; contenu: Contenu }[];
+  /** La dernière demande d'information, quand le cas l'attend. */
+  demande: { motif: string | null; avant: string | null } | null;
+  peutCompleter: boolean;
+};
+
+export async function ficheCasPortail(sql: Sql, compte: Compte, slug: string): Promise<FicheCasPortail> {
+  if (compte.espace !== "usagers") throw new Introuvable();
+  const numero = numeroDeSaisie(slug);
+  if (!numero) throw new Introuvable();
+  const [c] = await sql<{ id: string; numero: string; recu_le: Date; etat: EtatCas; nature: NatureCas; organisation: string; organisation_id: string | null; declare_par: string | null; canal: CanalCas; complement_avant: string | null }[]>`
+    select c.id, c.numero, c.recu_le, c.etat, c.nature, coalesce(o.sigle, o.raison_sociale) as organisation, c.organisation_id, c.declare_par, c.canal,
+           c.complement_avant::text as complement_avant
+    from cas_vigilance c join organisation o on o.id = c.organisation_id where c.numero = ${numero}`;
+  if (!c || !visibleAuPortail(c, await porteePortail(sql, compte.id), compte.id)) throw new Introuvable();
+  const versions = await sql<{ numero: number; recu_le: Date; origine: string; contenu: Contenu }[]>`
+    select numero, recu_le, origine, contenu from cas_version where cas_id = ${c.id} and origine in ${sql(DU_DECLARANT)} order by numero`;
+  let demande: FicheCasPortail["demande"] = null;
+  if (c.etat === "complement") {
+    const [g] = await sql<{ motif: string | null }[]>`
+      select motif from geste_cas where cas_id = ${c.id} and nature = 'complement_demande' order by ordre desc limit 1`;
+    demande = { motif: g?.motif ?? null, avant: c.complement_avant };
+  }
+  return {
+    numero: c.numero, recuLe: c.recu_le, etat: c.etat, nature: c.nature, organisation: c.organisation,
+    versions: versions.map((v) => ({ numero: v.numero, recuLe: v.recu_le, origine: v.origine, contenu: v.contenu })),
+    demande,
+    peutCompleter: c.etat !== "fusionne" && c.etat !== "non_retenu",
+  };
+}
+
+/** Les organisations au nom desquelles le compte peut déclarer. */
+export async function organisationsDuDeclarant(sql: Sql, compte: Compte): Promise<{ id: string; libelle: string }[]> {
+  if (compte.espace !== "usagers") throw new Introuvable();
+  const vues = new Map<string, string>();
+  for (const r of await representationsDuCompte(sql, compte.id)) vues.set(r.organisation_id, r.organisation);
+  return [...vues].map(([id, libelle]) => ({ id, libelle }));
 }
 
 // ─── Échéancier ────────────────────────────────────────────────────────────

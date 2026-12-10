@@ -6,7 +6,9 @@ import { ErreurMetier, Introuvable } from "@/lib/erreurs";
 import { verifierJournal } from "@/lib/journal";
 import {
   ajouterInformation,
+  casDuPortail,
   cloreCas,
+  completerDepuisPortail,
   compteursCas,
   declarerDepuisPortail,
   demanderComplement,
@@ -18,6 +20,7 @@ import {
   evaluateursAuChoix,
   evaluerCas,
   ficheCas,
+  ficheCasPortail,
   fusionnerCas,
   listeCas,
   prendreCas,
@@ -363,6 +366,48 @@ describe.skipIf(!ESSAI_PG_URL)("cas de vigilance (base réelle)", () => {
       ["Cas VIG 2026-0001 : le délai d'évaluation est dépassé", "/vigilance/cas/2026-0001"],
     ]));
     expect(await notifs("eli")).toContainEqual(["Cas VIG 2026-0001 : le délai d'évaluation est dépassé", "/vigilance/cas/2026-0001"]);
+  });
+
+  it("le portail du titulaire : ses déclarations seules, ce qu'il a déclaré seul, la demande d'information et sa réponse", async () => {
+    // Un collaborateur limité à certains produits ne voit que ce qu'il a déclaré ; le responsable voit tout ce que le titulaire a déclaré.
+    const [produit] = await sql<{ id: string }[]>`select id from produit where nom = 'Vaccin fictif DTC'`;
+    const [collab] = await sql<{ id: string }[]>`insert into compte (espace, courriel, nom, prenom) values ('usagers', 'collab@essai.invalid', 'Collab', 'Dé') returning id`;
+    id.collab = collab!.id;
+    await sql`
+      insert into representation (organisation_id, compte_id, qualite, reference, cree_par, produits)
+      values (${organisation}, ${id.collab}, 'collaborateur', 'Mandat restreint', ${id.bea!}, ${[produit!.id]}::uuid[])`;
+    c.collab = (await chargerCompte(sql, "bj", id.collab, JOUR))!;
+    expect(await casDuPortail(sql, c.collab)).toEqual([]);
+    expect((await casDuPortail(sql, c.labo!)).map((x) => [x.numero, x.etat])).toEqual([[portail, "fusionne"]]);
+    expect(await casDuPortail(sql, c.autre_labo!)).toEqual([]);
+    await expect(casDuPortail(sql, c.bea!)).rejects.toBeInstanceOf(Introuvable);
+    await expect(ficheCasPortail(sql, c.autre_labo!, portail.slice(4))).rejects.toBeInstanceOf(Introuvable);
+    await expect(ficheCasPortail(sql, c.collab, portail.slice(4))).rejects.toBeInstanceOf(Introuvable);
+    await expect(ficheCasPortail(sql, c.labo!, mapi.slice(4))).rejects.toBeInstanceOf(Introuvable);
+    expect(await ficheCasPortail(sql, c.labo!, portail.slice(4))).toMatchObject({ etat: "fusionne", peutCompleter: false, demande: null });
+
+    const n = (await declarerDepuisPortail(ctx("collab"), organisation, { nature: "effet_indesirable", contenu: contenu({ recit: "Signalé par un centre de santé partenaire." }) })).numero;
+    expect((await casDuPortail(sql, c.collab)).map((x) => x.numero)).toEqual([n]);
+    expect((await casDuPortail(sql, c.labo!)).map((x) => x.numero)).toEqual([n, portail]);
+
+    // L'agence ajoute ce qu'elle a recueilli : le titulaire ne le lit pas. Elle demande une information : il est prévenu et la lit.
+    await ajouterInformation(ctx("sam"), n.slice(4), contenu({ recit: "Appel au centre : enfant revu le lendemain, apyrétique." }));
+    await trierCas(ctx("bea"), n.slice(4), { decision: "complement", nature: "effet_indesirable", motif: "Précisez la dose reçue et l'heure de la fièvre." });
+    expect(await notifs("collab")).toEqual([[`Déclaration ${n} : l'agence vous demande une information complémentaire`, `/mon-espace/vigilance/${n.slice(4)}`]]);
+    const f = await ficheCasPortail(sql, c.collab, n.slice(4));
+    expect(f.versions.map((v) => [v.numero, v.origine])).toEqual([[1, "declaration"]]);
+    expect(f.demande).toEqual({ motif: "Précisez la dose reçue et l'heure de la fièvre.", avant: "2026-12-25" });
+    expect(f.peutCompleter).toBe(true);
+
+    await expect(completerDepuisPortail(ctx("autre_labo"), n.slice(4), contenu())).rejects.toBeInstanceOf(Introuvable);
+    expect(await completerDepuisPortail(ctx("collab"), n.slice(4), contenu({ recit: "Deuxième dose ; fièvre à 20 h." }))).toEqual({ version: 3 });
+    expect(await etat(n)).toBe("a_trier");
+    const g = await ficheCasPortail(sql, c.labo!, n.slice(4));
+    expect(g.versions.map((v) => [v.numero, v.origine, v.contenu.recit])).toEqual([
+      [1, "declaration", "Signalé par un centre de santé partenaire."],
+      [3, "complement_declarant", "Deuxième dose ; fièvre à 20 h."],
+    ]);
+    expect(g.demande).toBeNull();
   });
 
   it("rien ne s'efface ; la réception, les versions et les évaluations ne changent plus ; journal intact", async () => {

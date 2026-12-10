@@ -47,7 +47,7 @@ export default async function Connexion({ searchParams }: { searchParams: Promis
         </div>
         <p className="v-help">Pas de mot de passe : vous recevez un lien de connexion par courriel. Le service d&apos;identité de l&apos;agence peut demander en plus un code à usage unique.</p>
         <p className="v-help cnx-pub">
-          Sans compte : <Link href="/signaler">signaler un problème</Link> (médicament suspect, vente illicite…) · <Link href="/verifier">vérifier un document</Link>
+          Sans compte : <Link href="/signaler">signaler un problème</Link> (médicament suspect, vente illicite…) · <Link href="/declarer">déclarer un effet indésirable</Link> · <Link href="/verifier">vérifier un document</Link>
         </p>
       </div>
     </main>

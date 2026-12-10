@@ -247,7 +247,8 @@ export function ageEnClair(p: Pick<Patient, "age" | "unite_age">): string | null
 export function resumeCas(c: Pick<Contenu, "produits" | "effets">): { produit: string; effet: string } {
   const suspects = c.produits.filter((p) => p.role !== "concomitant");
   const produit = (suspects[0] ?? c.produits[0])!.nom + (suspects.length > 1 ? ` (+${suspects.length - 1})` : "");
-  const premier = c.effets[0]!.description.split(/\s+/).slice(0, 8).join(" ");
+  const mots = c.effets[0]!.description.trim().split(/\s+/);
+  const premier = mots.length > 8 ? `${mots.slice(0, 8).join(" ").replace(/[\s,;:.!?–-]+$/, "")}…` : mots.join(" ");
   return { produit, effet: premier + (c.effets.length > 1 ? ` (+${c.effets.length - 1})` : "") };
 }
 
@@ -363,7 +364,7 @@ export const schemaEvaluation = z.object({
   version: z.coerce.number().int().positive(),
   criteres: z.array(z.enum(CRITERES_GRAVITE, "Critère de gravité inconnu.")).max(CRITERES_GRAVITE.length).default([]),
   codage: z.array(z.object({ effet: z.number().int().min(0), terme: texte(2, 200), code: z.preprocess(vide, z.string().regex(/^\d{8}$/, "Code MedDRA : 8 chiffres.").nullable()).default(null) })),
-  imputabilite: z.array(z.object({ produit: z.number().int().min(0), effet: z.number().int().min(0), categorie: z.string().min(1) })),
+  imputabilite: z.array(z.object({ produit: z.number().int().min(0), effet: z.number().int().min(0), categorie: z.string().min(1, "Choisissez l'imputabilité de chaque médicament suspect pour chaque effet.") })),
   avis: texte(3, 4000),
 });
 export type Evaluation = z.infer<typeof schemaEvaluation>;
