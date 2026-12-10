@@ -998,3 +998,25 @@ a.cherche{text-decoration:none}
 .vig-mes li select{grid-column:1/-1;grid-row:2}
 @media (min-width:701px){.vig-mes{grid-template-columns:minmax(0,1fr) minmax(0,240px) auto auto;align-items:center}.vig-mes li{display:contents}.vig-mes li select{grid-column:auto;grid-row:auto}}
 .vig-reg .rg-l .v-input.vig-sel{width:auto;min-width:220px;max-width:100%}
+/* Alertes qualité : lots, barre des accusés, levée, conduite à tenir, page publique. */
+.alq-lots{gap:6px}
+.alq-lots .chip{font:600 13px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em}
+.alq-barre{height:6px;margin:6px 0 2px;border-radius:99px;background:var(--line-2);overflow:hidden;max-width:240px}
+.alq-barre span{display:block;height:100%;border-radius:inherit;background:var(--ok)}
+.alq-levee{display:grid;gap:4px;margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--ok-l);color:var(--ok)}
+.alq-levee .vig-motif{color:var(--ink)}
+section.alq-levee{margin:0 0 14px}
+.alq-conduite{border-left:4px solid var(--crit)}
+.alq-conduite .vig-motif{background:var(--crit-l);color:var(--ink);font-size:15px}
+.alq-et{display:grid;gap:4px;padding:12px 0;border-top:1px solid var(--line-2)}
+.alq-et:first-of-type{border-top:0}
+.alq-pub{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.alq-pub li{display:grid;gap:6px;padding:14px 16px;border:1px solid var(--line-2);border-left:4px solid var(--crit);border-radius:14px;min-width:0}
+.alq-pub li.levee{border-left-color:var(--ok)}
+.alq-pub b{font-size:16px}
+.alq-pub-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:2px}
+.alq-pub-h small{color:var(--ink-3)}
+.alq-pub .t-lien{display:grid;gap:2px}
+.alq-ne{display:flex;gap:6px;align-items:center;font-weight:600;color:var(--crit);font-size:14px}
+.verif-r .alq-cons{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);font-size:15px}
+.alq-lot{display:inline-block;margin:0 8px 4px 0;padding:2px 8px;border-radius:8px;background:var(--bg)}

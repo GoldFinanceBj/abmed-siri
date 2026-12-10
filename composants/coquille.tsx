@@ -4,7 +4,7 @@ import { Cloche } from "@/composants/cloche";
 import { Icone } from "@/composants/icones";
 import { Palette } from "@/composants/palette";
 import type { Compte } from "@/lib/autorisation";
-import { peut, peutGererInstances, peutSignerActeHomologation, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, peutVoirInspection, peutVoirVigilance } from "@/lib/autorisation";
+import { peut, peutGererInstances, peutSignerActeHomologation, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, peutVoirAlertes, peutVoirInspection, peutVoirVigilance } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import type { Pays } from "@/lib/pays";
 import { actionsEnAttente } from "@/modules/inspection/mesures";
@@ -15,6 +15,7 @@ import { resumeSeances } from "@/modules/homologation/commission";
 import { resumePortail } from "@/modules/homologation/portail";
 import { resumeNotifications } from "@/modules/notifications/notifications";
 import { casAFaire } from "@/modules/vigilance/cas";
+import { alertesAFaire, resumeAlertesPortail } from "@/modules/vigilance/alertes";
 import { psurAFaire } from "@/modules/vigilance/psur";
 import { signauxAFaire } from "@/modules/vigilance/signaux";
 import { aujourdhui } from "@/lib/format";
@@ -41,6 +42,9 @@ export function menuDe(
     signaux?: number;
     demandes?: number;
     titulaire?: boolean;
+    /** Alertes qualité : brouillons à diffuser (agence) ; au portail, accès et accusés à faire. */
+    alertes?: number;
+    alertesPortail?: { acces: boolean; aFaire: number };
     /** Séances des instances : tenues ou siégées ; le nombre, celui des déclarations d'intérêts à signer. */
     seances?: { acces: boolean; aDeclarer: number };
   } = {},
@@ -62,6 +66,10 @@ export function menuDe(
               ]
             : []),
           { href: "/mon-espace/importations", libelle: "Mes importations", court: "Importations", icone: "boite" },
+          // Alertes adressées aux établissements que le compte représente.
+          ...(nombres.alertesPortail?.acces
+            ? [{ href: "/mon-espace/alertes", libelle: "Alertes qualité", court: "Alertes", icone: "alerte" as const, nombre: nombres.alertesPortail.aFaire || undefined }]
+            : []),
         ],
       ],
     ];
@@ -102,8 +110,12 @@ export function menuDe(
       [
         { href: "/vigilance/cas", libelle: "Cas de vigilance", court: "Cas", icone: "activite", nombre: nombres.vigilance },
         { href: "/vigilance/signaux", libelle: "Signaux et mesures", court: "Signaux", icone: "cible", nombre: nombres.signaux },
+        { href: "/vigilance/alertes", libelle: "Alertes qualité", court: "Alertes", icone: "alerte", nombre: nombres.alertes },
       ],
     ]);
+  } else if (peutVoirAlertes(c)) {
+    // L'inspection lit les alertes sans tenir de droit de la vigilance.
+    groupes.push(["Vigilance", [{ href: "/vigilance/alertes", libelle: "Alertes qualité", court: "Alertes", icone: "alerte" }]]);
   }
   if (peut(c, "referentiels.lire")) {
     groupes.push([
@@ -180,7 +192,7 @@ export async function Coquille({
 }) {
   const nomComplet = [compte.prenom, compte.nom].filter(Boolean).join(" ");
   const inspection = compte.espace === "agents" && peutVoirInspection(compte);
-  const [notifications, parapheur, urgences, signalements, importations, portail, seances, vigilance, signaux] = await Promise.all([
+  const [notifications, parapheur, urgences, signalements, importations, portail, seances, vigilance, signaux, alertes] = await Promise.all([
     resumeNotifications(base(compte.pays), compte.id),
     compte.espace === "agents" ? aSignerParapheur(base(compte.pays), compte) : 0,
     // Alertes à évaluer et mesures conservatoires en vigueur.
@@ -199,6 +211,8 @@ export async function Coquille({
     compte.espace === "agents"
       ? Promise.all([signauxAFaire(base(compte.pays), compte, aujourdhui(new Date(), pays.fuseau)), psurAFaire(base(compte.pays), compte)]).then(([a, b]) => a + b)
       : 0,
+    // Alertes qualité : brouillons à diffuser ; au portail, accusés de réception à faire.
+    compte.espace === "agents" ? alertesAFaire(base(compte.pays), compte) : resumeAlertesPortail(base(compte.pays), compte),
   ]);
   const groupes = menuDe(compte, { ...nombres, parapheur: parapheur || undefined, urgences: urgences || undefined, signalements: signalements || undefined,
     importations: importations || undefined,
@@ -207,6 +221,7 @@ export async function Coquille({
     demandes: portail?.aFaire || undefined,
     titulaire: portail?.titulaire,
     seances,
+    ...(typeof alertes === "number" ? { alertes: alertes || undefined } : { alertesPortail: alertes }),
   });
   const role = compte.espace === "agents" ? compte.roles.join(", ") || "Aucun rôle actif" : "Usager";
   return (

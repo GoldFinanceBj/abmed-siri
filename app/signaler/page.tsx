@@ -27,7 +27,8 @@ export default async function Signaler() {
         </div>
         <FormulaireSignalement action={deposerSignalementAction} agence={infos.agence} jour={aujourdhui(new Date(), infos.fuseau)} />
         <p className="v-help">
-          Déjà signalé ? <Link href="/signaler/suivi">Suivre un signalement</Link> avec son numéro et son code.
+          Déjà signalé ? <Link href="/signaler/suivi">Suivre un signalement</Link> avec son numéro et son code. Les produits déjà signalés par l&apos;agence
+          sont dans les <Link href="/alertes">alertes produits</Link>.
         </p>
       </div>
     </main>

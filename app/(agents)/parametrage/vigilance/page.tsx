@@ -13,7 +13,7 @@ import { exigerCompte, peut } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { formatHorodatage, pluriel } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
-import { controlerBrouillon, etatParametrage, instancesDesignables } from "@/modules/vigilance/parametrage";
+import { categoriesEtablissement, controlerBrouillon, etatParametrage, instancesDesignables } from "@/modules/vigilance/parametrage";
 import { rubriquesModifiees, schemaParametre } from "@/modules/vigilance/regles";
 
 export const metadata = { title: "Réglages de la vigilance · SIRI" };
@@ -125,7 +125,7 @@ export default async function VigilanceParametragePage({ searchParams }: { searc
       ) : null}
 
       {contenu ? (
-        <EditeurVigilance key={voirVigueur ? `v${enVigueur?.numero}` : `b${brouillon?.numero}`} initial={contenu} numero={voirVigueur ? null : (brouillon?.numero ?? null)} instances={await instancesDesignables(sql)} />
+        <EditeurVigilance key={voirVigueur ? `v${enVigueur?.numero}` : `b${brouillon?.numero}`} initial={contenu} numero={voirVigueur ? null : (brouillon?.numero ?? null)} instances={await instancesDesignables(sql)} categories={await categoriesEtablissement(sql)} />
       ) : brouillon && !voirVigueur ? (
         <div className="vide-c">
           <b>Brouillon illisible</b>

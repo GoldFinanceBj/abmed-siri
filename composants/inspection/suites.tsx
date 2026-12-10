@@ -14,7 +14,7 @@ export type Option = { code: string; libelle: string };
 export type ChampGeste =
   | { t: "date"; nom: string; libelle: string; requis?: boolean; min?: string; max?: string; defaut?: string }
   | { t: "choix"; nom: string; libelle: string; options: Option[]; requis?: boolean; defaut?: string }
-  | { t: "nombre"; nom: string; libelle: string; min: number; max: number; defaut?: string }
+  | { t: "nombre"; nom: string; libelle: string; min: number; max: number; defaut?: string; requis?: boolean }
   | { t: "texte"; nom: string; libelle: string; requis?: boolean; lignes?: number; max?: number; defaut?: string; indication?: string }
   | { t: "case"; nom: string; libelle: string; defaut?: boolean }
   | { t: "cases"; nom: string; libelle: string; options: Option[]; defaut?: string[] };
@@ -69,7 +69,7 @@ function Champ({ c, v }: { c: ChampGeste; v: Record<string, string | string[]> |
       return (
         <label className="ddo-pl">
           <span>{c.libelle}</span>
-          <input type="number" name={c.nom} className="v-input" min={c.min} max={c.max} step={1} required defaultValue={saisi ?? c.defaut ?? ""} />
+          <input type="number" name={c.nom} className="v-input" min={c.min} max={c.max} step={1} required={c.requis ?? true} defaultValue={saisi ?? c.defaut ?? ""} />
         </label>
       );
     case "texte":

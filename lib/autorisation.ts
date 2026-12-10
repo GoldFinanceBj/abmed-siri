@@ -245,7 +245,7 @@ export function peutInstruireSignalement(c: Compte, designe: string | null): boo
  * évalue et clôt.
  */
 export function peutVoirVigilance(c: Compte): boolean {
-  return c.espace === "agents" && (["vigilance.lire", "vigilance.saisir", "vigilance.trier", "vigilance.evaluer", "vigilance.signaux", "vigilance.psur"] as const).some((d) => peut(c, d));
+  return c.espace === "agents" && (["vigilance.lire", "vigilance.saisir", "vigilance.trier", "vigilance.evaluer", "vigilance.signaux", "vigilance.psur", "vigilance.alertes", "vigilance.alertes.diffuser"] as const).some((d) => peut(c, d));
 }
 export function peutSaisirCas(c: Compte): boolean {
   return c.espace === "agents" && (peut(c, "vigilance.saisir") || peut(c, "vigilance.trier") || peut(c, "vigilance.evaluer"));
@@ -310,6 +310,26 @@ export function peutDesignerEvaluateurPsur(c: Compte): boolean {
 /** Transmettre le dernier PSUR d'un dossier de renouvellement à la vigilance : un agent qui y dépose. */
 export function peutTransmettrePsur(c: Compte, d: PorteeDossier): boolean {
   return c.espace === "agents" && peutDeposerSurDossier(c, d);
+}
+
+/**
+ * Alertes qualité (0034, VIG-06, SUR-02) : se lisent avec un droit de la
+ * vigilance ou de l'inspection (signalements, importations, programme) ; se
+ * rédigent, se transmettent aux partenaires et reçoivent les accusés hors
+ * plateforme avec le droit des alertes ; se diffusent, se complètent et se
+ * lèvent avec celui de diffuser. Au portail, un compte ne voit que les
+ * alertes adressées aux établissements des organisations qu'il représente ;
+ * le public, celles que l'agence a publiées (vue alertes_publiques).
+ */
+export function peutVoirAlertes(c: Compte): boolean {
+  if (c.espace !== "agents") return false;
+  return peutVoirVigilance(c) || (["inspection.lire", "inspection.signalements", "inspection.importations"] as const).some((d) => peut(c, d));
+}
+export function peutRedigerAlerte(c: Compte): boolean {
+  return c.espace === "agents" && (peut(c, "vigilance.alertes") || peut(c, "vigilance.alertes.diffuser"));
+}
+export function peutDiffuserAlerte(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "vigilance.alertes.diffuser");
 }
 
 /**

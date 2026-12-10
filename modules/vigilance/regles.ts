@@ -5,7 +5,8 @@ import { z } from "zod";
 // fixeront (VIG-10 : vigilance à cartographier au sprint 0) se règlent ici,
 // sans code : délais, recherche des doublons, méthode d'imputabilité,
 // classification des MAPI, instances saisies pour avis (0031), avis et
-// mesures sur les signaux (0032), délais des rapports périodiques (0033).
+// mesures sur les signaux (0032), délais des rapports périodiques (0033),
+// mesures, destinataires et délai d'accusé des alertes qualité (0034).
 // L'exemple suit les usages internationaux (ICH E2D, OMS-UMC) : hypothèses
 // de travail, à relire avec l'agence.
 
@@ -78,6 +79,21 @@ export const schemaParametre = z.object({
       reponse_jours: jours(1, 180),
     })
     .default(() => ({ ...PSUR_EXEMPLE })),
+  /** Alertes sur les produits de qualité inférieure ou falsifiés (0034). */
+  alertes: z
+    .object({
+      /** Accusés de réception attendus dans ce délai après la diffusion ; dépassé, une relance part seule, une fois. */
+      accuse_jours: jours(1, 30),
+      /** Mesures qu'une alerte demande aux établissements et au public. */
+      mesures: z.array(z.object({ code, libelle })).min(1, "Une mesure possible au moins.").max(12, "Douze mesures au plus."),
+      /** Catégories d'établissements cochées d'office à la diffusion (codes de la nomenclature des catégories). */
+      categories: z
+        .array(z.string().trim().regex(/^[A-Za-z0-9_.-]{1,40}$/, "Catégorie : code de la nomenclature des catégories d'établissements."))
+        .max(40),
+      /** Partenaires proposés à la transmission (douanes, OMS…). */
+      partenaires: z.array(z.string().trim().min(2, "Partenaire : 2 caractères au moins.").max(200)).max(20, "Vingt partenaires au plus."),
+    })
+    .default(() => structuredClone(ALERTES_EXEMPLE)),
 });
 export type Parametre = z.infer<typeof schemaParametre>;
 
@@ -97,6 +113,18 @@ export const SIGNAUX_EXEMPLE = {
     { code: "suspension", libelle: "Suspension de l'AMM", effet: "suspension" as EffetMesureSignal },
     { code: "retrait", libelle: "Retrait de l'AMM", effet: "retrait" as EffetMesureSignal },
   ],
+};
+
+/** Alertes qualité : hypothèses de travail (accusé sous 48 heures, mesures usuelles, partenaires du dispositif mondial de l'OMS). */
+export const ALERTES_EXEMPLE = {
+  accuse_jours: 2,
+  mesures: [
+    { code: "retrait_rappel", libelle: "Retrait et rappel des lots" },
+    { code: "quarantaine", libelle: "Mise en quarantaine des lots" },
+    { code: "information", libelle: "Information des professionnels et du public" },
+  ],
+  categories: ["OFFICINE", "GROSSISTE", "DEPOT", "ETABLISSEMENT_SANTE"],
+  partenaires: ["Douanes", "OMS (système mondial de surveillance, GSMS)", "Ordre des pharmaciens"],
 };
 
 /** Délais des PSUR : hypothèses de travail (aucun délai n'est fixé par les procédures reçues). */
@@ -136,6 +164,7 @@ export const PARAMETRE_EXEMPLE: Parametre = {
   comites: [],
   signaux: structuredClone(SIGNAUX_EXEMPLE),
   psur: { ...PSUR_EXEMPLE },
+  alertes: structuredClone(ALERTES_EXEMPLE),
 };
 
 export function controlerParametre(brut: unknown): { ok: true; parametre: Parametre } | { ok: false; erreurs: string[] } {
@@ -153,6 +182,10 @@ export function controlerParametre(brut: unknown): { ok: true; parametre: Parame
   for (const c of doublons(p.signaux.avis.map((x) => x.libelle.toLowerCase()))) erreurs.push(`Signaux : deux avis s'appellent « ${c} ».`);
   for (const c of doublons(p.signaux.mesures.map((x) => x.code))) erreurs.push(`Signaux : mesure « ${c} » en double.`);
   for (const c of doublons(p.signaux.mesures.map((x) => x.libelle.toLowerCase()))) erreurs.push(`Signaux : deux mesures s'appellent « ${c} ».`);
+  for (const c of doublons(p.alertes.mesures.map((x) => x.code))) erreurs.push(`Alertes : mesure « ${c} » en double.`);
+  for (const c of doublons(p.alertes.mesures.map((x) => x.libelle.toLowerCase()))) erreurs.push(`Alertes : deux mesures s'appellent « ${c} ».`);
+  for (const c of doublons(p.alertes.categories)) erreurs.push(`Alertes : catégorie « ${c} » en double.`);
+  for (const c of doublons(p.alertes.partenaires.map((x) => x.toLowerCase()))) erreurs.push(`Alertes : partenaire « ${c} » en double.`);
   if (p.signaux.avis_prealable && !p.comites.includes(p.signaux.avis_prealable)) {
     erreurs.push(`Signaux : l'instance consultée avant toute mesure (« ${p.signaux.avis_prealable} ») doit figurer parmi les instances saisies.`);
   }
@@ -174,6 +207,7 @@ export function rubriquesModifiees(avant: Parametre | null, apres: Parametre): s
     ["comites", "Instances saisies"],
     ["signaux", "Signaux et mesures"],
     ["psur", "Rapports périodiques (PSUR)"],
+    ["alertes", "Alertes qualité"],
   ];
   return rubriques.filter(([k]) => j(avant[k]) !== j(apres[k])).map(([, l]) => l);
 }

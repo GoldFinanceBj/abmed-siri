@@ -255,7 +255,10 @@ modules/
                                d'investigation, saisine, avis, ce qui empêche de clore), comites.ts
                                (investigation, saisine, inscription et avis en séance, escalade),
                                points.ts (cas inscrits à une séance : résumé sans identité, application
-                               de l'avis à la clôture), parametrage.ts (versions des réglages)
+                               de l'avis à la clôture), parametrage.ts (versions des réglages),
+                               signaux-regles.ts et signaux.ts (signaux et mesures), psur-regles.ts,
+                               psur.ts et psur-objet.ts (rapports périodiques), alertes-regles.ts et
+                               alertes.ts (alertes qualité : diffusion, accusés, relances, public)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « / »), cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
                                par ses champs (saisie refusée rendue telle quelle), référentiels/,
@@ -1545,3 +1548,52 @@ qu'appeler les server actions).
     compléments, réponse, mise à jour du RCP lue au portail ; rapport reçu
     par courrier puis signal ouvert ; PSUR transmis depuis le
     renouvellement RS-2026-00007 ; aucune erreur.
+- **10/12/2026** (lot 4, #76e, VIG-06, SUR-02) : **alertes sur les
+  produits de qualité inférieure ou falsifiés** (migration 0034,
+  `modules/vigilance/alertes.ts`, `alertes-regles.ts`, droits
+  `vigilance.alertes` — rédiger, transmettre, accusés hors plateforme,
+  relancer — et `vigilance.alertes.diffuser` — diffuser, compléter,
+  lever). Hypothèses de travail à revoir avec l'ABMed, toutes en réglages
+  (`alertes`) : accusé attendu sous 2 jours calendaires ; mesures « retrait
+  et rappel », « quarantaine », « information des professionnels et du
+  public » ; catégories cochées d'office : officines, grossistes, dépôts,
+  établissements de santé ; partenaires : douanes, OMS (GSMS), Ordre des
+  pharmaciens.
+  - **Alerte** (`alerte_qualite`, « AL AAAA-NN », numérotée dès le
+    brouillon) : nature (typologie OMS), titre, produit tel qu'il circule
+    (et produit du référentiel s'il est connu), lots, fabricant déclaré,
+    constat, conduite à tenir, mesure, origine (signal, cas, signalement,
+    surveillance, autre autorité…), note interne jamais publiée.
+  - **Brouillon puis diffusion** : rien ne sort avant le geste de qui tient
+    le droit de diffuser (prévenu de chaque brouillon). La diffusion fixe
+    le public (page publique ou alerte interne), les catégories et, au
+    besoin, les départements : chaque établissement actif visé devient un
+    destinataire ; les comptes du portail qui représentent son
+    organisation sont prévenus une fois (notification + courriel du
+    résumé). Une alerte diffusée ne se modifie plus (trigger) : elle se
+    **complète** (texte daté, publié) ou se **lève** (motif publié).
+  - **Accusés** : au portail (menu « Alertes qualité »), par
+    établissement, avec la **détention des lots** (aucun, quarantaine,
+    retour, quantité facultative) — l'auteur est prévenu des lots
+    détenus ; hors plateforme (téléphone, courrier, visite…), inscrits par
+    l'agence avec date et canal. Les partenaires s'inscrivent à la main
+    (canal, date de transmission), puis leur accusé. Un accusé ne se
+    réécrit pas.
+  - **Relances** : geste « Relancer » (établissements sans accusé qui ont
+    un compte) ; l'échéancier relance une fois après l'échéance et prévient
+    l'auteur du nombre d'établissements sans accusé, dont ceux à joindre
+    hors plateforme. Pas de SMS ni de courriel à des adresses libres.
+  - **Public** : `/alertes` et `/alertes/AAAA-NN`, sans compte, lus dans
+    les vues `alertes_publiques` et `complements_alertes_publiques` (ni la
+    note interne, ni l'origine, ni les destinataires) ; recherche par
+    produit, lot ou numéro ; les alertes levées restent consultables.
+    Liens depuis « Médicaments autorisés » et « Signaler ».
+  - **Inspection** : les agents qui lisent l'inspection (ou ses
+    signalements, ses importations) voient les alertes en lecture ; une
+    alerte s'émet aussi depuis la fiche d'un signal.
+  - **Parcours navigateur** joué le 10/12/2026 sur la base de
+    développement : droits donnés au rôle, rédaction, diffusion au public
+    et à six établissements, transmission aux douanes, accusé par
+    téléphone, accusé au portail par le fabricant (lots en quarantaine),
+    complément, pages publiques (bureau et téléphone), levée ; aucune
+    erreur.

@@ -185,15 +185,46 @@ function Mesures({ p, off, maj }: { p: Parametre; off: boolean; maj: (f: (x: Par
   );
 }
 
+/** Partenaires proposés à la transmission d'une alerte (douanes, OMS…). */
+function Partenaires({ p, off, maj }: { p: Parametre; off: boolean; maj: (f: (x: Parametre) => void) => void }) {
+  const l = p.alertes.partenaires;
+  return (
+    <>
+      <ol className="vig-cat">
+        {l.map((x, i) => (
+          <li key={i}>
+            <input className="v-input" aria-label={`Partenaire ${i + 1}`} value={x} maxLength={200} disabled={off} onChange={(e) => maj((y) => void (y.alertes.partenaires[i] = e.target.value))} />
+            {off ? null : (
+              <span className="et-o">
+                <button type="button" className="mv" aria-label={`Retirer ${x}`} onClick={() => maj((y) => void y.alertes.partenaires.splice(i, 1))}>
+                  <Icone n="croix" s={13} />
+                </button>
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+      {off || l.length >= 20 ? null : (
+        <button type="button" className="v-btn ghost sm" onClick={() => maj((y) => void y.alertes.partenaires.push("Nouveau partenaire"))}>
+          <Icone n="plus" s={16} /> Partenaire
+        </button>
+      )}
+    </>
+  );
+}
+
 export function EditeurVigilance({
   initial,
   numero,
   instances,
+  categories,
 }: {
   initial: Parametre;
   numero: number | null;
   /** Les instances actives, à désigner pour les avis de vigilance. */
   instances: { code: string; sigle: string; libelle: string }[];
+  /** Les catégories d'établissements actives, que les alertes qualité peuvent viser. */
+  categories: { code: string; libelle: string }[];
 }) {
   const router = useRouter();
   const off = numero === null;
@@ -384,6 +415,42 @@ export function EditeurVigilance({
           {ligne("Évaluation d'un rapport reçu", <Nombre valeur={p.psur.evaluation_jours} min={1} max={365} label="Jours pour l'évaluation" off={off} changer={(v) => maj((x) => void (x.psur.evaluation_jours = v))} />, "jours")}
           {ligne("Réponse du titulaire à des compléments", <Nombre valeur={p.psur.complement_jours} min={1} max={180} label="Jours pour les compléments" off={off} changer={(v) => maj((x) => void (x.psur.complement_jours = v))} />, "jours")}
           {ligne("Réponse à l'homologation (renouvellement), proposée", <Nombre valeur={p.psur.reponse_jours} min={1} max={180} label="Jours pour répondre à l'homologation" off={off} changer={(v) => maj((x) => void (x.psur.reponse_jours = v))} />, "jours")}
+        </div>
+      </Carte>
+      <Carte
+        kicker="Alertes qualité · hypothèse de travail"
+        aide="Une alerte demande une de ces mesures aux établissements et au public. À la diffusion, les catégories cochées ici sont proposées d'office (l'agent peut en retirer ou en ajouter) ; les partenaires sont proposés à la transmission. Passé le délai, les établissements qui n'ont pas accusé réception sont relancés une fois, d'eux-mêmes, et l'auteur de l'alerte est prévenu."
+      >
+        <div className="deux">
+          <div className="g">
+            {ligne("Accusé de réception attendu sous", <Nombre valeur={p.alertes.accuse_jours} min={1} max={30} label="Jours pour accuser réception" off={off} changer={(v) => maj((x) => void (x.alertes.accuse_jours = v))} />, "jours")}
+            <div className="v-kicker">Mesures possibles</div>
+            <Categories p={p} liste={(x) => x.alertes.mesures} min={1} max={12} off={off} maj={maj} nom="Mesure" nouveau="Nouvelle mesure" />
+          </div>
+          <div className="g">
+            <div className="v-kicker">Établissements visés d&apos;office</div>
+            {categories.length ? (
+              <div className="frm-cs">
+                {categories.map((x) => (
+                  <label key={x.code} className="frm-cc">
+                    <input
+                      type="checkbox"
+                      disabled={off}
+                      checked={p.alertes.categories.includes(x.code)}
+                      onChange={(e) =>
+                        maj((y) => void (y.alertes.categories = e.target.checked ? [...y.alertes.categories, x.code] : y.alertes.categories.filter((k) => k !== x.code)))
+                      }
+                    />
+                    {x.libelle}
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <p className="v-help">Aucune catégorie d&apos;établissement active (Paramétrage → Nomenclatures).</p>
+            )}
+            <div className="v-kicker">Partenaires proposés</div>
+            <Partenaires p={p} off={off} maj={maj} />
+          </div>
         </div>
       </Carte>
     </div>

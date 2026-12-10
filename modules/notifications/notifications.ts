@@ -24,6 +24,7 @@ const NIVEAUX: Record<string, Niveau> = {
   document_echec: "crit",
   signalement_retard: "crit",
   importation_retard: "crit",
+  alerte_qualite: "crit",
   relance: "warn",
   signalement: "warn",
   importation: "warn",

@@ -26,7 +26,23 @@ export async function controlerBrouillon(sql: Executeur, brut: unknown): Promise
   } else {
     avertissements.push("Instances saisies : aucune ; les évaluateurs ne pourront soumettre aucun cas à un comité (CTVPS, comité MAPI).");
   }
+  const cats = ctl.parametre.alertes.categories;
+  if (cats.length) {
+    const l = await sql<{ code: string; actif: boolean }[]>`select code, actif from nomenclature where liste = 'categorie_etablissement' and code in ${sql(cats)}`;
+    for (const k of cats) {
+      const n = l.find((x) => x.code === k);
+      if (!n) erreurs.push(`Alertes : la catégorie d'établissement « ${k} » n'existe pas (Paramétrage → Nomenclatures).`);
+      else if (!n.actif) avertissements.push(`Alertes : la catégorie d'établissement « ${k} » est inactive ; elle ne sera pas proposée à la diffusion.`);
+    }
+  } else {
+    avertissements.push("Alertes : aucune catégorie d'établissements cochée d'office ; l'agent les choisira à chaque diffusion.");
+  }
   return { erreurs, avertissements, parametre: erreurs.length ? null : ctl.parametre };
+}
+
+/** Les catégories d'établissements actives, que les alertes peuvent viser. */
+export async function categoriesEtablissement(sql: Executeur): Promise<{ code: string; libelle: string }[]> {
+  return sql<{ code: string; libelle: string }[]>`select code, libelle from nomenclature where liste = 'categorie_etablissement' and actif order by ordre, libelle`;
 }
 
 /** Les instances actives, que les réglages peuvent désigner pour les avis de vigilance. */

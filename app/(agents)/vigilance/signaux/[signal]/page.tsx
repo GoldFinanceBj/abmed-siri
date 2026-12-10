@@ -19,7 +19,7 @@ import { Avatar } from "@/composants/avatar";
 import { Coquille } from "@/composants/coquille";
 import { Icone } from "@/composants/icones";
 import { Geste } from "@/composants/inspection/suites";
-import { exigerCompte } from "@/lib/autorisation";
+import { exigerCompte, peutRedigerAlerte } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { Introuvable } from "@/lib/erreurs";
 import { aujourdhui, formatDate, formatHorodatage } from "@/lib/format";
@@ -36,6 +36,7 @@ import {
   LIBELLES_ETAT_SIGNAL,
   LIBELLES_ORIGINE_SIGNAL,
   prochainPoint,
+  slugSignal,
   TAG_ETAT_SIGNAL,
   type ConclusionSignal,
   type OrigineSignal,
@@ -271,6 +272,11 @@ export default async function Signal({ params, searchParams }: { params: Promise
             <span className={`v-tag ${f.revoirLe <= jour ? "t-alerte" : "t-neutre"}`}>Prochain point le {formatDate(f.revoirLe)}</span>
           ) : null}
           {f.conclusion ? <span className={`v-tag ${f.conclusion === "confirme" ? "t-alerte" : "t-neutre"}`}>{LIBELLES_CONCLUSION_SIGNAL[f.conclusion]}</span> : null}
+          {peutRedigerAlerte(compte) ? (
+            <Link className="v-btn ghost sm" href={`/vigilance/alertes/nouvelle?signal=${encodeURIComponent(slugSignal(f.numero))}`}>
+              <Icone n="alerte" s={15} /> Émettre une alerte qualité
+            </Link>
+          ) : null}
         </div>
       </div>
       {fait && FAITS[fait] ? (
