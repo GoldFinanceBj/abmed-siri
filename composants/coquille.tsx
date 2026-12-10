@@ -5,7 +5,8 @@ import { LienAide } from "@/composants/support/lien-aide";
 import { Icone } from "@/composants/icones";
 import { Palette } from "@/composants/palette";
 import type { Compte } from "@/lib/autorisation";
-import { peut, peutGererInstances, peutGererInterfaces, peutGererSupport, peutPiloter, peutReprendreDonnees, peutSignerActeHomologation, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, peutVoirAlertes, peutVoirInspection, peutVoirTutelle, peutVoirVigilance } from "@/lib/autorisation";
+import { ECRANS, FONCTIONS_DEMARCHES } from "@/modules/demarches/regles";
+import { peut, peutGererInstances, peutGererInterfaces, peutGererSupport, peutPiloter, peutReprendreDonnees, peutSignerActeHomologation, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, peutVoirAlertes, peutVoirFonction, peutVoirInspection, peutVoirTutelle, peutVoirVigilance } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import type { Pays } from "@/lib/pays";
 import { actionsEnAttente } from "@/modules/inspection/mesures";
@@ -67,6 +68,7 @@ export function menuDe(
               ]
             : []),
           { href: "/mon-espace/importations", libelle: "Mes importations", court: "Importations", icone: "boite" },
+          { href: "/mon-espace/demarches", libelle: "Autres démarches", court: "Démarches", icone: "flux" },
           // Alertes adressées aux établissements que le compte représente.
           ...(nombres.alertesPortail?.acces
             ? [{ href: "/mon-espace/alertes", libelle: "Alertes qualité", court: "Alertes", icone: "alerte" as const, nombre: nombres.alertesPortail.aFaire || undefined }]
@@ -121,6 +123,14 @@ export function menuDe(
     // L'inspection lit les alertes sans tenir de droit de la vigilance.
     groupes.push(["Vigilance", [{ href: "/vigilance/alertes", libelle: "Alertes qualité", court: "Alertes", icone: "alerte" }]]);
   }
+  // Les six autres fonctions (lot 6) : l'écran de chacune, pour qui en tient la lecture ou l'ouverture.
+  const fonctions = FONCTIONS_DEMARCHES.filter((f) => peutVoirFonction(c, f));
+  if (fonctions.length) {
+    groupes.push([
+      "Autres fonctions",
+      fonctions.map((f) => ({ href: `/fonctions/${ECRANS[f].slug}`, libelle: ECRANS[f].titre, court: ECRANS[f].court, icone: ECRANS[f].icone })),
+    ]);
+  }
   if (peutVoirTutelle(c)) {
     groupes.push([
       "Pilotage",
@@ -160,6 +170,9 @@ export function menuDe(
   }
   if (peut(c, "parametrage.vigilance")) {
     parametrage.push({ href: "/parametrage/vigilance", libelle: "Réglages de la vigilance", court: "Vigilance", icone: "activite" });
+  }
+  if (peut(c, "parametrage.demarches")) {
+    parametrage.push({ href: "/parametrage/demarches", libelle: "Démarches des autres fonctions", court: "Démarches", icone: "flux" });
   }
   if (peut(c, "parametrage.referentiels")) {
     parametrage.push(

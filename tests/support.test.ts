@@ -274,7 +274,7 @@ d("support et usages (base réelle)", () => {
 
   it("tient le registre des traitements, chaque modification au journal", async () => {
     const r = await registre(sql);
-    expect(r.map((x) => x.code)).toEqual(["comptes", "homologation", "inspection", "vigilance", "portail", "support"]);
+    expect(r.map((x) => x.code)).toEqual(["comptes", "homologation", "inspection", "vigilance", "portail", "demarches", "support"]);
     const v = r.find((x) => x.code === "vigilance")!;
     const brut = { ...v, conservation: "10 ans, données de santé pseudonymisées", analyse_impact: "faite", analyse_le: "2026-12-01" };
     await expect(majTraitement(sql, qui("agent"), JOUR, brut)).rejects.toBeInstanceOf(Introuvable);

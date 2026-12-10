@@ -37,6 +37,7 @@ export type Action =
   | "interface"
   | "reprise"
   | "support"
+  | "demarche"
   | "adoption"
   | "registre"
   | "export";

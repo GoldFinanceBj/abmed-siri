@@ -83,26 +83,30 @@ export type DossierUsager = {
   /** Avancement : rang de l'étape ouverte parmi les étapes non finales du circuit (terminé : total). */
   rang: number;
   total: number;
-  /** Demande d'homologation pas encore déposée : elle se complète sur sa page de préparation. */
+  /** Demande ou démarche pas encore déposée : elle se complète avant son dépôt. */
   aDeposer: boolean;
+  /** Fonction GBT : une demande d'homologation se prépare sur sa page, une démarche sur la page du dossier. */
+  fonction: string;
 };
 
 export async function dossiersDuDemandeur(sql: Sql, c: Compte): Promise<DossierUsager[]> {
   if (c.espace !== "usagers") return [];
   const l = await sql<{
     id: string; numero: string; objet: string; statut: string; libelle: string | null; etape_code: string; acteur: string | null; date_depot: string;
-    etapes: { code: string; finale?: boolean }[]; a_deposer: boolean;
+    etapes: { code: string; finale?: boolean }[]; a_deposer: boolean; fonction: string;
   }[]>`
-    select d.id, d.numero, d.objet, d.statut, d.etape_code, d.date_depot, cv.definition->'etapes' as etapes,
+    select d.id, d.numero, d.objet, d.statut, d.fonction, d.etape_code, d.date_depot, cv.definition->'etapes' as etapes,
            (select x->>'libelle' from jsonb_array_elements(cv.definition->'etapes') x where x->>'code' = d.etape_code) as libelle,
            (select e.acteur from etape_dossier e where e.dossier_id = d.id and e.sortie_le is null) as acteur,
-           exists (select 1 from demande_homologation h where h.dossier_id = d.id and h.depose_le is null) as a_deposer
+           (exists (select 1 from demande_homologation h where h.dossier_id = d.id and h.depose_le is null)
+            or exists (select 1 from demarche m where m.dossier_id = d.id and m.deposee_le is null)) as a_deposer
     from dossier d join circuit_version cv on cv.id = d.circuit_version_id
     where case
       -- Demande d'un titulaire (homologation) : sous une représentation en cours,
       -- dans son périmètre ou ouverte par lui (même règle que representantsDe).
       when d.fonction in ${sql([...FONCTIONS_A_TITULAIRE])} and d.organisation_id is not null
-           and exists (select 1 from demande_homologation h where h.dossier_id = d.id) then exists (
+           and (exists (select 1 from demande_homologation h where h.dossier_id = d.id)
+                or exists (select 1 from demarche m where m.dossier_id = d.id)) then exists (
              select 1 from representation r
              where r.compte_id = ${c.id} and r.organisation_id = d.organisation_id
                and r.debut <= now() and (r.fin is null or r.fin > now())
@@ -124,6 +128,7 @@ export async function dossiersDuDemandeur(sql: Sql, c: Compte): Promise<DossierU
       rang: x.statut !== "en_cours" || i < 0 ? parcours.length : i,
       total: parcours.length,
       aDeposer: x.statut === "en_cours" && x.a_deposer,
+      fonction: x.fonction,
     };
   });
 }

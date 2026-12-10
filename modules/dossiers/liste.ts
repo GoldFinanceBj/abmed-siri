@@ -1,5 +1,6 @@
 import "server-only";
-import { peut, rolesOuverts, type Compte } from "@/lib/autorisation";
+import { peut, peutVoirFonction, rolesOuverts, type Compte } from "@/lib/autorisation";
+import { FONCTIONS_DEMARCHES } from "@/modules/demarches/regles";
 import type { Sql } from "@/lib/base";
 
 // Les dossiers qu'un agent peut ouvrir : la même règle que peutLireDossier
@@ -33,15 +34,19 @@ function visibles(sql: Sql, c: Compte) {
     ? sql`exists (select 1 from jsonb_array_elements(cv.definition->'etapes') x
                   where x->>'role' in ${sql(roles)} or x->'escalade'->>'role' in ${sql(roles)})`
     : sql`false`;
+  // Les démarches d'une fonction (lot 6) : à qui en tient le droit de lecture ou d'ouverture.
+  const fonctions = FONCTIONS_DEMARCHES.filter((f) => peutVoirFonction(c, f));
+  const parFonction = fonctions.length ? sql`d.fonction in ${sql(fonctions)}` : sql`false`;
   return sql`(${peut(c, "dossiers.lire_tous")}
         or ${parRole}
+        or ${parFonction}
         or d.cree_par in ${sql(qui)}
         or exists (select 1 from etape_dossier e2 where e2.dossier_id = d.id
                    and (e2.par_compte_id in ${sql(qui)} or e2.attribue_a in ${sql(qui)}))
         or exists (select 1 from designation_dossier dd where dd.dossier_id = d.id and dd.compte_id in ${sql(qui)}))`;
 }
 
-export async function dossiersVisibles(sql: Sql, c: Compte, filtre: FiltreDossiers, limite = 300): Promise<LigneDossier[]> {
+export async function dossiersVisibles(sql: Sql, c: Compte, filtre: FiltreDossiers, limite = 300, fonction?: string): Promise<LigneDossier[]> {
   if (c.espace !== "agents") return [];
   const l = await sql<{
     id: string; numero: string; objet: string; fonction: string; statut: LigneDossier["statut"]; libelle: string | null;
@@ -56,6 +61,7 @@ export async function dossiersVisibles(sql: Sql, c: Compte, filtre: FiltreDossie
     left join etape_dossier e on e.dossier_id = d.id and e.sortie_le is null
     left join compte at on at.id = e.attribue_a
     where ${filtre === "en_cours" ? sql`d.statut = 'en_cours'` : sql`d.statut <> 'en_cours'`}
+      and ${fonction ? sql`d.fonction = ${fonction}` : sql`true`}
       and ${visibles(sql, c)}
     order by e.echeance nulls last, d.ouvert_le desc
     limit ${limite}`;

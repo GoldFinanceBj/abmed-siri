@@ -101,6 +101,10 @@ const champ = z.object({
   aide: z.string().trim().max(300).default(""),
 });
 
+/** Pièce attendue et champ de formulaire : repris par les démarches des autres fonctions (modules/demarches/regles.ts). */
+export const schemaPieceAttendue = piece;
+export const schemaChamp = champ;
+
 /** Ce que délivre une décision favorable (AMM, AC, EUA, ATU, RTU) et pour combien de temps (EX-RS-R08). */
 const delivre = z.object({
   libelle: texte(2, 120),

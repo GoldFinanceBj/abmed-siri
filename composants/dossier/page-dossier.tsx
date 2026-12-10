@@ -1,7 +1,9 @@
 import "server-only";
 import { notFound } from "next/navigation";
 import { Coquille } from "@/composants/coquille";
+import { EncartDemarche } from "@/composants/demarches/encart";
 import { FicheDossier, type Vue } from "@/composants/dossier/fiche";
+import { champsDuType, listesDuType } from "@/composants/homologation/champs";
 import { EncartDemande } from "@/composants/homologation/encart";
 import { Instruction } from "@/composants/homologation/instruction";
 import { EncartPsur } from "@/composants/vigilance/encart-psur";
@@ -11,6 +13,8 @@ import { Introuvable } from "@/lib/erreurs";
 import { aujourdhui } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { feriesDuPays } from "@/modules/circuits/corbeille";
+import { demarcheDeLaFiche } from "@/modules/demarches/demarches";
+import { ECRANS } from "@/modules/demarches/regles";
 import { libellesModeles } from "@/modules/documents/documents";
 import { documentsVisibles, modelesProductibles } from "@/modules/documents/gestes";
 import { ficheLisible, journalDuDossier, messagesDuDossier, porteursDuRole } from "@/modules/dossiers/fiche";
@@ -19,6 +23,7 @@ import { etatDemande } from "@/modules/homologation/depot";
 import { etatActes } from "@/modules/homologation/actes";
 import { etatCommission } from "@/modules/homologation/commission";
 import { etatInstruction } from "@/modules/homologation/instruction";
+import { nomenclatures } from "@/modules/referentiels/referentiels";
 import { psurDuDossier } from "@/modules/vigilance/psur";
 
 // La page d'un dossier, pour un agent (/dossiers/…) ou pour son demandeur
@@ -41,7 +46,7 @@ export async function PageDossier({ vue, numero, onglet, fait }: { vue: Vue; num
     if (x instanceof Introuvable) return null;
     throw x;
   };
-  const [feries, messages, journal, porteurs, pieces, documents, modeles, libelles, demande, instruction, commission, actes, psur] = await Promise.all([
+  const [feries, messages, journal, porteurs, pieces, documents, modeles, libelles, demande, instruction, commission, actes, psur, demarche] = await Promise.all([
     feriesDuPays(sql),
     messagesDuDossier(sql, fiche.id),
     vue === "agent" && !designation ? journalDuDossier(sql, fiche.id) : Promise.resolve([]),
@@ -57,14 +62,18 @@ export async function PageDossier({ vue, numero, onglet, fait }: { vue: Vue; num
     vue === "agent" && fiche.fonction === "rs" ? etatActes(sql, compte, fiche, jour) : Promise.resolve(null),
     // Renouvellement : le rapport demandé à la vigilance sur le dernier PSUR.
     vue === "agent" && fiche.fonction === "rs" && !designation ? psurDuDossier(sql, compte, fiche, jour) : Promise.resolve(null),
+    // Les six autres fonctions : la démarche du dossier (type, parties, formulaire, pièces attendues).
+    demarcheDeLaFiche(sql, compte, fiche),
   ]);
+  const champsDemarche = demarche?.modifiable && demarche.type.champs.length ? champsDuType(demarche.type, await nomenclatures(sql, listesDuType(demarche.type))) : [];
+  const ecran = demarche ? ECRANS[demarche.fonction] : null;
   const adresse = vue === "agent" ? `/dossiers/${fiche.numero}` : `/mon-espace/${fiche.numero}`;
   return (
     <Coquille
       compte={compte}
       pays={infos}
-      actif={vue === "agent" ? "/dossiers" : "/mon-espace"}
-      groupe={vue === "agent" ? "Dossiers" : "Mes dossiers"}
+      actif={vue === "agent" ? (ecran ? `/fonctions/${ecran.slug}` : "/dossiers") : "/mon-espace"}
+      groupe={vue === "agent" ? (ecran ? "Autres fonctions" : "Dossiers") : "Mes dossiers"}
       titre={fiche.numero}
     >
       <FicheDossier
@@ -87,6 +96,7 @@ export async function PageDossier({ vue, numero, onglet, fait }: { vue: Vue; num
         sansJournal={designation}
         encart={
           <>
+            {demarche ? <EncartDemarche e={demarche} agent={vue === "agent"} champs={champsDemarche} fuseau={infos.fuseau} fait={fait} /> : null}
             {demande ? <EncartDemande e={demande} fuseau={infos.fuseau} quittance={peutEnregistrerQuittance(compte, fiche.portee)} /> : null}
             {psur ? <EncartPsur e={psur} numero={fiche.numero} jour={jour} fuseau={infos.fuseau} fait={fait === "psur"} /> : null}
             {instruction ? (

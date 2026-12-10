@@ -117,6 +117,7 @@ app/
                                brouillon, éditeur en onglets, historique des versions)
                                réglages de l'homologation (/parametrage/homologation : même écran, onglets
                                types de demande, voies et avis, délais et règles, sessions de dépôt)
+                               types de démarches des autres fonctions (/parametrage/demarches : même écran)
   (agents)/administration/     organigramme (/administration/directions : arbre, panneau ?d=code, ?vue=nouveau
                                &parent=), rôles et droits (liste ; fiche /administration/roles/[code] : droits par
                                familles, titulaires, circuits, retrait, ?vue=reglages), comptes des agents
@@ -145,6 +146,8 @@ app/
                                panneau, ?annee=) et gbt/export/ (dossier de preuves en PDF, ?annee=, ?i=)
   (agents)/support/            « Aide et support » d'un agent : ses demandes, nouvelle (?depuis= l'écran d'où il
                                signale), fiche /support/SUP-0001, avis (questionnaire SUS d'une campagne ouverte)
+  (agents)/fonctions/[fn]/     écran d'une autre fonction (licences, marche, laboratoire, essais, liberation, systeme) :
+                               dossiers en cours / terminés (?f=), chiffres ; ouvrir/ (choix du type, ?type= formulaire)
   (agents)/parapheur/          parapheur du signataire : lettres et décisions à signer, signées ces 30 jours, programmes visés
   terrain/                     relevé hors connexion sur tablette (/terrain, hors coquille, installable)
   (agents)/recherche/          recherche globale, page complète (?q=) : 20 résultats par groupe
@@ -152,7 +155,8 @@ app/
                                (même composant, vue usager) ; demandes/nouvelle et demandes/[numero]
                                (préparation : formulaire, pièces, paiement et dépôt), produits, paiements,
                                mandats (homologation, sous une représentation) ; support (mêmes écrans
-                               que /support, sans questionnaire)
+                               que /support, sans questionnaire) ; demarches (catalogue des démarches en
+                               ligne des autres fonctions, ?type= formulaire)
   verifier/                    page publique « Vérifier un document » (code ou QR code), sans compte
   etablissements/              page publique des établissements agréés (?q=, ?departement=), vue publiée seule
   notifications/               toutes les notifications du compte (agents et usagers)
@@ -231,6 +235,10 @@ modules/
                                boucle, retrait d'une direction vide ; comptes.ts : ouverture, affectations
                                datées, suppléances, désactivation, même garde du dernier administrateur
   echeancier/                  tâches de fond d'un pays (cron et pnpm echeancier)
+  demarches/                   autres fonctions (LI, MC, LT, CT, LR, NRS) : regles.ts (pur : forme zod des types,
+                               effet, parties, ce qui manque au dépôt, mode d'ouverture), parametrage.ts (contrôle
+                               en base, versions), demarches.ts (types ouverts, ouverture agent et usager,
+                               formulaire, dépôt, état, liste par fonction), exemple.ts et circuit-exemple.ts
   homologation/                regles.ts (pur : forme zod des réglages, cohérence, durées et montants en clair,
                                session ouverte, pénalités, critères du prix, rubriques modifiées), exemple.ts
                                (valeurs fictives de la maquette), parametrage.ts (contrôle en base : circuits rs,
@@ -347,6 +355,7 @@ pnpm dev                                 # http://localhost:3000
 pnpm echeancier -- --pays bj             # relances, analyses en attente, envois abandonnés, documents à produire
 pnpm modele:publier -- --pays bj --code decision_amm --fonction rs --libelle "…" --fichier infra/modeles/decision_amm.html
 pnpm homologation:exemple -- --pays bj --par admin.essai@siri.invalid [--reglages]   # rôles et circuit d'AMM d'exemple
+pnpm demarches:exemple -- --pays bj --par admin.essai@siri.invalid [--reglages]      # rôles, circuits et types des autres fonctions
 pnpm journal:verifier -- --pays bj       # chaîne du journal intacte ?
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
@@ -1902,3 +1911,34 @@ qu'appeler les server actions).
   - **Parcours navigateur** joué le 10/12/2026 : engagements, volume
     déclaré, fin du papier, campagne et réponse, demande d'un usager prise
     en charge, échangée et résolue, registre, téléphone ; sans erreur.
+- **10/12/2026** (lot 6, #6a) : **socle
+  des démarches des six autres fonctions** (LI, MC, LT, CT, LR, NRS ;
+  migration 0040, `modules/demarches/`, droit `parametrage.demarches`).
+  - **Types de démarches** en réglages versionnés (même écran que
+    l'homologation) : fonction, libellé, effet attendu de la décision,
+    parties (organisation, établissement, produit : requise, facultative,
+    aucune), champs du formulaire, pièces attendues, circuit, ouverture
+    (en ligne par l'usager, à l'agence, d'office). L'effet n'est encore
+    qu'**annoncé** : il s'appliquera fonction par fonction (#6b et suivants).
+  - **Droits** par fonction : `licences`, `marche`, `laboratoire`, `essais`,
+    `liberation`, `systeme`, chacun `.lire` et `.ouvrir` ; nouvelles
+    familles dans `FAMILLES_DROITS`. Écran `/fonctions/[fn]` pour qui lit
+    la fonction ; menu « Autres fonctions ».
+  - **Ouverture** : au portail, sous une représentation, formulaire et pièces
+    à compléter puis dépôt (le déclencheur « démarche déposée » fait avancer
+    le circuit) ; à l'agence, reçue sur papier (canal `hors_plateforme`,
+    complétée et déposée par l'agent) ou d'office (formulaire complet à
+    l'ouverture, le circuit part aussitôt). À l'agence, **l'organisation se
+    déduit de l'établissement** choisi quand elle n'est pas donnée. Une même
+    démarche ne s'ouvre pas deux fois sur un établissement tant que la
+    première est en cours.
+  - **Représentants** : comme pour l'homologation, la représentation d'une
+    organisation suit tous ses dossiers, ceux reçus sur papier compris ;
+    l'usager ne complète que les démarches ouvertes au portail.
+  - **Exemple fictif** : `pnpm demarches:exemple` crée les rôles (agent de
+    chaque fonction, avec leurs droits), publie un circuit par fonction et,
+    avec `--reglages`, les types d'exemple. Journal : `demarche`
+    (ouverture, formulaire, dépôt).
+  - **Parcours navigateur** joué le 10/12/2026 : transfert reçu sur papier
+    (organisation déduite), campagne de prélèvement d'office, ouverture d'un
+    établissement en ligne (5 pièces jointes, dépôt) ; sans erreur.

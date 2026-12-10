@@ -8,6 +8,10 @@ import type { Fonction } from "@/modules/circuits/definition";
 
 export type Declencheur = { code: string; libelle: string };
 
+const DEPOT_DEMARCHE: readonly Declencheur[] = [
+  { code: "demarche_deposee", libelle: "Démarche déposée : formulaire complet, pièces obligatoires jointes" },
+];
+
 export const DECLENCHEURS: Partial<Record<Fonction, readonly Declencheur[]>> = {
   // Une mission couvre un ou plusieurs établissements : sauf le premier, un
   // stade n'est atteint que lorsque tous les établissements y sont parvenus.
@@ -52,6 +56,15 @@ export const DECLENCHEURS: Partial<Record<Fonction, readonly Declencheur[]>> = {
     { code: "acte_signe", libelle: "Acte signé : l'autorisation, son renouvellement, sa variation ou son prix prennent effet" },
     { code: "acte_publie", libelle: "Acte notifié au titulaire, autorisation inscrite au répertoire public" },
   ],
+  // Démarches des six autres fonctions (lot 6, modules/demarches) : le dépôt
+  // fait franchir l'étape initiale ; une démarche ouverte d'office par
+  // l'agence part aussitôt, sans déclencheur.
+  li: DEPOT_DEMARCHE,
+  mc: DEPOT_DEMARCHE,
+  lt: DEPOT_DEMARCHE,
+  ct: DEPOT_DEMARCHE,
+  lr: DEPOT_DEMARCHE,
+  nrs: DEPOT_DEMARCHE,
 };
 
 export function declencheursDe(f: Fonction | string): readonly Declencheur[] {

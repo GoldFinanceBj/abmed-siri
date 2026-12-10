@@ -203,7 +203,10 @@ type DossierDuTitulaire = { id: string; fonction: string; organisation_id: strin
 
 async function representantsDe(sql: Sql, d: DossierDuTitulaire): Promise<ReadonlySet<string> | undefined> {
   if (!FONCTIONS_A_TITULAIRE.has(d.fonction) || !d.organisation_id) return undefined;
-  const [demande] = await sql`select 1 from demande_homologation where dossier_id = ${d.id}`;
+  // Demande d'homologation, ou démarche d'une autre fonction (lot 6) portée par un titulaire.
+  const [demande] = await sql`
+    select 1 from demande_homologation where dossier_id = ${d.id}
+    union all select 1 from demarche where dossier_id = ${d.id}`;
   if (!demande) return undefined;
   const l = await sql<{ compte_id: string }[]>`
     select r.compte_id from representation r join compte c on c.id = r.compte_id

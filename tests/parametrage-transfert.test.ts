@@ -98,7 +98,7 @@ describe.skipIf(!ESSAI_PG_URL)("export et import du paramétrage (base réelle)"
     const e = await exporterParametrage(a, adminA, qui(adminA), JOUR);
     texte = e.texte;
     expect(e.nom).toBe(`parametrage-siri-bj-${JOUR}.json`);
-    expect(e.sections).toEqual(["listes", "jours_feries", "directions", "roles", "modeles", "circuits", "inspection", "homologation", "vigilance"]);
+    expect(e.sections).toEqual(["listes", "jours_feries", "directions", "roles", "modeles", "circuits", "inspection", "homologation", "vigilance", "demarches"]);
     const { fichier, conforme } = lireFichier(e.texte);
     expect(conforme).toBe(true);
     expect(fichier.contenu.circuits!.map((c) => c.code)).toEqual(["essai", "essai_doc"]);

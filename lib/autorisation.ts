@@ -7,6 +7,7 @@ import { aujourdhui } from "@/lib/format";
 import { PAYS, type CodePays, type Espace } from "@/lib/pays";
 import { lireSession } from "@/lib/session";
 import { PROFILS_SUR_DESIGNATION, type Etape } from "@/modules/circuits/definition";
+import { ECRANS, estFonctionDemarche, type FonctionDemarche } from "@/modules/demarches/regles";
 import type { EtapeOuverte, EtatDossier } from "@/modules/circuits/moteur";
 
 // Le point unique de contrôle des droits. Aucune route, aucune page ne lit la
@@ -577,7 +578,7 @@ export type PorteeDossier = {
 };
 
 /** Fonctions où le titulaire est le demandeur : ses représentants suivent ses dossiers. */
-export const FONCTIONS_A_TITULAIRE: ReadonlySet<string> = new Set(["rs"]);
+export const FONCTIONS_A_TITULAIRE: ReadonlySet<string> = new Set(["rs", "li", "mc", "lt", "ct", "lr", "nrs"]);
 
 /** Le compte agit-il comme le demandeur : il l'est ou, pour le dossier d'un titulaire, il le représente à cet instant ? */
 function agitCommeDemandeur(c: Compte, d: { demandeur_id: string | null; representants?: ReadonlySet<string> }): boolean {
@@ -623,7 +624,42 @@ export function peutLireDossier(c: Compte, d: PorteeDossier): boolean {
   if (c.espace === "usagers") return agitCommeDemandeur(c, d);
   // Une mission d'inspection (fonction ri) se lit comme son écran : de quiconque
   // tient un droit de l'inspection (le directeur général y lit les lettres à signer).
-  return peut(c, "dossiers.lire_tous") || intervient(c, d) || (d.fonction === "ri" && peutVoirInspection(c));
+  return (
+    peut(c, "dossiers.lire_tous") ||
+    intervient(c, d) ||
+    (d.fonction === "ri" && peutVoirInspection(c)) ||
+    (!!d.fonction && estFonctionDemarche(d.fonction) && peutVoirFonction(c, d.fonction))
+  );
+}
+
+/** Droit de lecture ou d'ouverture des démarches d'une fonction (licences.lire, marche.ouvrir…). */
+export function droitDeFonction(f: FonctionDemarche, geste: "lire" | "ouvrir"): Droit {
+  return `${ECRANS[f].droits}.${geste}` as Droit;
+}
+
+/** L'écran d'une fonction (lot 6) et tous ses dossiers : qui en a la lecture ou l'ouverture. */
+export function peutVoirFonction(c: Compte, f: FonctionDemarche): boolean {
+  return c.espace === "agents" && (peut(c, droitDeFonction(f, "lire")) || peut(c, droitDeFonction(f, "ouvrir")));
+}
+
+/** Ouvrir une démarche à l'agence (reçue hors plateforme, ou d'office) : le droit d'ouverture de la fonction. */
+export function peutOuvrirDemarche(c: Compte, f: FonctionDemarche): boolean {
+  return c.espace === "agents" && peut(c, droitDeFonction(f, "ouvrir"));
+}
+
+/** Régler les types de démarches des six fonctions (Paramétrage → Démarches). */
+export function peutParametrerDemarches(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "parametrage.demarches");
+}
+
+/**
+ * Compléter une démarche avant son dépôt (formulaire, pièces, dépôt). Au
+ * portail, qui agit pour le demandeur ; reçue sur papier, l'agent qui ouvre
+ * les démarches de la fonction saisit ce que le demandeur a remis.
+ */
+export function peutPreparerDemarche(c: Compte, d: PorteeDossier, canal: CanalDemande, f: FonctionDemarche): boolean {
+  if (c.espace === "usagers") return canal === "portail" && peutDeposerSurDossier(c, d);
+  return canal === "hors_plateforme" && d.statut === "en_cours" && peutOuvrirDemarche(c, f) && peutLireDossier(c, d);
 }
 
 /** Écrire au demandeur : un agent du circuit (pas un simple lecteur) ; le demandeur écrit à l'agence. */

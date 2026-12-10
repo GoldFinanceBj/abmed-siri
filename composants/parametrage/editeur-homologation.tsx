@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type CSSProperties, type ReactNode } from "react";
 import { enregistrerBrouillonHomologationAction } from "@/app/actions/homologation-parametrage";
 import { Icone } from "@/composants/icones";
+import { Carte, Case, Deplacer, ListeChamps, ListePieces, deplacer, type Option } from "@/composants/parametrage/elements";
 import {
   FAMILLES,
   FAMILLES_DELIVRANT,
@@ -12,9 +13,7 @@ import {
   LIBELLES_MESURE,
   NATURES_MESURE,
   LIBELLES_ISSUE,
-  LIBELLES_NATURE,
   LIBELLES_UNITE,
-  NATURES_CHAMP,
   UNITES_DUREE,
   codeDeLibelle,
   montantEnClair,
@@ -22,7 +21,6 @@ import {
   type Famille,
   type NatureMesure,
   type IssueAvis,
-  type NatureChamp,
   type Parametre,
   type UniteDuree,
 } from "@/modules/homologation/regles";
@@ -32,7 +30,6 @@ import {
 // d'un geste ; le serveur contrôle la forme à l'enregistrement et la
 // cohérence à la publication. En lecture seule pour la version en vigueur.
 
-type Option = { code: string; libelle: string };
 type Onglet = "types" | "voies" | "instruction" | "regles" | "sessions";
 
 const ONGLETS: [Onglet, string][] = [
@@ -88,44 +85,6 @@ function ChampDuree({ d, changer, label, off, nul }: { d: Duree | null; changer:
   );
 }
 
-function Deplacer({ i, n, bouger, retirer, off, quoi }: { i: number; n: number; bouger: (de: number, vers: number) => void; retirer?: () => void; off: boolean; quoi: string }) {
-  if (off) return null;
-  return (
-    <span className="et-o">
-      <button type="button" className="mv monte" aria-label={`Monter ${quoi}`} disabled={i === 0} onClick={() => bouger(i, i - 1)}>
-        <Icone n="chevron" s={14} />
-      </button>
-      <button type="button" className="mv descend" aria-label={`Descendre ${quoi}`} disabled={i === n - 1} onClick={() => bouger(i, i + 1)}>
-        <Icone n="chevron" s={14} />
-      </button>
-      {retirer ? (
-        <button type="button" className="mv" aria-label={`Retirer ${quoi}`} onClick={retirer}>
-          <Icone n="croix" s={13} />
-        </button>
-      ) : null}
-    </span>
-  );
-}
-
-function Carte({ kicker, children, aide }: { kicker: string; children: ReactNode; aide?: string }) {
-  return (
-    <div className="v-card boite regle">
-      <div className="v-kicker">{kicker}</div>
-      {children}
-      {aide ? <p className="v-help">{aide}</p> : null}
-    </div>
-  );
-}
-
-function Case({ coche, changer, off, children }: { coche: boolean; changer: (b: boolean) => void; off: boolean; children: ReactNode }) {
-  return (
-    <label className="ins-case">
-      <input type="checkbox" checked={coche} disabled={off} onChange={(e) => changer(e.target.checked)} />
-      {children}
-    </label>
-  );
-}
-
 type ListePoints = "criteres" | "controles_echantillons" | "sections_rapport";
 
 /** Liste ordonnée de points de l'instruction (critères, contrôles, sections) : libellé, code, aide. */
@@ -171,11 +130,6 @@ function Points({ p, cle, quoi, nouveau, max, off, maj }: { p: Parametre; cle: L
       )}
     </>
   );
-}
-
-function deplacer<T>(l: T[], de: number, vers: number) {
-  const [x] = l.splice(de, 1);
-  l.splice(vers, 0, x!);
 }
 
 export function EditeurHomologation({
@@ -412,98 +366,10 @@ export function EditeurHomologation({
         </div>
         <div className="d">
           <Carte kicker="Pièces attendues" aide="Liste de contrôle de l'examen de complétude. Une pièce garde son identité d'une version à l'autre.">
-            <ol className="gr">
-              {t.pieces.map((x, k) => (
-                <li key={x.code} className="gr-l ins-pc" style={{ "--i": k } as CSSProperties}>
-                  <span className="et-n">{k + 1}</span>
-                  <input className="v-input" aria-label={`Pièce ${k + 1}`} value={x.libelle} disabled={off} onChange={(e) => majT((y) => void (y.pieces[k]!.libelle = e.target.value))} />
-                  <Case coche={x.obligatoire} off={off} changer={(b) => majT((y) => void (y.pieces[k]!.obligatoire = b))}>
-                    Obligatoire
-                  </Case>
-                  <Deplacer i={k} n={t.pieces.length} off={off} quoi={`la pièce ${k + 1}`} bouger={(a, b) => majT((y) => deplacer(y.pieces, a, b))} retirer={() => majT((y) => void y.pieces.splice(k, 1))} />
-                  <input
-                    className="v-input ins-pc-a"
-                    aria-label={`Aide pour la pièce ${k + 1}`}
-                    placeholder="Aide au demandeur (facultatif)"
-                    value={x.aide}
-                    disabled={off}
-                    onChange={(e) => majT((y) => void (y.pieces[k]!.aide = e.target.value))}
-                  />
-                </li>
-              ))}
-            </ol>
-            {off || t.pieces.length >= 60 ? null : (
-              <div className="ajouts">
-                <button
-                  type="button"
-                  className="v-btn ghost sm"
-                  onClick={() => majT((y) => void y.pieces.push({ code: codeDeLibelle("Nouvelle pièce", y.pieces.map((z) => z.code)), libelle: "Nouvelle pièce", obligatoire: true, aide: "" }))}
-                >
-                  <Icone n="plus" s={16} /> Pièce
-                </button>
-              </div>
-            )}
+            <ListePieces pieces={t.pieces} off={off} maj={(f) => majT((y) => f(y.pieces))} />
           </Carte>
           <Carte kicker="Champs du formulaire" aide="En plus de l'identification du produit (nom, substances, dosage, forme, titulaire, fabricant), toujours demandée.">
-            {t.champs.length ? (
-              <ol className="gr">
-                {t.champs.map((x, k) => (
-                  <li key={x.code} className="gr-l ins-ch" style={{ "--i": k } as CSSProperties}>
-                    <span className="et-n">{k + 1}</span>
-                    <input className="v-input" aria-label={`Champ ${k + 1}`} value={x.libelle} disabled={off} onChange={(e) => majT((y) => void (y.champs[k]!.libelle = e.target.value))} />
-                    <Deplacer i={k} n={t.champs.length} off={off} quoi={`le champ ${k + 1}`} bouger={(a, b) => majT((y) => deplacer(y.champs, a, b))} retirer={() => majT((y) => void y.champs.splice(k, 1))} />
-                    <span className="ins-ch-o">
-                      <select
-                        className="v-input"
-                        aria-label={`Nature du champ ${k + 1}`}
-                        value={x.nature}
-                        disabled={off}
-                        onChange={(e) =>
-                          majT((y) => {
-                            const c = y.champs[k]!;
-                            c.nature = e.target.value as NatureChamp;
-                            c.liste = c.nature === "liste" ? (c.liste ?? listes[0]?.code ?? null) : null;
-                          })
-                        }
-                      >
-                        {NATURES_CHAMP.map((n) => (
-                          <option key={n} value={n}>
-                            {LIBELLES_NATURE[n]}
-                          </option>
-                        ))}
-                      </select>
-                      {x.nature === "liste" ? (
-                        <select className="v-input ins-c" aria-label={`Liste du champ ${k + 1}`} value={x.liste ?? ""} disabled={off} onChange={(e) => majT((y) => void (y.champs[k]!.liste = e.target.value || null))}>
-                          {listes.map((l) => (
-                            <option key={l.code} value={l.code}>
-                              {l.libelle}
-                            </option>
-                          ))}
-                        </select>
-                      ) : null}
-                      <Case coche={x.obligatoire} off={off} changer={(b) => majT((y) => void (y.champs[k]!.obligatoire = b))}>
-                        Obligatoire
-                      </Case>
-                    </span>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="v-help">Aucun champ en plus.</p>
-            )}
-            {off || t.champs.length >= 60 ? null : (
-              <div className="ajouts">
-                <button
-                  type="button"
-                  className="v-btn ghost sm"
-                  onClick={() =>
-                    majT((y) => void y.champs.push({ code: codeDeLibelle("Nouveau champ", y.champs.map((z) => z.code)), libelle: "Nouveau champ", nature: "texte", liste: null, obligatoire: false, aide: "" }))
-                  }
-                >
-                  <Icone n="plus" s={16} /> Champ
-                </button>
-              </div>
-            )}
+            <ListeChamps champs={t.champs} off={off} listes={listes} vide="Aucun champ en plus." maj={(f) => majT((y) => f(y.champs))} />
           </Carte>
         </div>
       </div>

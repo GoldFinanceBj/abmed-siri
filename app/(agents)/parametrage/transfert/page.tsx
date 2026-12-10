@@ -22,6 +22,7 @@ const UNITES: Record<Section, [string, string]> = {
   inspection: ["version en vigueur des réglages d'inspection", "versions en vigueur des réglages d'inspection"],
   homologation: ["version en vigueur des réglages de l'homologation", "versions en vigueur des réglages de l'homologation"],
   vigilance: ["version en vigueur des réglages de la vigilance", "versions en vigueur des réglages de la vigilance"],
+  demarches: ["version en vigueur des types de démarches", "versions en vigueur des types de démarches"],
 };
 
 export default async function Transfert() {
@@ -38,7 +39,9 @@ export default async function Transfert() {
            (select count(*) from modele_document m where exists (select 1 from modele_version v where v.modele_id = m.id))::int as modeles,
            (select count(*) from circuit_version where statut = 'publiee')::int as circuits,
            (select count(*) from parametre_inspection where statut = 'publiee')::int as inspection,
-           (select count(*) from parametre_homologation where statut = 'publiee')::int as homologation`;
+           (select count(*) from parametre_homologation where statut = 'publiee')::int as homologation,
+           (select count(*) from parametre_vigilance where statut = 'publiee')::int as vigilance,
+           (select count(*) from parametre_demarches where statut = 'publiee')::int as demarches`;
   const autres = (Object.keys(SECTIONS) as Section[]).filter((s) => !sections.includes(s));
 
   return (
@@ -50,8 +53,8 @@ export default async function Transfert() {
         </div>
       </div>
       <p className="v-help par-i">
-        Un fichier ouvert (JSON) emporte le paramétrage : listes, jours fériés, organigramme, rôles et droits, modèles de documents et
-        circuits. Il fait passer un paramétrage éprouvé en recette à la production, ou sert de point de départ à une autre agence. Il ne
+        Un fichier ouvert (JSON) emporte le paramétrage : listes, jours fériés, organigramme, rôles et droits, modèles de documents,
+        circuits et réglages des fonctions. Il fait passer un paramétrage éprouvé en recette à la production, ou sert de point de départ à une autre agence. Il ne
         contient ni compte, ni affectation, ni dossier.
       </p>
       <div className="cal-g">

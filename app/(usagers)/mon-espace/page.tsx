@@ -65,7 +65,7 @@ export default async function MonEspace() {
           </div>
           <div className="cartes">
             {aFaire.map((d, i) => {
-              const lien = d.aDeposer ? `/mon-espace/demandes/${d.numero}` : `/mon-espace/${d.numero}`;
+              const lien = d.aDeposer && d.fonction === "rs" ? `/mon-espace/demandes/${d.numero}` : `/mon-espace/${d.numero}`;
               return (
                 <article key={d.id} className="tc warn" style={{ "--i": i } as CSSProperties} aria-label={`${d.numero}, ${d.objet}`}>
                   <Link href={lien} className="tc-lien" aria-label={`Ouvrir ${d.numero}`} />
@@ -76,7 +76,7 @@ export default async function MonEspace() {
                   <div className="tc-o">{d.objet}</div>
                   <div className="tc-d">
                     <Icone n={d.aDeposer ? "depot" : "horloge"} s={14} />
-                    <span>{d.aDeposer ? "Pièces, formulaire et redevance, puis dépôt" : d.etapeLibelle}</span>
+                    <span>{d.aDeposer ? (d.fonction === "rs" ? "Pièces, formulaire et redevance, puis dépôt" : "Pièces et formulaire, puis dépôt") : d.etapeLibelle}</span>
                   </div>
                   <div className="tc-f">
                     <span className="v-help">Ouverte le {formatDate(d.dateDepot)}</span>

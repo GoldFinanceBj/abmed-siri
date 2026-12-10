@@ -12,6 +12,7 @@ import { PROFILS, PROFILS_USAGERS, type Profil } from "@/modules/administration/
 import { FONCTIONS, controlerDefinition, type Definition } from "@/modules/circuits/definition";
 import { champsDuGabarit, controlerGabarit } from "@/modules/documents/gabarit";
 import { canonique, ecartsDefinition, etatBrouillon, lireBrouillon } from "@/modules/parametrage/circuits";
+import { REGLAGES_DEMARCHES } from "@/modules/demarches/parametrage";
 import { REGLAGES_HOMOLOGATION } from "@/modules/homologation/parametrage";
 import { REGLAGES_INSPECTION } from "@/modules/inspection/parametrage";
 import { REGLAGES_VIGILANCE } from "@/modules/vigilance/parametrage";
@@ -50,11 +51,12 @@ export const SECTIONS = {
   inspection: { libelle: "Réglages de l'inspection", droit: "parametrage.inspection" },
   homologation: { libelle: "Réglages de l'homologation", droit: "parametrage.homologation" },
   vigilance: { libelle: "Réglages de la vigilance", droit: "parametrage.vigilance" },
+  demarches: { libelle: "Démarches des autres fonctions", droit: "parametrage.demarches" },
 } as const satisfies Record<string, { libelle: string; droit: Droit }>;
 
 export type Section = keyof typeof SECTIONS;
 /** Ordre d'application : les circuits citent rôles et modèles, les directions leur parent, les réglages listes et circuits. */
-export const ORDRE: Section[] = ["listes", "jours_feries", "directions", "roles", "modeles", "circuits", "inspection", "homologation", "vigilance"];
+export const ORDRE: Section[] = ["listes", "jours_feries", "directions", "roles", "modeles", "circuits", "inspection", "homologation", "vigilance", "demarches"];
 export const estSection = (x: string): x is Section => Object.hasOwn(SECTIONS, x);
 
 export function sectionsPermises(c: Compte): Section[] {
@@ -105,6 +107,8 @@ const schemaContenu = z.object({
   homologation: z.array(z.object({ version: z.number().int().optional(), contenu: z.unknown() })).max(1).optional(),
   /** La version en vigueur des réglages de la vigilance (une au plus). */
   vigilance: z.array(z.object({ version: z.number().int().optional(), contenu: z.unknown() })).max(1).optional(),
+  /** La version en vigueur des types de démarches des autres fonctions (une au plus). */
+  demarches: z.array(z.object({ version: z.number().int().optional(), contenu: z.unknown() })).max(1).optional(),
 });
 export type Contenu = z.infer<typeof schemaContenu>;
 
@@ -192,6 +196,10 @@ export async function exporterParametrage(sql: Sql, c: Compte, qui: Auteur, jour
     if (voulu.has("vigilance")) {
       contenu.vigilance = [...(await tx<NonNullable<Contenu["vigilance"]>>`
         select numero as version, contenu from parametre_vigilance where statut = 'publiee'`)];
+    }
+    if (voulu.has("demarches")) {
+      contenu.demarches = [...(await tx<NonNullable<Contenu["demarches"]>>`
+        select numero as version, contenu from parametre_demarches where statut = 'publiee'`)];
     }
     return contenu;
   });
@@ -321,7 +329,8 @@ export async function importerParametrage(
           : s === "circuits" ? await importerCircuits(ctx, fichier.contenu.circuits!)
           : s === "inspection" ? await importerReglages(ctx, fichier.contenu.inspection!, REGLAGES_INSPECTION, "Grilles, conclusion, gravité, délais et barèmes")
           : s === "homologation" ? await importerReglages(ctx, fichier.contenu.homologation!, REGLAGES_HOMOLOGATION, "Types de demande, voies, avis, délais et règles")
-          : await importerReglages(ctx, fichier.contenu.vigilance!, REGLAGES_VIGILANCE, "Délais, doublons et imputabilité");
+          : s === "vigilance" ? await importerReglages(ctx, fichier.contenu.vigilance!, REGLAGES_VIGILANCE, "Délais, doublons et imputabilité")
+          : await importerReglages(ctx, fichier.contenu.demarches!, REGLAGES_DEMARCHES, "Types de démarches, circuits, formulaires et pièces");
         b.lignes = r.lignes;
         b.gardes = r.gardes;
         if (s === "roles") retraitAdmin = r.lignes.some((l) => l.details.some((d) => d.includes("administration.roles") && d.startsWith("droit retiré")));
