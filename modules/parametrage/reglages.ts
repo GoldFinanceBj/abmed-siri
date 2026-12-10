@@ -19,7 +19,7 @@ export type Executeur = Sql | Tx;
 export type EtatBrouillon = { erreurs: string[]; avertissements: string[] };
 
 export type Reglages<P> = {
-  table: "parametre_inspection" | "parametre_homologation";
+  table: "parametre_inspection" | "parametre_homologation" | "parametre_vigilance";
   /** Entité du journal et clé du verrou. */
   entite: string;
   schema: { safeParse(x: unknown): { success: true; data: P } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } } };

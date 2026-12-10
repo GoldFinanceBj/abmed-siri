@@ -1,0 +1,38 @@
+import "server-only";
+import type { Sql } from "@/lib/base";
+import * as R from "@/modules/parametrage/reglages";
+import type { EtatBrouillon, Executeur } from "@/modules/parametrage/reglages";
+import type { Auteur } from "@/modules/referentiels/saisie";
+import { controlerParametre, PARAMETRE_EXEMPLE, rubriquesModifiees, schemaParametre, type Parametre } from "@/modules/vigilance/regles";
+
+// Réglages de la vigilance (droit parametrage.vigilance, vérifié par
+// l'appelant), versionnés au patron commun : un cas garde la version en
+// vigueur à sa réception (délais).
+
+export type EtatParametrage = R.EtatParametrage<Parametre>;
+
+async function controlerBrouillon(_sql: Executeur, brut: unknown): Promise<EtatBrouillon & { parametre: Parametre | null }> {
+  const ctl = controlerParametre(brut);
+  return ctl.ok ? { erreurs: [], avertissements: [], parametre: ctl.parametre } : { erreurs: ctl.erreurs, avertissements: [], parametre: null };
+}
+
+export const REGLAGES_VIGILANCE: R.Reglages<Parametre> = {
+  table: "parametre_vigilance",
+  entite: "vigilance",
+  schema: schemaParametre,
+  exemple: PARAMETRE_EXEMPLE,
+  controler: controlerBrouillon,
+  rubriques: rubriquesModifiees,
+};
+
+export const etatParametrage = (sql: Sql) => R.etatParametrage(sql, REGLAGES_VIGILANCE);
+export const parametreEnVigueur = (sql: Executeur) => R.parametreEnVigueur(sql, REGLAGES_VIGILANCE);
+/** La version d'un cas, ou celle en vigueur, ou l'exemple si aucune n'est publiée. */
+export async function parametreDuCas(sql: Executeur, id: string | null): Promise<{ id: string | null; parametre: Parametre }> {
+  const v = id ? await R.parametreVersion(sql, REGLAGES_VIGILANCE, id) : await parametreEnVigueur(sql);
+  return v ? { id: v.id, parametre: v.parametre } : { id: null, parametre: PARAMETRE_EXEMPLE };
+}
+export const ouvrirBrouillon = (sql: Sql, qui: Auteur) => R.ouvrirBrouillon(sql, REGLAGES_VIGILANCE, qui);
+export const enregistrerBrouillon = (sql: Sql, numeroLu: number, brut: unknown) => R.enregistrerBrouillon(sql, REGLAGES_VIGILANCE, numeroLu, brut);
+export const abandonnerBrouillon = (sql: Sql, qui: Auteur, numeroLu: number) => R.abandonnerBrouillon(sql, REGLAGES_VIGILANCE, qui, numeroLu);
+export const publierBrouillon = (sql: Sql, qui: Auteur, numeroLu: number) => R.publierBrouillon(sql, REGLAGES_VIGILANCE, qui, numeroLu);

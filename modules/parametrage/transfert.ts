@@ -14,6 +14,7 @@ import { champsDuGabarit, controlerGabarit } from "@/modules/documents/gabarit";
 import { canonique, ecartsDefinition, etatBrouillon, lireBrouillon } from "@/modules/parametrage/circuits";
 import { REGLAGES_HOMOLOGATION } from "@/modules/homologation/parametrage";
 import { REGLAGES_INSPECTION } from "@/modules/inspection/parametrage";
+import { REGLAGES_VIGILANCE } from "@/modules/vigilance/parametrage";
 import type { Reglages } from "@/modules/parametrage/reglages";
 import { LISTES, estListe } from "@/modules/parametrage/listes";
 import type { Auteur } from "@/modules/referentiels/saisie";
@@ -48,11 +49,12 @@ export const SECTIONS = {
   circuits: { libelle: "Circuits", droit: "parametrage.circuits" },
   inspection: { libelle: "Réglages de l'inspection", droit: "parametrage.inspection" },
   homologation: { libelle: "Réglages de l'homologation", droit: "parametrage.homologation" },
+  vigilance: { libelle: "Réglages de la vigilance", droit: "parametrage.vigilance" },
 } as const satisfies Record<string, { libelle: string; droit: Droit }>;
 
 export type Section = keyof typeof SECTIONS;
 /** Ordre d'application : les circuits citent rôles et modèles, les directions leur parent, les réglages listes et circuits. */
-export const ORDRE: Section[] = ["listes", "jours_feries", "directions", "roles", "modeles", "circuits", "inspection", "homologation"];
+export const ORDRE: Section[] = ["listes", "jours_feries", "directions", "roles", "modeles", "circuits", "inspection", "homologation", "vigilance"];
 export const estSection = (x: string): x is Section => Object.hasOwn(SECTIONS, x);
 
 export function sectionsPermises(c: Compte): Section[] {
@@ -101,6 +103,8 @@ const schemaContenu = z.object({
   inspection: z.array(z.object({ version: z.number().int().optional(), contenu: z.unknown() })).max(1).optional(),
   /** La version en vigueur des réglages de l'homologation (une au plus). */
   homologation: z.array(z.object({ version: z.number().int().optional(), contenu: z.unknown() })).max(1).optional(),
+  /** La version en vigueur des réglages de la vigilance (une au plus). */
+  vigilance: z.array(z.object({ version: z.number().int().optional(), contenu: z.unknown() })).max(1).optional(),
 });
 export type Contenu = z.infer<typeof schemaContenu>;
 
@@ -184,6 +188,10 @@ export async function exporterParametrage(sql: Sql, c: Compte, qui: Auteur, jour
     if (voulu.has("homologation")) {
       contenu.homologation = [...(await tx<NonNullable<Contenu["homologation"]>>`
         select numero as version, contenu from parametre_homologation where statut = 'publiee'`)];
+    }
+    if (voulu.has("vigilance")) {
+      contenu.vigilance = [...(await tx<NonNullable<Contenu["vigilance"]>>`
+        select numero as version, contenu from parametre_vigilance where statut = 'publiee'`)];
     }
     return contenu;
   });
@@ -312,7 +320,8 @@ export async function importerParametrage(
           : s === "modeles" ? await importerModeles(ctx, fichier.contenu.modeles!)
           : s === "circuits" ? await importerCircuits(ctx, fichier.contenu.circuits!)
           : s === "inspection" ? await importerReglages(ctx, fichier.contenu.inspection!, REGLAGES_INSPECTION, "Grilles, conclusion, gravité, délais et barèmes")
-          : await importerReglages(ctx, fichier.contenu.homologation!, REGLAGES_HOMOLOGATION, "Types de demande, voies, avis, délais et règles");
+          : s === "homologation" ? await importerReglages(ctx, fichier.contenu.homologation!, REGLAGES_HOMOLOGATION, "Types de demande, voies, avis, délais et règles")
+          : await importerReglages(ctx, fichier.contenu.vigilance!, REGLAGES_VIGILANCE, "Délais, doublons et imputabilité");
         b.lignes = r.lignes;
         b.gardes = r.gardes;
         if (s === "roles") retraitAdmin = r.lignes.some((l) => l.details.some((d) => d.includes("administration.roles") && d.startsWith("droit retiré")));
@@ -981,7 +990,7 @@ async function importerCircuits(ctx: Ctx, elements: NonNullable<Contenu["circuit
   return { lignes, gardes: base.filter((c) => !vus.has(c.code) && c.numero !== null).length };
 }
 
-// ── Réglages versionnés (inspection, homologation) ─────────────────────
+// ── Réglages versionnés (inspection, homologation, vigilance) ─────────────────────
 
 async function importerReglages<P>(ctx: Ctx, elements: { version?: number; contenu: unknown }[], r: Reglages<P>, libelle: string): Promise<Resultat> {
   const { tx } = ctx;

@@ -21,6 +21,7 @@ const UNITES: Record<Section, [string, string]> = {
   circuits: ["circuit (version en vigueur)", "circuits (version en vigueur)"],
   inspection: ["version en vigueur des réglages d'inspection", "versions en vigueur des réglages d'inspection"],
   homologation: ["version en vigueur des réglages de l'homologation", "versions en vigueur des réglages de l'homologation"],
+  vigilance: ["version en vigueur des réglages de la vigilance", "versions en vigueur des réglages de la vigilance"],
 };
 
 export default async function Transfert() {

@@ -1369,3 +1369,36 @@ qu'appeler les server actions).
   Rappels : une AMM ne se dépose que pendant une session de dépôt
   (`sessions: true`) ; la commission reconnaît ses dossiers par
   `instance.role_secretariat`.
+- **10/12/2026** (lot 4, #76a) : **cas de vigilance** (migration 0030,
+  `modules/vigilance/`). La vigilance de l'ABMed n'est pas encore
+  cartographiée (VIG-10, sprint 0) : ce qui suit est une **hypothèse de
+  travail à revoir avec l'ABMed**, et tout ce qui peut varier est un réglage.
+  - **Table propre** `cas_vigilance` (pas le cœur dossier + circuit : un cas
+    n'a ni déposant ni décision) ; contenu en **versions immuables**
+    (`cas_version` : déclaration, compléments du déclarant ou de l'agence,
+    E2B), évaluations et gestes en ajout seul, réception figée, cas fusionné
+    ou non retenu définitif. Éléments ICH E2B(R3) ; gravité selon ICH E2A ;
+    critères minimaux d'un cas valide selon ICH E2D (affichés, pas
+    bloquants) ; codage MedDRA facultatif (licence à obtenir).
+  - **Entrées** : formulaire public sans compte (numéro « VIG AAAA-NNNN »
+    et code de suivi, dont seule l'empreinte est gardée ; cinq envois par
+    heure et par adresse ; piège à robots), saisie par un agent (courrier,
+    courriel, téléphone, sur place, fiche), portail du titulaire (avec une
+    représentation de l'organisation).
+  - **Circuit** : à trier → (information demandée) → évaluation → clos ;
+    non retenu ou fusionné (doublon) au tri. Délais en jours calendaires
+    (réglages `parametre_vigilance` : tri 2 j, évaluation 7 j si grave,
+    30 j sinon, réponse du déclarant 15 j ; doublons cherchés sur 30 j) ;
+    l'échéancier prévient une fois d'un tri ou d'une évaluation en retard.
+    L'évaluation porte sur la **dernière version** (revérifiée) : chaque
+    effet codé, chaque couple produit suspect × effet imputé (catégories
+    OMS-UMC par défaut, modifiables) ; la clôture l'exige ; une information
+    nouvelle rouvre un cas clos.
+  - **Données personnelles** : nom et coordonnées du déclarant visibles du
+    seul trieur et des évaluateurs ; jamais au journal, dans une
+    notification ni dans un échange E2B.
+  - **Droits nouveaux, à attribuer** : `vigilance.lire`, `vigilance.saisir`,
+    `vigilance.trier`, `vigilance.evaluer`, `parametrage.vigilance`. Un
+    évaluateur évalue les cas qui lui sont désignés (ou qu'il prend), ou
+    ceux de qui il supplée. Réglages publiables, exportables avec le reste
+    du paramétrage.

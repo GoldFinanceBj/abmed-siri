@@ -33,6 +33,7 @@ export type Action =
   | "commission"
   | "paiement"
   | "representation"
+  | "vigilance"
   | "export";
 
 export const LIBELLES_ACTION: Record<string, string> = {
@@ -66,6 +67,7 @@ export const LIBELLES_ACTION: Record<string, string> = {
   commission: "Commission (instances, mandats, séances, avis)",
   paiement: "Paiement",
   representation: "Représentation d'un titulaire",
+  vigilance: "Vigilance (cas)",
   export: "Export",
 };
 

@@ -238,6 +238,30 @@ export function peutInstruireSignalement(c: Compte, designe: string | null): boo
 }
 
 /**
+ * Vigilance (VIG-01 à VIG-04) : les cas se lisent avec un droit de la
+ * vigilance ; les coordonnées du déclarant, seulement avec celui de trier ou
+ * d'évaluer. Le trieur décide de la validité et désigne l'évaluateur ;
+ * l'évaluateur désigné (n'importe quel évaluateur tant que personne ne l'est)
+ * évalue et clôt.
+ */
+export function peutVoirVigilance(c: Compte): boolean {
+  return c.espace === "agents" && (["vigilance.lire", "vigilance.saisir", "vigilance.trier", "vigilance.evaluer"] as const).some((d) => peut(c, d));
+}
+export function peutSaisirCas(c: Compte): boolean {
+  return c.espace === "agents" && (peut(c, "vigilance.saisir") || peut(c, "vigilance.trier") || peut(c, "vigilance.evaluer"));
+}
+export function peutVoirDeclarant(c: Compte): boolean {
+  return c.espace === "agents" && (peut(c, "vigilance.trier") || peut(c, "vigilance.evaluer"));
+}
+export function peutTrierCas(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "vigilance.trier");
+}
+export function peutEvaluerCas(c: Compte, evaluateur: string | null): boolean {
+  if (c.espace !== "agents" || !peut(c, "vigilance.evaluer")) return false;
+  return evaluateur === null || evaluateur === c.id || c.supplee.includes(evaluateur);
+}
+
+/**
  * Contrôle technique à l'importation (IP-POS-0002) : l'inspection voit les
  * demandes et saisit celles reçues hors ligne ; la direction de l'inspection
  * (ou qui programme les missions) programme par le risque ; l'inspecteur
