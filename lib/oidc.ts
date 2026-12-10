@@ -4,8 +4,9 @@ import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 import { z } from "zod";
 
 // Client OpenID Connect (code d'autorisation + PKCE), face au Keycloak du pays
-// (TEC-05). Keycloak porte l'identité : mot de passe, double facteur,
-// verrouillage, révocation. SIRI ne voit jamais un mot de passe ; il reçoit
+// (TEC-05). Keycloak porte l'identité : connexion par lien envoyé par courriel
+// (extension SIRI, infra/keycloak/lien-magique), double facteur, verrouillage,
+// révocation. SIRI ne voit jamais de secret d'authentification ; il reçoit
 // un jeton d'identité signé, qu'il vérifie (émetteur, audience, nonce,
 // signature par les clés publiées), puis ouvre sa propre session.
 
@@ -76,18 +77,35 @@ export function urlAutorisation(
 
 export type Identite = {
   sub: string;
+  /** Session Keycloak (claim « sid ») : la révocation par Keycloak la désigne. */
+  sid: string | null;
   courriel: string;
   prenom: string | null;
   nom: string | null;
   acr: string | null;
 };
 
-/** Échange le code contre les jetons et vérifie le jeton d'identité. */
+const ALGORITHMES = ["RS256", "PS256", "ES256"];
+
+function clesDe(d: Decouverte) {
+  let jwks = jeuxDeCles.get(d.jwks_uri);
+  if (!jwks) {
+    jwks = createRemoteJWKSet(new URL(d.jwks_uri));
+    jeuxDeCles.set(d.jwks_uri, jwks);
+  }
+  return jwks;
+}
+
+/**
+ * Échange le code contre les jetons et vérifie le jeton d'identité. Celui-ci
+ * est rendu aussi : il désigne la session à fermer chez Keycloak à la
+ * déconnexion (id_token_hint).
+ */
 export async function echangerCode(
   d: Decouverte,
   c: Client,
   p: { code: string; retour: string; verificateur: string; nonce: string },
-): Promise<Identite> {
+): Promise<{ identite: Identite; idToken: string }> {
   const r = await fetch(d.token_endpoint, {
     method: "POST",
     cache: "no-store",
@@ -104,18 +122,13 @@ export async function echangerCode(
   });
   if (!r.ok) throw new Error(`Échange du code refusé (${r.status}).`);
   const jetons = z.object({ id_token: z.string().min(20) }).parse(await r.json());
-  let jwks = jeuxDeCles.get(d.jwks_uri);
-  if (!jwks) {
-    jwks = createRemoteJWKSet(new URL(d.jwks_uri));
-    jeuxDeCles.set(d.jwks_uri, jwks);
-  }
-  const { payload } = await jwtVerify(jetons.id_token, jwks, {
+  const { payload } = await jwtVerify(jetons.id_token, clesDe(d), {
     issuer: d.issuer,
     audience: c.client,
-    algorithms: ["RS256", "PS256", "ES256"],
+    algorithms: ALGORITHMES,
     maxTokenAge: "10 minutes",
   });
-  return lireIdentite(payload, p.nonce, c.acr);
+  return { identite: lireIdentite(payload, p.nonce, c.acr), idToken: jetons.id_token };
 }
 
 export function lireIdentite(payload: JWTPayload, nonce: string, acrExige?: string): Identite {
@@ -126,5 +139,47 @@ export function lireIdentite(payload: JWTPayload, nonce: string, acrExige?: stri
   const acr = typeof payload.acr === "string" ? payload.acr : null;
   if (acrExige && acr !== acrExige) throw new Error("Double facteur non présenté.");
   const texte = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
-  return { sub: payload.sub, courriel, prenom: texte(payload.given_name), nom: texte(payload.family_name), acr };
+  return { sub: payload.sub, sid: texte(payload.sid), courriel, prenom: texte(payload.given_name), nom: texte(payload.family_name), acr };
+}
+
+/** Adresse de fin de session chez Keycloak : le jeton d'identité désigne la session, sans page de confirmation. */
+export function urlFinDeSession(d: Decouverte, c: Client, p: { idToken?: string | null; retour: string }): string | null {
+  if (!d.end_session_endpoint) return null;
+  const u = new URL(d.end_session_endpoint);
+  u.search = new URLSearchParams({
+    client_id: c.client,
+    post_logout_redirect_uri: p.retour,
+    ...(p.idToken ? { id_token_hint: p.idToken } : {}),
+  }).toString();
+  return u.toString();
+}
+
+const EVENEMENT_FERMETURE = "http://schemas.openid.net/event/backchannel-logout";
+
+/**
+ * Contenu d'un jeton de fermeture (OpenID Connect Back-Channel Logout 1.0,
+ * § 2.6) : l'événement de fermeture, pas de nonce, et une session (sid) ou
+ * une personne (sub) désignée.
+ */
+export function lireFermeture(payload: JWTPayload): { sub: string | null; sid: string | null } {
+  const evenements = payload.events;
+  if (!evenements || typeof evenements !== "object" || !(EVENEMENT_FERMETURE in evenements)) {
+    throw new Error("Jeton de fermeture sans événement de fermeture.");
+  }
+  if ("nonce" in payload) throw new Error("Jeton de fermeture avec un nonce : refusé.");
+  const sub = typeof payload.sub === "string" && payload.sub ? payload.sub : null;
+  const sid = typeof payload.sid === "string" && payload.sid ? payload.sid : null;
+  if (!sub && !sid) throw new Error("Jeton de fermeture sans session ni personne.");
+  return { sub, sid };
+}
+
+/** Vérifie un jeton de fermeture envoyé par Keycloak (signature, émetteur, audience, fraîcheur). */
+export async function verifierFermeture(d: Decouverte, c: Client, jeton: string): Promise<{ sub: string | null; sid: string | null }> {
+  const { payload } = await jwtVerify(jeton, clesDe(d), {
+    issuer: d.issuer,
+    audience: c.client,
+    algorithms: ALGORITHMES,
+    maxTokenAge: "5 minutes",
+  });
+  return lireFermeture(payload);
 }

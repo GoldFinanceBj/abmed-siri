@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ajouterJoursOuvres, joursOuvresEntre, retrancherJoursOuvres, estOuvre } from "@/modules/circuits/jours-ouvres";
-import { controlerDefinition, planifier } from "@/modules/circuits/definition";
-import { CIRCUIT_ESSAI } from "@/tests/donnees-essai";
+import { actionsManuelles, controlerDefinition, planifier } from "@/modules/circuits/definition";
+import { CIRCUIT_ESSAI, CIRCUIT_MISSION_ESSAI } from "@/tests/donnees-essai";
 
 // Fériés fictifs : le calendrier réel est paramétré par l'agence.
 const FERIES = new Set(["2027-01-01", "2027-01-10", "2027-04-05"]);
@@ -51,6 +51,24 @@ describe("définition d'un circuit", () => {
       expect(r.erreurs.join("\n")).toMatch(/orpheline.*jamais atteinte/);
       expect(r.erreurs.join("\n")).toMatch(/étape finale n'a pas de suite/);
     }
+  });
+
+  it("une suite qui avance d'elle-même : ni motif obligatoire, ni document, un seul déclencheur par étape", () => {
+    const r = controlerDefinition({
+      ...CIRCUIT_ESSAI,
+      transitions: CIRCUIT_ESSAI.transitions.map((t, i) =>
+        i === 0 ? { ...t, declencheur: "visites_closes", motif: "obligatoire", documents: ["lettre"] } : t.de === CIRCUIT_ESSAI.transitions[0]!.de ? { ...t, declencheur: "visites_closes" } : t,
+      ),
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      const e = r.erreurs.join("\n");
+      expect(e).toMatch(/franchie d'elle-même, elle ne peut pas exiger de motif/);
+      expect(e).toMatch(/ne produit pas de document/);
+      expect(e).toMatch(/« recevabilite » : deux suites suivent le même déclencheur/);
+    }
+    const manuelles = actionsManuelles({ ...CIRCUIT_MISSION_ESSAI, transitions: [...CIRCUIT_MISSION_ESSAI.transitions, { de: "cloture", vers: "close", action: "forcer", libelle: "Clore sans attendre", motif: "obligatoire", documents: [] }] }, "cloture");
+    expect(manuelles.map((t) => t.action)).toEqual(["forcer"]);
   });
 
   it("refuse une étape d'agence sans rôle et une boucle sans issue", () => {

@@ -1,12 +1,13 @@
 {
   "realm": "bj-usagers",
   "enabled": true,
+  "loginTheme": "siri",
   "displayName": "SIRI ABMed — usagers",
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
   "registrationAllowed": true,
   "registrationEmailAsUsername": true,
-  "resetPasswordAllowed": true,
+  "resetPasswordAllowed": false,
   "rememberMe": false,
   "bruteForceProtected": true,
   "failureFactor": 5,
@@ -44,25 +45,113 @@
       "frontchannelLogout": false,
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:3000/connexion"
+        "post.logout.redirect.uris": "http://localhost:3000/connexion",
+        "backchannel.logout.url": "http://host.docker.internal:3000/api/auth/fermeture/usagers",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.revoke.offline.tokens": "false"
       }
     }
   ],
   "users": [
     {
+      "id": "0b6e1f0a-0000-4000-8000-000000000003",
       "username": "usager.essai@siri.invalid",
       "email": "usager.essai@siri.invalid",
       "emailVerified": true,
       "enabled": true,
       "firstName": "Ursule",
-      "lastName": "Essai",
-      "credentials": [
+      "lastName": "Essai"
+    }
+  ],
+  "smtpServer": {
+    "host": "mailpit",
+    "port": "1025",
+    "from": "siri@siri.invalid",
+    "fromDisplayName": "SIRI ABMed",
+    "replyTo": "",
+    "ssl": "false",
+    "starttls": "false",
+    "auth": "false"
+  },
+  "authenticationFlows": [
+    {
+      "alias": "siri lien magique",
+      "description": "Connexion par lien envoyé par courriel (extension SIRI), puis double facteur s'il est configuré.",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
         {
-          "type": "password",
-          "value": "essai-usager-2026",
-          "temporary": false
+          "authenticator": "auth-cookie",
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "authenticatorFlow": false,
+          "userSetupAllowed": false
+        },
+        {
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "authenticatorFlow": true,
+          "flowAlias": "siri lien magique formulaires",
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "siri lien magique formulaires",
+      "description": "Lien magique puis double facteur.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "siri-lien-magique",
+          "authenticatorConfig": "siri lien magique usagers",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "authenticatorFlow": false,
+          "userSetupAllowed": false
+        },
+        {
+          "requirement": "CONDITIONAL",
+          "priority": 20,
+          "authenticatorFlow": true,
+          "flowAlias": "siri double facteur",
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "siri double facteur",
+      "description": "Code à usage unique, pour qui l'a configuré.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-configured",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "authenticatorFlow": false,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "authenticatorFlow": false,
+          "userSetupAllowed": false
         }
       ]
     }
-  ]
+  ],
+  "authenticatorConfig": [
+    {
+      "alias": "siri lien magique usagers",
+      "config": {
+        "creer-si-inconnu": "true"
+      }
+    }
+  ],
+  "browserFlow": "siri lien magique"
 }

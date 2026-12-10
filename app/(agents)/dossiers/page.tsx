@@ -1,16 +1,15 @@
 import Link from "next/link";
 import { Coquille } from "@/composants/coquille";
+import { TableDossiers } from "@/composants/dossier/table-dossiers";
 import { Icone } from "@/composants/icones";
-import { exigerCompte } from "@/lib/autorisation";
+import { exigerCompte, peutOuvrirDemandeHorsPlateforme } from "@/lib/autorisation";
 import { base } from "@/lib/base";
-import { aujourdhui, formatDate } from "@/lib/format";
+import { aujourdhui } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
-import { feriesDuPays, situation } from "@/modules/circuits/corbeille";
+import { feriesDuPays } from "@/modules/circuits/corbeille";
 import { dossiersVisibles, type FiltreDossiers } from "@/modules/dossiers/liste";
 
 export const metadata = { title: "Dossiers · SIRI" };
-
-const TAG = { crit: "t-alerte", warn: "t-warn", cours: "t-cours", neutre: "t-neutre", fait: "t-fait", reserve: "t-reserve" } as const;
 
 export default async function Dossiers({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
   const compte = await exigerCompte("agents");
@@ -26,54 +25,24 @@ export default async function Dossiers({ searchParams }: { searchParams: Promise
           <div className="v-kicker">Dossiers que vous pouvez ouvrir</div>
           <h1 className="titre">Dossiers</h1>
         </div>
-        <div className="chips">
-          <Link className="chip" href="/dossiers" aria-pressed={filtre === "en_cours"}>
-            En cours
-          </Link>
-          <Link className="chip" href="/dossiers?f=termines" aria-pressed={filtre === "termines"}>
-            Terminés
-          </Link>
+        <div className="ref-g">
+          {peutOuvrirDemandeHorsPlateforme(compte) ? (
+            <Link className="v-btn" href="/dossiers/nouvelle">
+              <Icone n="plus" s={18} /> Demande reçue hors plateforme
+            </Link>
+          ) : null}
         </div>
       </div>
+      <div className="chips ref-f">
+        <Link className="chip" href="/dossiers" aria-pressed={filtre === "en_cours"}>
+          En cours
+        </Link>
+        <Link className="chip" href="/dossiers?f=termines" aria-pressed={filtre === "termines"}>
+          Terminés
+        </Link>
+      </div>
       {liste.length ? (
-        <div className="v-card tab-w">
-          <table className="t">
-            <thead>
-              <tr>
-                <th>Dossier</th>
-                <th>Étape</th>
-                <th>Chez</th>
-                <th>Échéance</th>
-                <th>Déposé le</th>
-              </tr>
-            </thead>
-            <tbody>
-              {liste.map((d) => {
-                const s = d.statut === "en_cours" ? situation(d.echeance, jour, feries) : null;
-                const chez =
-                  d.statut !== "en_cours"
-                    ? "—"
-                    : d.acteur === "demandeur"
-                      ? "Demandeur"
-                      : d.attribueNom ?? (d.roleCode && compte.roles.includes(d.roleCode) ? "Votre équipe" : "Autre équipe");
-                return (
-                  <tr key={d.id} className="clic">
-                    <td>
-                      <Link href={`/dossiers/${d.numero}`} className="t-dos t-lien">
-                        <b>{d.numero}</b>
-                        <span>{d.objet}</span>
-                      </Link>
-                    </td>
-                    <td>{d.statut === "en_cours" ? d.etapeLibelle : d.statut === "abandonne" ? "Abandonné" : d.etapeLibelle}</td>
-                    <td className="nw">{chez}</td>
-                    <td className="nw">{s ? <span className={`v-tag ${TAG[s.niveau]}`}>{s.reste}</span> : "—"}</td>
-                    <td className="nw">{formatDate(d.dateDepot)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <TableDossiers liste={liste} roles={compte.roles} jour={jour} feries={feries} />
       ) : (
         <div className="vide-c">
           <Icone n="dossiers" s={28} w={2} />

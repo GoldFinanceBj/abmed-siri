@@ -1,0 +1,24 @@
+<h1>Décision d'approbation d'une variation</h1>
+
+<p>Le Directeur général de l'{{agence.nom}},</p>
+
+<p>Vu l'{{acte.autorisation}} n° {{acte.numero}} délivrée le {{acte.delivree_le}} à {{organisation.raison_sociale}} pour le médicament {{produit.nom}} ;</p>
+<p>Vu la demande de variation n° {{dossier.numero}} déposée le {{dossier.date_depot}} ;</p>
+<p>Vu l'avis « {{acte.avis}} » de la {{acte.instance}}, en sa séance du {{acte.seance}} ;</p>
+
+<h2>Décide</h2>
+
+<p><b>Article 1.</b> La variation suivante de l'{{acte.sigle}} n° <b>{{acte.numero}}</b> est approuvée :</p>
+
+<table>
+  <tr><th>Nature de la variation</th><td>{{acte.variation}}</td></tr>
+  <tr><th>Objet</th><td style="white-space:pre-line">{{acte.objet}}</td></tr>
+</table>
+
+<p><b>Article 2.</b> Les autres termes de l'autorisation, et sa validité jusqu'au {{acte.expire_le}}, sont inchangés.</p>
+
+<p><b>Article 3.</b> La présente décision est notifiée au titulaire.</p>
+
+<p>Observations : {{acte.observations}}</p>
+
+<p style="margin-top:14mm;text-align:right">Le Directeur général</p>

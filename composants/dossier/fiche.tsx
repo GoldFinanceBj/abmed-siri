@@ -2,16 +2,21 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { Avatar } from "@/composants/avatar";
 import { AttributionEtape, FormulaireMessage, IssuesEtape } from "@/composants/dossier/gestes";
+import { DocumentsDossier } from "@/composants/dossier/documents";
+import { PiecesDossier } from "@/composants/dossier/pieces";
 import { Icone } from "@/composants/icones";
-import { peut, peutAgirSurEtape, peutEcrireSurDossier, type Compte } from "@/lib/autorisation";
+import { peut, peutAgirSurEtape, peutEcrireSurDossier, rolesOuverts, type Compte } from "@/lib/autorisation";
 import { formatDate, formatHorodatage } from "@/lib/format";
 import { LIBELLES_ACTION } from "@/lib/journal";
 import type { Pays } from "@/lib/pays";
+import { libelleDeclencheur } from "@/modules/circuits/declencheurs";
 import type { Etape } from "@/modules/circuits/definition";
 import { situation, type Niveau } from "@/modules/circuits/corbeille";
 import { joursOuvresEntre } from "@/modules/circuits/jours-ouvres";
-import type { EtapeOuverte } from "@/modules/circuits/moteur";
-import type { Fiche, LigneEtape, LigneJournal, Message } from "@/modules/dossiers/fiche";
+import type { ModeleDisponible } from "@/modules/documents/documents";
+import type { DocumentVisible } from "@/modules/documents/gestes";
+import { ouverteDe, type Fiche, type LigneEtape, type LigneJournal, type Message } from "@/modules/dossiers/fiche";
+import type { Piece } from "@/modules/ged/pieces";
 
 // La fiche d'un dossier, d'après l'écran « Dossier » de la maquette validée :
 // bandeau d'étape (où il en est, chez qui, ce que l'on peut faire), puis le
@@ -20,6 +25,7 @@ import type { Fiche, LigneEtape, LigneJournal, Message } from "@/modules/dossier
 // demandeur ne voit ni le nom des agents, ni leurs motifs internes, ni le journal.
 
 export type Vue = "agent" | "usager";
+export type Onglet = "processus" | "pieces" | "documents" | "journal";
 
 export type ProprietesFiche = {
   compte: Compte;
@@ -28,13 +34,24 @@ export type ProprietesFiche = {
   jour: string;
   feries: ReadonlySet<string>;
   vue: Vue;
-  onglet: "processus" | "journal";
+  onglet: Onglet;
   /** Adresse de la fiche, pour les onglets. */
   adresse: string;
   messages: Message[];
   journal: LigneJournal[];
   /** Agents qui tiennent le rôle de l'étape ouverte (attribution). */
   porteurs: { id: string; nom: string }[];
+  pieces: Piece[];
+  peutDeposer: boolean;
+  documents: DocumentVisible[];
+  /** Modèles que ce compte peut produire à la demande. */
+  modeles: ModeleDisponible[];
+  /** Libellés des modèles que les issues de l'étape ouverte produiront. */
+  libellesModeles: ReadonlyMap<string, string>;
+  /** Encart propre à la fonction (homologation : demande, redevance, quittance, instruction). */
+  encart?: React.ReactNode;
+  /** Accès par désignation (expert, membre d'instance) : pas de journal. */
+  sansJournal?: boolean;
 };
 
 const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
@@ -72,10 +89,6 @@ function auteur(p: ProprietesFiche, e: LigneEtape): string {
   return e.parNom;
 }
 
-function ouverteDe(e: LigneEtape): EtapeOuverte {
-  return { id: e.id, etape_code: e.code, role_code: e.roleCode, acteur: e.acteur, attribue_a: e.attribueA, date_entree: e.dateEntree };
-}
-
 function avancement(entree: string, echeance: string, jour: string, feries: ReadonlySet<string>): number {
   const total = joursOuvresEntre(entree, echeance, feries);
   if (total <= 0) return jour >= echeance ? 1 : 0;
@@ -98,7 +111,7 @@ function Bandeau({ p }: { p: ProprietesFiche }) {
   const fin = f.suite.find((e) => e.finale) ?? (finale ? { libelle: finale.libelle } : undefined);
   const n = faites.length + (o ? 1 : 0) + suite.length;
   const rang = faites.length + 1;
-  const moi = o ? peutAgirSurEtape(p.compte, { demandeur_id: f.demandeurId }, o.etape, ouverteDe(o.ligne)) : false;
+  const moi = o ? peutAgirSurEtape(p.compte, f.portee, o.etape, ouverteDe(o.ligne)) : false;
   const etat = !o ? "fini" : o.etape.acteur === "demandeur" ? "attente" : moi ? "moi" : "ailleurs";
   const sit = o?.ligne.echeance ? situation(o.ligne.echeance, p.jour, p.feries) : null;
   const qui = o ? chez(p, o.etape.acteur, o.etape.role, o.ligne.attribueNom) : "";
@@ -137,15 +150,16 @@ function Bandeau({ p }: { p: ProprietesFiche }) {
               <b>{sit.reste}</b>
             </span>
           ) : null}
-          {moi && o ? (
+          {moi && o && o.transitions.some((t) => !t.declencheur) ? (
             <IssuesEtape
               dossier={f.id}
               etape={o.ligne.code}
-              issues={o.transitions.map((t) => ({
+              issues={o.transitions.filter((t) => !t.declencheur).map((t) => ({
                 action: t.action,
                 libelle: t.libelle,
                 motif: t.motif,
                 vers: f.definition.etapes.find((x) => x.code === t.vers)?.libelle ?? t.vers,
+                documents: t.documents.map((c) => p.libellesModeles.get(c) ?? c),
               }))}
             />
           ) : null}
@@ -186,7 +200,7 @@ function Attribution({ p }: { p: ProprietesFiche }) {
   const c = p.compte;
   const attribuer = peut(c, "dossiers.attribuer");
   let libre: { a: string | null; libelle: string } | null = null;
-  if (c.roles.includes(o.etape.role)) {
+  if (rolesOuverts(c).includes(o.etape.role)) {
     if (o.ligne.attribueA === null) libre = { a: c.id, libelle: "Prendre ce dossier" };
     else if ([c.id, ...c.supplee].includes(o.ligne.attribueA)) libre = { a: null, libelle: "Rendre à l'équipe" };
   }
@@ -203,7 +217,7 @@ function Chrono({ p }: { p: ProprietesFiche }) {
   const finale = f.etapes.find((e) => e.finale);
   const rang = faites.length + 1;
   const attente = o?.etape.acteur === "demandeur";
-  const moi = o ? peutAgirSurEtape(p.compte, { demandeur_id: f.demandeurId }, o.etape, ouverteDe(o.ligne)) : false;
+  const moi = o ? peutAgirSurEtape(p.compte, f.portee, o.etape, ouverteDe(o.ligne)) : false;
   const sit = o?.ligne.echeance ? situation(o.ligne.echeance, p.jour, p.feries) : null;
   const concerne = (e: Etape) => (p.vue === "usager" ? e.acteur === "demandeur" : !!e.role && p.compte.roles.includes(e.role));
   const qui = o ? chez(p, o.etape.acteur, o.etape.role, o.ligne.attribueNom) : "";
@@ -285,8 +299,9 @@ function Chrono({ p }: { p: ProprietesFiche }) {
               <ul>
                 {o.transitions.map((t) => (
                   <li key={t.action}>
-                    <Icone n="cible" s={14} />
+                    <Icone n={t.declencheur ? "horloge" : "cible"} s={14} />
                     {t.libelle}
+                    {t.declencheur ? <span className="v-help"> · d&apos;elle-même : {libelleDeclencheur(f.fonction, t.declencheur).toLowerCase()}</span> : null}
                   </li>
                 ))}
               </ul>
@@ -376,6 +391,18 @@ function phrase(j: LigneJournal, f: Fiche): string {
       return d.a ? `a attribué l'étape « ${lib(d.etape)} »` : `a rendu l'étape « ${lib(d.etape)} » à l'équipe`;
     case "message":
       return "a écrit un message";
+    case "depot_fichier":
+      return `a déposé « ${String(d.nom)} » (version ${String(d.version_numero)})`;
+    case "telechargement":
+      return `a téléchargé « ${String(d.nom)} » (version ${String(d.version_numero)})`;
+    case "analyse_antivirus":
+      return d.resultat === "saine"
+        ? "a analysé un fichier déposé : aucun virus"
+        : d.resultat === "infectee"
+          ? `a bloqué un fichier déposé : ${String(d.detail ?? "virus détecté")}`
+          : d.resultat === "non_analysee"
+            ? "n'a pas analysé un fichier déposé (antivirus absent)"
+            : `n'a pas pu analyser un fichier après ${String(d.essais)} essais`;
     case "relance":
       return `a relancé : échéance de « ${lib(d.etape)} » le ${formatDate(d.echeance as string)}`;
     case "depassement":
@@ -497,27 +524,46 @@ function Informations({ p }: { p: ProprietesFiche }) {
 }
 
 export function FicheDossier(p: ProprietesFiche) {
-  const onglet = p.vue === "agent" ? p.onglet : "processus";
+  // Le demandeur, ni l'expert sur désignation, n'a de journal : l'onglet le ramène au processus.
+  const journal = p.vue === "agent" && !p.sansJournal;
+  const onglet: Onglet = !journal && p.onglet === "journal" ? "processus" : p.onglet;
   return (
     <>
       <Bandeau p={p} />
       <div className="dos-g">
         <div className="dos-c">
           <Informations p={p} />
-          {p.vue === "agent" ? (
-            <div className="onglets" role="tablist">
-              <Link role="tab" href={p.adresse} aria-selected={onglet === "processus"} scroll={false}>
-                <Icone n="activite" s={16} />
-                Processus
-              </Link>
+          {p.encart}
+          <div className="onglets" role="tablist">
+            <Link role="tab" href={p.adresse} aria-selected={onglet === "processus"} scroll={false}>
+              <Icone n="activite" s={16} />
+              Processus
+            </Link>
+            <Link role="tab" href={`${p.adresse}?o=pieces`} aria-selected={onglet === "pieces"} scroll={false}>
+              <Icone n="trombone" s={16} />
+              Pièces<span className="o-n">{p.pieces.length}</span>
+            </Link>
+            <Link role="tab" href={`${p.adresse}?o=documents`} aria-selected={onglet === "documents"} scroll={false}>
+              <Icone n="tampon" s={16} />
+              Documents<span className="o-n">{p.documents.length}</span>
+            </Link>
+            {journal ? (
               <Link role="tab" href={`${p.adresse}?o=journal`} aria-selected={onglet === "journal"} scroll={false}>
                 <Icone n="historique" s={16} />
                 Journal<span className="o-n">{p.journal.length}</span>
               </Link>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
           <div className="ong-c" key={onglet}>
-            {onglet === "journal" ? <Journal p={p} /> : <Chrono p={p} />}
+            {onglet === "journal" ? (
+              <Journal p={p} />
+            ) : onglet === "documents" ? (
+              <DocumentsDossier numero={p.fiche.numero} documents={p.documents} modeles={p.modeles} vue={p.vue} pays={p.pays} />
+            ) : onglet === "pieces" ? (
+              <PiecesDossier numero={p.fiche.numero} pieces={p.pieces} peutDeposer={p.peutDeposer} vue={p.vue} pays={p.pays} />
+            ) : (
+              <Chrono p={p} />
+            )}
           </div>
         </div>
         <aside className="dos-e" aria-label="Échanges">

@@ -6,6 +6,7 @@ import { base } from "@/lib/base";
 import { aujourdhui, formatDate, jourLong } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { corbeille, type Tache } from "@/modules/circuits/corbeille";
+import { questionnaireEnAttente } from "@/modules/support/support";
 
 export const metadata = { title: "Mes tâches · SIRI" };
 
@@ -38,7 +39,8 @@ export default async function Aujourdhui() {
   const compte = await exigerCompte("agents");
   const { pays, infos } = await paysCourant();
   const jour = aujourdhui(new Date(), infos.fuseau);
-  const taches = await corbeille(base(pays), compte, jour);
+  const sql = base(pays);
+  const [taches, sus] = await Promise.all([corbeille(sql, compte, jour), questionnaireEnAttente(sql, compte, jour)]);
   const crit = taches.filter((t) => t.niveau === "crit");
   const warn = taches.filter((t) => t.niveau === "warn");
   const groupes = new Map<string, Tache[]>();
@@ -71,6 +73,19 @@ export default async function Aujourdhui() {
           </p>
         </div>
       </section>
+      {sus ? (
+        <div className="v-card par-s sup-sus" role="status">
+          <div>
+            <b>Votre avis sur SIRI</b>
+            <p className="v-help">
+              « {sus.titre} » : dix affirmations, deux minutes, sans votre nom. Ouvert jusqu&apos;au {formatDate(sus.fermee_le)}.
+            </p>
+          </div>
+          <Link className="v-btn" href="/support/avis">
+            Répondre
+          </Link>
+        </div>
+      ) : null}
       <div className="alertes">
         <Alerte titre="En retard" liste={crit} niveau="crit" icone="alerte" vide="Aucun délai dépassé" />
         <Alerte titre="Sous 48 h" liste={warn} niveau="warn" icone="horloge" vide="Rien d'imminent" />

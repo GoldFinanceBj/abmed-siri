@@ -20,8 +20,27 @@ export type Action =
   | "depassement"
   | "depot_fichier"
   | "telechargement"
+  | "analyse_antivirus"
   | "document_genere"
+  | "document_echec"
+  | "document_annule"
+  | "notification_courriel"
   | "parametrage"
+  | "inspection"
+  | "signalement"
+  | "importation"
+  | "homologation"
+  | "commission"
+  | "paiement"
+  | "representation"
+  | "vigilance"
+  | "interface"
+  | "reprise"
+  | "support"
+  | "demarche"
+  | "essai"
+  | "adoption"
+  | "registre"
   | "export";
 
 export const LIBELLES_ACTION: Record<string, string> = {
@@ -42,8 +61,27 @@ export const LIBELLES_ACTION: Record<string, string> = {
   depassement: "Délai dépassé",
   depot_fichier: "Dépôt de fichier",
   telechargement: "Téléchargement",
+  analyse_antivirus: "Analyse antivirus",
   document_genere: "Document produit",
+  document_echec: "Document non produit",
+  document_annule: "Document annulé",
+  notification_courriel: "Notifications envoyées par courriel",
   parametrage: "Paramétrage",
+  inspection: "Inspection (programme, missions)",
+  signalement: "Signalement",
+  importation: "Contrôle à l'importation",
+  homologation: "Homologation (demandes)",
+  commission: "Commission (instances, mandats, séances, avis)",
+  paiement: "Paiement",
+  representation: "Représentation d'un titulaire",
+  vigilance: "Vigilance (cas)",
+  interface: "Interfaces (connecteurs, jetons)",
+  reprise: "Reprise des données (stock d'AMM, établissements)",
+  support: "Support (demandes, engagements de service, campagnes de satisfaction)",
+  demarche: "Démarches des autres fonctions (licences, marché, laboratoire, essais, lots, textes)",
+  essai: "Essais cliniques (registre, événements indésirables graves)",
+  adoption: "Adoption (fin du papier, volumes traités hors SIRI)",
+  registre: "Registre des traitements de données personnelles",
   export: "Export",
 };
 

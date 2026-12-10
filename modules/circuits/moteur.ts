@@ -2,17 +2,20 @@ import "server-only";
 import type postgres from "postgres";
 import type { Sql } from "@/lib/base";
 import { ErreurMetier, Introuvable } from "@/lib/erreurs";
-import { journaliser } from "@/lib/journal";
+import { journaliser, type Evenement } from "@/lib/journal";
 import {
   actionsDe,
   controlerDefinition,
   etapeDe,
   planifier,
+  PROFILS_SUR_DESIGNATION,
   schemaDefinition,
   type Definition,
   type Etape,
 } from "@/modules/circuits/definition";
 import { echeance, joursOuvresEntre } from "@/modules/circuits/jours-ouvres";
+import { demanderDocument, modelesAbsents } from "@/modules/documents/documents";
+import type { CodePays } from "@/lib/pays";
 
 // Le moteur : publier une version de circuit, ouvrir un dossier, franchir une
 // étape, traiter l'échéancier. Tout se passe dans une transaction, dossier
@@ -35,6 +38,10 @@ export async function publierCircuit(
 ): Promise<{ circuitId: string; versionId: string; numero: number }> {
   const c = controlerDefinition(p.definition);
   if (!c.ok) throw new ErreurMetier(`Circuit refusé : ${c.erreurs.join(" ")}`);
+  const absents = await modelesAbsents(sql, c.definition.transitions.flatMap((t) => t.documents));
+  if (absents.length) {
+    throw new ErreurMetier(`Circuit refusé : modèle(s) de document inconnu(s) ou inactif(s) : ${absents.join(", ")} (Paramétrage → Modèles).`);
+  }
   return sql.begin(async (tx) => {
     const [circuit] = await tx<{ id: string }[]>`
       insert into circuit (code, fonction, libelle, cree_par)
@@ -98,41 +105,55 @@ export type OuvertureDossier = {
 
 export async function ouvrirDossier(sql: Sql, p: OuvertureDossier): Promise<{ id: string; numero: string }> {
   return sql.begin(async (tx) => {
-    const [v] = await tx<{ id: string; definition: unknown; fonction: string }[]>`
-      select cv.id, cv.definition, c.fonction
-      from circuit_version cv join circuit c on c.id = cv.circuit_id
-      where c.code = ${p.circuitCode} and cv.statut = 'publiee'`;
-    if (!v) throw new ErreurMetier("Ce circuit n'a pas de version en vigueur : le publier d'abord (Paramétrage → Circuits).");
-    const def = schemaDefinition.parse(v.definition);
-    const annee = Number(p.dateDepot.slice(0, 4));
-    const [cpt] = await tx<{ dernier: number }[]>`
-      insert into compteur_dossier (fonction, annee, dernier) values (${v.fonction}, ${annee}, 1)
-      on conflict (fonction, annee) do update set dernier = compteur_dossier.dernier + 1
-      returning dernier`;
-    const numero = `${v.fonction.toUpperCase()}-${annee}-${String(cpt!.dernier).padStart(5, "0")}`;
-    const feries = await lireFeries(tx);
-    const initiale = etapeDe(def, def.initiale);
-    const [d] = await tx<{ id: string }[]>`
-      insert into dossier (numero, fonction, circuit_version_id, etape_code, objet, donnees, demandeur_id,
-                           organisation_id, produit_id, etablissement_id, date_depot, delai_global_jours,
-                           echeance_globale, cree_par)
-      values (${numero}, ${v.fonction}, ${v.id}, ${initiale.code}, ${p.objet},
-              ${tx.json((p.donnees ?? {}) as postgres.JSONValue)}, ${p.demandeurId ?? null},
-              ${p.organisationId ?? null}, ${p.produitId ?? null}, ${p.etablissementId ?? null}, ${p.dateDepot},
-              ${def.delai_global?.jours ?? null},
-              ${def.delai_global ? echeance(p.dateDepot, def.delai_global, feries) : null}, ${p.compteId})
-      returning id`;
-    await entrerEtape(tx, d!.id, initiale, p.dateDepot, feries, p.compteId);
-    await journaliser(tx, {
+    const d = await preparerDossier(tx, p);
+    await journaliser(tx, d.evenement);
+    return { id: d.id, numero: d.numero };
+  });
+}
+
+/**
+ * Ouvre le dossier dans une transaction en cours, sans journaliser : l'appelant
+ * écrit l'événement rendu avec les siens, en dernier (une mission validée, par
+ * exemple, ouvre son dossier dans la même transaction).
+ */
+export async function preparerDossier(tx: Tx, p: OuvertureDossier): Promise<{ id: string; numero: string; evenement: Evenement }> {
+  const [v] = await tx<{ id: string; definition: unknown; fonction: string }[]>`
+    select cv.id, cv.definition, c.fonction
+    from circuit_version cv join circuit c on c.id = cv.circuit_id
+    where c.code = ${p.circuitCode} and cv.statut = 'publiee'`;
+  if (!v) throw new ErreurMetier("Ce circuit n'a pas de version en vigueur : le publier d'abord (Paramétrage → Circuits).");
+  const def = schemaDefinition.parse(v.definition);
+  const annee = Number(p.dateDepot.slice(0, 4));
+  const [cpt] = await tx<{ dernier: number }[]>`
+    insert into compteur_dossier (fonction, annee, dernier) values (${v.fonction}, ${annee}, 1)
+    on conflict (fonction, annee) do update set dernier = compteur_dossier.dernier + 1
+    returning dernier`;
+  const numero = `${v.fonction.toUpperCase()}-${annee}-${String(cpt!.dernier).padStart(5, "0")}`;
+  const feries = await lireFeries(tx);
+  const initiale = etapeDe(def, def.initiale);
+  const [d] = await tx<{ id: string }[]>`
+    insert into dossier (numero, fonction, circuit_version_id, etape_code, objet, donnees, demandeur_id,
+                         organisation_id, produit_id, etablissement_id, date_depot, delai_global_jours,
+                         echeance_globale, cree_par)
+    values (${numero}, ${v.fonction}, ${v.id}, ${initiale.code}, ${p.objet},
+            ${tx.json((p.donnees ?? {}) as postgres.JSONValue)}, ${p.demandeurId ?? null},
+            ${p.organisationId ?? null}, ${p.produitId ?? null}, ${p.etablissementId ?? null}, ${p.dateDepot},
+            ${def.delai_global?.jours ?? null},
+            ${def.delai_global ? echeance(p.dateDepot, def.delai_global, feries) : null}, ${p.compteId})
+    returning id`;
+  await entrerEtape(tx, d!.id, initiale, p.dateDepot, feries, p.compteId);
+  return {
+    id: d!.id,
+    numero,
+    evenement: {
       action: "creation",
       compteId: p.compteId,
       entite: "dossier",
       entiteId: d!.id,
       adresseIp: p.adresseIp,
       details: { numero, circuit: p.circuitCode, etape: initiale.code },
-    });
-    return { id: d!.id, numero };
-  });
+    },
+  };
 }
 
 export type EtatDossier = {
@@ -160,10 +181,31 @@ export type Franchissement = {
   adresseIp?: string | null;
   /** Contrôle des droits, sous le verrou du dossier (lib/autorisation.ts). */
   autoriser: (c: { dossier: EtatDossier; etape: Etape; ouverte: EtapeOuverte }) => boolean | Promise<boolean>;
+  /** Pays et adresse publique : nécessaires si l'action produit des documents (lien de vérification). */
+  pays?: CodePays;
+  origine?: string;
 };
 
-export async function franchir(sql: Sql, p: Franchissement): Promise<{ etape: string; statut: string }> {
+export async function franchir(sql: Sql, p: Franchissement): Promise<{ etape: string; statut: string; documents: string[] }> {
   return sql.begin(async (tx) => {
+    const { evenements, ...r } = await franchirTx(tx, p);
+    await journaliser(tx, evenements);
+    return r;
+  });
+}
+
+/**
+ * Franchissement dans la transaction de l'appelant, qui écrit les événements
+ * rendus avec les siens, en dernier. `declencheur` : franchi par SIRI parce
+ * que le travail métier a atteint ce stade (seule voie pour une suite qui
+ * suit un déclencheur) ; à une date antérieure à l'entrée dans l'étape, la
+ * sortie se date de l'entrée.
+ */
+export async function franchirTx(
+  tx: Tx,
+  p: Franchissement & { declencheur?: string },
+): Promise<{ etape: string; statut: string; documents: string[]; evenements: Evenement[] }> {
+  {
     const [d] = await tx<(EtatDossier & { definition: unknown })[]>`
       select d.id, d.numero, d.statut, d.etape_code, d.demandeur_id, d.date_depot, d.jours_arret,
              d.delai_global_jours, cv.definition
@@ -182,6 +224,10 @@ export async function franchir(sql: Sql, p: Franchissement): Promise<{ etape: st
     }
     const t = actionsDe(def, d.etape_code).find((x) => x.action === p.action);
     if (!t) throw new ErreurMetier("Cette action n'est pas possible à cette étape.");
+    if (t.declencheur !== p.declencheur) {
+      throw new ErreurMetier(t.declencheur ? `« ${t.libelle} » avance d'elle-même, au rythme du travail : rien à faire ici.` : "Cette action n'est pas possible à cette étape.");
+    }
+    if (p.declencheur && p.jour < ouverte.date_entree) p = { ...p, jour: ouverte.date_entree };
     const motif = p.motif?.trim() || null;
     if (t.motif === "obligatoire" && !motif) throw new ErreurMetier(`Indiquer le motif pour « ${t.libelle} ».`);
     if (t.motif === "interdit" && motif) throw new ErreurMetier(`« ${t.libelle} » ne prend pas de motif.`);
@@ -214,16 +260,50 @@ export async function franchir(sql: Sql, p: Franchissement): Promise<{ etape: st
         statut = ${statut}, clos_le = ${suivante.finale ? tx`now()` : null}
       where id = ${d.id}`;
     await entrerEtape(tx, d.id, suivante, p.jour, feries, p.compteId);
-    await journaliser(tx, {
-      action: "transition",
-      compteId: p.compteId,
-      entite: "dossier",
-      entiteId: d.id,
-      adresseIp: p.adresseIp,
-      details: { numero: d.numero, de: d.etape_code, vers: suivante.code, action: t.action, ...(motif ? { motif } : {}) },
-    });
-    return { etape: suivante.code, statut };
-  });
+    // Le demandeur est prévenu quand le dossier attend quelque chose de lui, ou quand il est clos
+    // (sans l'issue : un courriel ne dit pas si la décision accorde ou rejette).
+    if (d.demandeur_id && d.demandeur_id !== p.compteId) {
+      const avis = suivante.finale
+        ? { type: "decision", titre: `${suivante.issue ? "Dossier clos" : "Décision rendue"} · ${d.numero}` }
+        : suivante.acteur === "demandeur"
+          ? { type: "action_demandeur", titre: `Action attendue de votre part · ${d.numero}` }
+          : null;
+      if (avis) {
+        await tx`
+          insert into notification (compte_id, dossier_id, type, titre)
+          values (${d.demandeur_id}, ${d.id}, ${avis.type}, ${avis.titre})`;
+      }
+    }
+    const documents: { id: string; evenement: Evenement }[] = [];
+    if (t.documents.length && (!p.pays || !p.origine)) throw new Error("franchir : pays et origine requis pour produire des documents.");
+    for (const code of t.documents) {
+      documents.push(
+        await demanderDocument(tx, {
+          pays: p.pays!,
+          origine: p.origine!,
+          dossierId: d.id,
+          modeleCode: code,
+          compteId: p.compteId,
+          jour: p.jour,
+          etapeDossierId: ouverte.id,
+          decision: t.libelle,
+          motif,
+        }),
+      );
+    }
+    const evenements: Evenement[] = [
+      {
+        action: "transition",
+        compteId: p.compteId,
+        entite: "dossier",
+        entiteId: d.id,
+        adresseIp: p.adresseIp,
+        details: { numero: d.numero, de: d.etape_code, vers: suivante.code, action: t.action, ...(motif ? { motif } : {}), ...(p.declencheur ? { declencheur: p.declencheur } : {}) },
+      },
+      ...documents.map((x) => ({ ...x.evenement, adresseIp: p.adresseIp })),
+    ];
+    return { etape: suivante.code, statut, documents: documents.map((x) => x.id), evenements };
+  }
 }
 
 export type Attribution = {
@@ -282,6 +362,39 @@ export async function attribuer(sql: Sql, p: Attribution): Promise<void> {
   });
 }
 
+/**
+ * Impose à l'étape ouverte du dossier une échéance fixée par le métier (délai
+ * de réponse laissé au demandeur, délai d'évaluation de la voie retenue) : les
+ * tâches de l'échéancier encore dues sont replanifiées sur cette échéance.
+ * Dans la transaction du geste ; sans effet sur une étape finale.
+ */
+export async function fixerEcheanceTx(tx: Tx, dossierId: string, fin: string): Promise<void> {
+  const [o] = await tx<{ id: string; etape_code: string; date_entree: string; definition: unknown }[]>`
+    select e.id, e.etape_code, e.date_entree, cv.definition
+    from etape_dossier e join dossier d on d.id = e.dossier_id join circuit_version cv on cv.id = d.circuit_version_id
+    where e.dossier_id = ${dossierId} and e.sortie_le is null`;
+  if (!o) return;
+  const etape = etapeDe(schemaDefinition.parse(o.definition), o.etape_code);
+  if (etape.finale) return;
+  if (fin < o.date_entree) throw new Error("fixerEcheanceTx : l'échéance précède l'entrée dans l'étape.");
+  const plan = planifier(etape, o.date_entree, await lireFeries(tx), fin);
+  await tx`update etape_dossier set echeance = ${plan.echeance} where id = ${o.id}`;
+  // Les tâches encore dues qui ne tombent plus au même jour deviennent sans objet ;
+  // une tâche déjà replanifiée puis écartée (même type, même jour) redevient due.
+  const cles = plan.taches.map((t) => `${t.type}|${t.du_le}`);
+  await tx`
+    update tache_planifiee set traitee_le = now(), resultat = 'sans_objet'
+    where etape_dossier_id = ${o.id} and traitee_le is null and not ((type || '|' || du_le::text) = any(${cles}::text[]))`;
+  for (const t of plan.taches) {
+    await tx`
+      insert into tache_planifiee (type, dossier_id, etape_dossier_id, du_le, destinataire_role)
+      values (${t.type}, ${dossierId}, ${o.id}, ${t.du_le}, ${t.destinataire_role})
+      on conflict (etape_dossier_id, type, du_le) do update
+        set traitee_le = null, resultat = null, destinataire_role = excluded.destinataire_role
+        where tache_planifiee.resultat = 'sans_objet'`;
+  }
+}
+
 // ── Échéancier ──────────────────────────────────────────────────────────
 
 /** Comptes qui reçoivent une tâche de rôle : affectations actives au jour dit, et leurs suppléants. */
@@ -313,8 +426,10 @@ export async function traiterEcheancier(sql: Sql, jour: string): Promise<{ faite
     const dues = await tx<{
       id: string; type: "relance" | "depassement" | "escalade"; dossier_id: string; du_le: string;
       destinataire_role: string | null; ouverte: boolean; attribue_a: string | null; etape_code: string; numero: string; echeance: string | null;
+      sur_designation: boolean;
     }[]>`
       select t.id, t.type, t.dossier_id, t.du_le, t.destinataire_role, (e.sortie_le is null) as ouverte,
+             exists (select 1 from role r where r.code = t.destinataire_role and r.profil in ${tx(PROFILS_SUR_DESIGNATION)}) as sur_designation,
              e.attribue_a, e.etape_code, d.numero, e.echeance
       from tache_planifiee t
       join etape_dossier e on e.id = t.etape_dossier_id
@@ -330,12 +445,18 @@ export async function traiterEcheancier(sql: Sql, jour: string): Promise<{ faite
         sansObjet++;
         continue;
       }
-      const destinataires =
+      let destinataires =
         t.type !== "escalade" && t.attribue_a
           ? [t.attribue_a]
           : t.destinataire_role
             ? await comptesDuRole(tx, t.destinataire_role, jour)
             : [];
+      // Un rôle tenu sur désignation (expert, membre d'instance) ne vaut que pour les dossiers où l'on est désigné.
+      if (t.sur_designation) {
+        const designes = new Set((await tx<{ compte_id: string }[]>`
+          select compte_id from designation_dossier where dossier_id = ${t.dossier_id}`).map((x) => x.compte_id));
+        destinataires = destinataires.filter((x) => designes.has(x));
+      }
       for (const compte of destinataires) {
         await tx`
           insert into notification (compte_id, dossier_id, type, titre)

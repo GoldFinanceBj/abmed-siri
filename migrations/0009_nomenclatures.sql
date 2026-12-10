@@ -1,0 +1,45 @@
+-- 0009 — Listes de départ des référentiels (formes, voies, unités, catégories
+-- d'établissement). Ce sont des valeurs génériques, modifiables sans code
+-- (Paramétrage → Nomenclatures) : l'agence les complète ou les retire.
+-- Rien n'est écrasé si la liste a déjà été modifiée.
+
+insert into nomenclature (liste, code, libelle, ordre) values
+  ('forme', 'COMPRIME', 'Comprimé', 10),
+  ('forme', 'COMPRIME_PELLICULE', 'Comprimé pelliculé', 20),
+  ('forme', 'GELULE', 'Gélule', 30),
+  ('forme', 'SOLUTION_INJECTABLE', 'Solution injectable', 40),
+  ('forme', 'POUDRE_INJECTABLE', 'Poudre pour solution injectable', 50),
+  ('forme', 'SUSPENSION_INJECTABLE', 'Suspension injectable', 60),
+  ('forme', 'SIROP', 'Sirop', 70),
+  ('forme', 'SUSPENSION_BUVABLE', 'Suspension buvable', 80),
+  ('forme', 'POUDRE_BUVABLE', 'Poudre pour suspension buvable', 90),
+  ('forme', 'POMMADE', 'Pommade', 100),
+  ('forme', 'CREME', 'Crème', 110),
+  ('forme', 'COLLYRE', 'Collyre', 120),
+  ('forme', 'SUPPOSITOIRE', 'Suppositoire', 130),
+  ('forme', 'OVULE', 'Ovule', 140),
+  ('forme', 'AUTRE', 'Autre forme', 999),
+  ('voie', 'ORALE', 'Orale', 10),
+  ('voie', 'IV', 'Intraveineuse', 20),
+  ('voie', 'IM', 'Intramusculaire', 30),
+  ('voie', 'SC', 'Sous-cutanée', 40),
+  ('voie', 'CUTANEE', 'Cutanée', 50),
+  ('voie', 'OPHTALMIQUE', 'Ophtalmique', 60),
+  ('voie', 'RECTALE', 'Rectale', 70),
+  ('voie', 'VAGINALE', 'Vaginale', 80),
+  ('voie', 'NASALE', 'Nasale', 90),
+  ('voie', 'INHALEE', 'Inhalée', 100),
+  ('unite', 'mg', 'mg', 10),
+  ('unite', 'g', 'g', 20),
+  ('unite', 'ug', 'µg', 30),
+  ('unite', 'UI', 'UI', 40),
+  ('unite', 'mg_ml', 'mg/ml', 50),
+  ('unite', 'pct', '%', 60),
+  ('categorie_etablissement', 'OFFICINE', 'Officine', 10),
+  ('categorie_etablissement', 'GROSSISTE', 'Grossiste-répartiteur', 20),
+  ('categorie_etablissement', 'FABRICANT', 'Fabricant', 30),
+  ('categorie_etablissement', 'IMPORTATEUR', 'Importateur', 40),
+  ('categorie_etablissement', 'DEPOT', 'Dépôt pharmaceutique', 50),
+  ('categorie_etablissement', 'LBM', 'Laboratoire de biologie médicale', 60),
+  ('categorie_etablissement', 'ETABLISSEMENT_SANTE', 'Établissement de santé', 70)
+on conflict (liste, code) do nothing;

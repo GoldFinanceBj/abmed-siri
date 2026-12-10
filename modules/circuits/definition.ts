@@ -10,6 +10,20 @@ const code = z.string().regex(/^[a-z0-9][a-z0-9_]{1,40}$/, "Code : minuscules, c
 export const FONCTIONS = ["nrs", "rs", "ri", "li", "mc", "vl", "ct", "lt", "lr", "transverse"] as const;
 export type Fonction = (typeof FONCTIONS)[number];
 
+/** Fonctions du référentiel GBT de l'OMS (et le transverse). */
+export const LIBELLES_FONCTIONS: Record<Fonction, string> = {
+  nrs: "Système national de réglementation",
+  rs: "Homologation",
+  ri: "Inspection",
+  li: "Licences et autorisations d'établissement",
+  mc: "Surveillance et contrôle du marché",
+  vl: "Vigilances",
+  ct: "Essais cliniques",
+  lt: "Laboratoire de contrôle",
+  lr: "Libération des lots",
+  transverse: "Transverse",
+};
+
 const delai = z.object({
   jours: z.number().int().min(0).max(3650),
   unite: z.enum(["ouvres", "calendaires"]).default("ouvres"),
@@ -38,6 +52,13 @@ const transition = z.object({
   action: code,
   libelle: z.string().min(2).max(120),
   motif: z.enum(["interdit", "facultatif", "obligatoire"]).default("facultatif"),
+  /** Documents produits en franchissant l'étape (codes de modèles : AMM, lettre de refus…). */
+  documents: z.array(code).max(5).default([]),
+  /**
+   * Stade du travail métier qui fait franchir la suite d'elle-même
+   * (modules/circuits/declencheurs.ts) ; sans lui, un agent la franchit.
+   */
+  declencheur: code.optional(),
 });
 
 export const schemaDefinition = z.object({
@@ -47,6 +68,9 @@ export const schemaDefinition = z.object({
   etapes: z.array(etape).min(1).max(80),
   transitions: z.array(transition).max(300),
 });
+
+export const schemaEtape = etape;
+export const schemaTransition = transition;
 
 export type Definition = z.infer<typeof schemaDefinition>;
 export type Etape = Definition["etapes"][number];
@@ -80,6 +104,14 @@ export function controlerDefinition(brut: unknown): { ok: true; definition: Defi
     if (codes.get(t.de)?.finale) erreurs.push(`Transition « ${t.action} » : une étape finale n'a pas de suite.`);
     const cle = `${t.de}/${t.action}`;
     if (vues.has(cle)) erreurs.push(`Action « ${t.action} » en double sur l'étape « ${t.de} ».`);
+    if (t.declencheur) {
+      // Franchie par SIRI : personne pour motiver, et les documents naissent des gestes eux-mêmes.
+      if (t.motif === "obligatoire") erreurs.push(`Suite « ${t.action} » : franchie d'elle-même, elle ne peut pas exiger de motif.`);
+      if (t.documents.length) erreurs.push(`Suite « ${t.action} » : franchie d'elle-même, elle ne produit pas de document.`);
+      const meme = `${t.de}#${t.declencheur}`;
+      if (vues.has(meme)) erreurs.push(`Étape « ${t.de} » : deux suites suivent le même déclencheur.`);
+      vues.add(meme);
+    }
     vues.add(cle);
     sorties.set(t.de, [...(sorties.get(t.de) ?? []), t]);
   }
@@ -114,6 +146,13 @@ export function controlerDefinition(brut: unknown): { ok: true; definition: Defi
   return erreurs.length ? { ok: false, erreurs } : { ok: true, definition: d };
 }
 
+/**
+ * Profils d'intervenants externes (expert, membre d'instance, organisme
+ * partenaire) : leur rôle ne donne pas accès aux dossiers du circuit, seulement
+ * à ceux où ils sont désignés (vue designation_dossier). ACC-04, ACC-09.
+ */
+export const PROFILS_SUR_DESIGNATION = ["expert", "membre_instance", "partenaire"] as const;
+
 export function etapeDe(d: Definition, codeEtape: string): Etape {
   const e = d.etapes.find((x) => x.code === codeEtape);
   if (!e) throw new Error(`Étape « ${codeEtape} » absente du circuit.`);
@@ -125,19 +164,25 @@ export function actionsDe(d: Definition, codeEtape: string): Transition[] {
   return d.transitions.filter((t) => t.de === codeEtape);
 }
 
+/** Les suites qu'un agent franchit : celles qui suivent un déclencheur avancent d'elles-mêmes. */
+export function actionsManuelles(d: Definition, codeEtape: string): Transition[] {
+  return actionsDe(d, codeEtape).filter((t) => !t.declencheur);
+}
+
 export type Planification = {
   echeance: string | null;
   taches: { type: "relance" | "depassement" | "escalade"; du_le: string; destinataire_role: string | null }[];
 };
 
 /**
- * Échéance d'une étape commencée le jour `entree`, et tâches de l'échéancier :
+ * Échéance d'une étape commencée le jour `entree` (ou celle que le métier lui
+ * impose : délai de réponse d'une demande, délai de la voie), et tâches de l'échéancier :
  * relances avant l'échéance (jamais avant l'entrée), dépassement le
  * lendemain ouvré de l'échéance, escalade n jours ouvrés après.
  */
-export function planifier(e: Etape, entree: string, feries: Feries): Planification {
-  if (!e.delai || e.finale) return { echeance: null, taches: [] };
-  const fin = echeance(entree, e.delai, feries);
+export function planifier(e: Etape, entree: string, feries: Feries, finImposee?: string): Planification {
+  if ((!e.delai && !finImposee) || e.finale) return { echeance: null, taches: [] };
+  const fin = finImposee ?? echeance(entree, e.delai!, feries);
   const taches: Planification["taches"] = [];
   const destinataire = e.acteur === "agence" ? e.role ?? null : null;
   for (const n of [...new Set(e.relances)].sort((a, b) => b - a)) {

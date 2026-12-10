@@ -1,0 +1,28 @@
+<h1>Rapport d'inspection</h1>
+
+<table>
+  <tr><th>Établissement</th><td>{{etablissement.nom}} ({{etablissement.categorie}})</td></tr>
+  <tr><th>Adresse</th><td>{{etablissement.adresse}}, {{etablissement.commune}}</td></tr>
+  <tr><th>Responsable</th><td>{{etablissement.responsable}}</td></tr>
+  <tr><th>Mission</th><td>{{inspection.reference}} — inspection {{inspection.type}}, {{inspection.dates}}</td></tr>
+  <tr><th>Équipe d'inspection</th><td>{{inspection.inspecteurs}}</td></tr>
+</table>
+
+<h2>Présents</h2>
+<p>{{rapport.presents}}</p>
+
+<h2>Documents demandés sur site</h2>
+<p>{{rapport.documents}}</p>
+
+<h2>Écarts relevés</h2>
+<p>{{rapport.nombre_ecarts}}.</p>
+<p>{{rapport.ecarts}}</p>
+
+<h2>Observations</h2>
+<p>{{rapport.observations}}</p>
+
+<h2>Conclusion</h2>
+<p><b>{{rapport.conclusion}}</b>. Niveau de risque : {{rapport.niveau_risque}}.</p>
+<p>{{rapport.motivation}}</p>
+
+<p>Rapport approuvé le {{rapport.approuve_le}} par {{rapport.approuve_par}}.</p>

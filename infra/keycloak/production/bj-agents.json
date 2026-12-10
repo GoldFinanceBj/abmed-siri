@@ -1,0 +1,174 @@
+{
+  "realm": "bj-agents",
+  "enabled": true,
+  "loginTheme": "siri",
+  "displayName": "SIRI ABMed — agents",
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "registrationAllowed": false,
+  "registrationEmailAsUsername": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "bruteForceProtected": true,
+  "failureFactor": 5,
+  "permanentLockout": false,
+  "sslRequired": "external",
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "fr"
+  ],
+  "defaultLocale": "fr",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 43200,
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "clients": [
+    {
+      "clientId": "siri",
+      "name": "SIRI",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SECRET_CLIENT_AGENTS}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "${SIRI_ORIGINE}/api/auth/retour"
+      ],
+      "webOrigins": [],
+      "frontchannelLogout": false,
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${SIRI_ORIGINE}/connexion",
+        "backchannel.logout.url": "${SIRI_ORIGINE}/api/auth/fermeture/agents",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.revoke.offline.tokens": "false"
+      }
+    },
+    {
+      "clientId": "siri-comptes",
+      "name": "SIRI — gestion des identités des agents",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${SECRET_CLIENT_COMPTES}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "service-account-siri-comptes",
+      "enabled": true,
+      "serviceAccountClientId": "siri-comptes",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "view-users"
+        ]
+      }
+    }
+  ],
+  "smtpServer": {
+    "host": "${SMTP_HOTE}",
+    "port": "${SMTP_PORT}",
+    "from": "${SMTP_EXPEDITEUR}",
+    "fromDisplayName": "SIRI ABMed",
+    "replyTo": "",
+    "ssl": "true",
+    "starttls": "false",
+    "auth": "true",
+    "user": "${SMTP_UTILISATEUR}",
+    "password": "${SMTP_MOT_DE_PASSE}"
+  },
+  "authenticationFlows": [
+    {
+      "alias": "siri lien magique",
+      "description": "Connexion par lien envoyé par courriel (extension SIRI), puis double facteur s'il est configuré.",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-cookie",
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "authenticatorFlow": false,
+          "userSetupAllowed": false
+        },
+        {
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "authenticatorFlow": true,
+          "flowAlias": "siri lien magique formulaires",
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "siri lien magique formulaires",
+      "description": "Lien magique puis double facteur.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "siri-lien-magique",
+          "authenticatorConfig": "siri lien magique agents",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "authenticatorFlow": false,
+          "userSetupAllowed": false
+        },
+        {
+          "requirement": "CONDITIONAL",
+          "priority": 20,
+          "authenticatorFlow": true,
+          "flowAlias": "siri double facteur",
+          "userSetupAllowed": false
+        }
+      ]
+    },
+    {
+      "alias": "siri double facteur",
+      "description": "Code à usage unique, pour qui l'a configuré.",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-configured",
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "authenticatorFlow": false,
+          "userSetupAllowed": false
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "authenticatorFlow": false,
+          "userSetupAllowed": false
+        }
+      ]
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "alias": "siri lien magique agents",
+      "config": {
+        "creer-si-inconnu": "false"
+      }
+    }
+  ],
+  "browserFlow": "siri lien magique"
+}

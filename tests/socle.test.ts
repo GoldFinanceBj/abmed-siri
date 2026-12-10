@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { peutAgirSurEtape, type Compte } from "@/lib/autorisation";
+import { chargerCompte, peutAgirSurEtape, type Compte } from "@/lib/autorisation";
 import type { Sql } from "@/lib/base";
 import { rattacher } from "@/lib/comptes";
 import { suiteSure } from "@/lib/flux-connexion";
 import { lireJeton, signerJeton } from "@/lib/jeton";
-import { lireIdentite } from "@/lib/oidc";
+import { lireFermeture, lireIdentite, urlFinDeSession, type Decouverte } from "@/lib/oidc";
 import { lireConfigPays, lireHotes, paysDeLHote, verifierCloisonnement } from "@/lib/pays";
 import { baseEssai, ESSAI_PG_URL } from "@/tests/base-essai";
 
@@ -60,9 +60,11 @@ describe("pays : l'hôte désigne le pays, et deux pays ne partagent rien", () =
   });
 
   it("une session d'un pays ne vaut rien sur un autre", async () => {
-    const c = { compteId: "00000000-0000-0000-0000-000000000001", pays: "bj" as const, espace: "agents" as const, connecteLe: Math.floor(Date.now() / 1000) };
+    const c = { compteId: "00000000-0000-0000-0000-000000000001", pays: "bj" as const, espace: "agents" as const, connecteLe: Math.floor(Date.now() / 1000), sid: null };
     const jeton = await signerJeton(c, SECRET_BJ);
     expect(await lireJeton(jeton, SECRET_BJ, "bj")).toEqual(c);
+    // La session Keycloak d'origine suit la session SIRI : c'est elle que Keycloak désigne en la fermant.
+    expect(await lireJeton(await signerJeton({ ...c, sid: "kc-1" }, SECRET_BJ), SECRET_BJ, "bj")).toEqual({ ...c, sid: "kc-1" });
     expect(await lireJeton(jeton, SECRET_BJ, "ga")).toBeNull();
     expect(await lireJeton(jeton, SECRET_GA, "ga")).toBeNull();
     // Au-delà de douze heures depuis la connexion, la session est close même si elle a glissé.
@@ -75,7 +77,8 @@ describe("connexion : contrôles du jeton d'identité et de la destination", () 
   const base = { sub: "abc", email: "Agent@Agence.BJ", email_verified: true, nonce: "n1", given_name: "Abel", family_name: "Essai" };
 
   it("lit l'identité, adresse en minuscules", () => {
-    expect(lireIdentite(base, "n1")).toEqual({ sub: "abc", courriel: "agent@agence.bj", prenom: "Abel", nom: "Essai", acr: null });
+    expect(lireIdentite(base, "n1")).toEqual({ sub: "abc", sid: null, courriel: "agent@agence.bj", prenom: "Abel", nom: "Essai", acr: null });
+    expect(lireIdentite({ ...base, sid: "kc-1" }, "n1").sid).toBe("kc-1");
   });
 
   it("refuse un nonce différent, une adresse non vérifiée, un double facteur absent", () => {
@@ -83,6 +86,26 @@ describe("connexion : contrôles du jeton d'identité et de la destination", () 
     expect(() => lireIdentite({ ...base, email_verified: false }, "n1")).toThrow(/non vérifiée/);
     expect(() => lireIdentite(base, "n1", "mfa")).toThrow(/Double facteur/);
     expect(lireIdentite({ ...base, acr: "mfa" }, "n1", "mfa").acr).toBe("mfa");
+  });
+
+  it("ferme la session Keycloak désignée par le jeton d'identité, sans page de confirmation", () => {
+    const d = { issuer: "http://kc/realms/bj", authorization_endpoint: "http://kc/a", token_endpoint: "http://kc/t", jwks_uri: "http://kc/k", end_session_endpoint: "http://kc/fin" } as Decouverte;
+    const client = { emetteur: "http://kc/realms/bj", client: "siri", secret: "s" };
+    const u = new URL(urlFinDeSession(d, client, { idToken: "jeton.id", retour: "http://siri/connexion" })!);
+    expect(Object.fromEntries(u.searchParams)).toEqual({ client_id: "siri", post_logout_redirect_uri: "http://siri/connexion", id_token_hint: "jeton.id" });
+    expect(new URL(urlFinDeSession(d, client, { retour: "http://siri/connexion" })!).searchParams.has("id_token_hint")).toBe(false);
+    expect(urlFinDeSession({ ...d, end_session_endpoint: undefined }, client, { retour: "x" })).toBeNull();
+  });
+
+  it("n'accepte de Keycloak qu'un vrai jeton de fermeture", () => {
+    const evenement = { "http://schemas.openid.net/event/backchannel-logout": {} };
+    expect(lireFermeture({ sub: "abc", sid: "kc-1", events: evenement })).toEqual({ sub: "abc", sid: "kc-1" });
+    expect(lireFermeture({ sub: "abc", events: evenement })).toEqual({ sub: "abc", sid: null });
+    expect(() => lireFermeture({ sub: "abc", sid: "kc-1" })).toThrow(/événement/);
+    expect(() => lireFermeture({ sub: "abc", events: { autre: {} } })).toThrow(/événement/);
+    // Un jeton d'identité (avec nonce) ne passe pas pour un jeton de fermeture.
+    expect(() => lireFermeture({ sub: "abc", nonce: "n", events: evenement })).toThrow(/nonce/);
+    expect(() => lireFermeture({ events: evenement })).toThrow(/ni personne/);
   });
 
   it("ne renvoie après connexion que vers un chemin du site", () => {
@@ -129,7 +152,7 @@ d("rattachement des identités Keycloak (base réelle)", () => {
   afterAll(async () => {
     await sql?.end();
   });
-  const id = (sub: string, courriel: string) => ({ sub, courriel, prenom: null, nom: "Essai", acr: null });
+  const id = (sub: string, courriel: string) => ({ sub, sid: null, courriel, prenom: null, nom: "Essai", acr: null });
 
   it("un agent inconnu de SIRI est refusé, même authentifié par Keycloak", async () => {
     expect(await rattacher(sql, "agents", id("s0", "inconnu@essai.invalid"), "198.51.100.7")).toEqual({ ok: false, raison: "inconnu" });
@@ -153,5 +176,28 @@ d("rattachement des identités Keycloak (base réelle)", () => {
     expect(comptes.map((c) => c.espace)).toEqual(["agents", "usagers"]);
     const journal = await sql`select action, details->>'raison' as raison from evenement order by id`;
     expect(journal.map((j) => j.action)).toEqual(["refus_connexion", "connexion", "connexion", "refus_connexion", "refus_connexion", "connexion"]);
+  });
+
+  it("une session fermée (déconnexion ou révocation par Keycloak) ne vaut plus, les autres si", async () => {
+    const [compte] = await sql<{ id: string }[]>`select id from compte where espace = 'agents' and courriel = 'agent@essai.invalid'`;
+    const compteId = compte!.id;
+    const t = Math.floor(Date.now() / 1000) - 3600;
+    const charger = (sid: string | null, connecteLe: number) => chargerCompte(sql, "bj", compteId, "2027-01-05", { sid, connecteLe });
+    const fermer = (sid: string | null, a: number) =>
+      sql`insert into fermeture_session (compte_id, sid, fermee_le, origine) values (${compteId}, ${sid}, to_timestamp(${a}), 'fournisseur')`;
+
+    expect(await charger("kc-1", t)).not.toBeNull();
+    await fermer("kc-1", t + 60);
+    expect(await charger("kc-1", t)).toBeNull();
+    expect(await charger("kc-2", t)).not.toBeNull(); // une autre session (autre poste) reste ouverte
+    expect(await charger(null, t)).toBeNull(); // une session sans sid connu est close par toute fermeture
+    expect(await charger("kc-1", t + 120)).not.toBeNull(); // reconnecté après la fermeture
+    await fermer(null, t + 180); // toutes les sessions du compte
+    expect(await charger("kc-2", t)).toBeNull();
+    expect(await charger("kc-3", t + 240)).not.toBeNull();
+    // Sans session présentée (tâches, scripts), le compte se lit comme avant.
+    expect(await chargerCompte(sql, "bj", compteId, "2027-01-05")).not.toBeNull();
+    await expect(sql`update fermeture_session set sid = 'x'`).rejects.toThrow(/ne se modifie/);
+    await expect(sql`delete from fermeture_session`).rejects.toThrow(/ne se modifie/);
   });
 });

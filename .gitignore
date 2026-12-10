@@ -7,3 +7,4 @@ next-env.d.ts
 !.env.exemple
 .DS_Store
 .vercel
+infra/keycloak/lien-magique/target/

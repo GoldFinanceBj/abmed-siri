@@ -15,22 +15,30 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "migrer": "node --env-file-if-exists=.env.local scripts/migrer.ts",
-    "journal:verifier": "node --env-file-if-exists=.env.local scripts/verifier-journal.ts",
-    "echeancier": "node --env-file-if-exists=.env.local scripts/echeancier.ts",
-    "amorcer": "node --env-file-if-exists=.env.local scripts/amorcer.ts"
+    "journal:verifier": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/verifier-journal.ts",
+    "echeancier": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/echeancier.ts",
+    "amorcer": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/amorcer.ts",
+    "modele:publier": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/publier-modele.ts",
+    "homologation:exemple": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/homologation-exemple.ts",
+    "demarches:exemple": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/demarches-exemple.ts",
+    "keycloak:production": "node scripts/keycloak-production.ts",
+    "keycloak:extension": "mvn -B -q -f infra/keycloak/lien-magique/pom.xml package"
   },
   "dependencies": {
     "aws4fetch": "1.0.20",
     "jose": "6.2.12",
     "next": "16.4.5",
+    "nodemailer": "10.6.4",
     "postgres": "3.4.10",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "^0.0.1",
+    "uqr": "0.1.3",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.20.4",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",

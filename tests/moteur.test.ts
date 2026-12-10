@@ -127,7 +127,7 @@ d("moteur de circuits (base réelle)", () => {
       franchir(sql, { dossierId: ids.dossier!, action: "accorder", motif: "inutile", compteId: ids.sig!, jour: "2027-01-26", autoriser: () => true }),
     ).rejects.toThrow(/ne prend pas de motif/);
     const r = await franchir(sql, { dossierId: ids.dossier!, action: "accorder", compteId: ids.sig!, jour: "2027-01-26", autoriser: () => true });
-    expect(r).toEqual({ etape: "accorde", statut: "clos" });
+    expect(r).toEqual({ etape: "accorde", statut: "clos", documents: [] });
     await expect(
       franchir(sql, { dossierId: ids.dossier!, action: "accorder", compteId: ids.sig!, jour: "2027-01-26", autoriser: () => true }),
     ).rejects.toThrow(/Introuvable/);

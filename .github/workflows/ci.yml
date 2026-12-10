@@ -27,6 +27,13 @@ jobs:
           node-version: 24
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+      - name: Extension Keycloak (connexion par lien magique)
+        run: mvn -B -q -f infra/keycloak/lien-magique/pom.xml package
       - run: pnpm audit --prod --audit-level high
       - run: pnpm lint
       - run: pnpm typecheck

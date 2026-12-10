@@ -1,0 +1,30 @@
+<h1>Décision de délivrance de l'{{acte.autorisation}}</h1>
+
+<p>Le Directeur général de l'{{agence.nom}},</p>
+
+<p>Vu le dossier n° {{dossier.numero}} déposé le {{dossier.date_depot}} par {{organisation.raison_sociale}}, relatif à : {{dossier.objet}} ;</p>
+<p>Vu l'avis « {{acte.avis}} » de la {{acte.instance}}, en sa séance du {{acte.seance}} ;</p>
+
+<h2>Décide</h2>
+
+<p><b>Article 1.</b> L'{{acte.autorisation}} n° <b>{{acte.numero}}</b> est accordée, pour le territoire de la République du {{agence.pays}}, au médicament suivant :</p>
+
+<table>
+  <tr><th>Dénomination</th><td>{{produit.nom}}</td></tr>
+  <tr><th>Substance(s) active(s) et dosage(s)</th><td>{{produit.substances}}</td></tr>
+  <tr><th>Forme pharmaceutique</th><td>{{produit.forme}}</td></tr>
+  <tr><th>Voie d'administration</th><td>{{produit.voie}}</td></tr>
+  <tr><th>Code ATC</th><td>{{produit.code_atc}}</td></tr>
+  <tr><th>Présentation(s)</th><td style="white-space:pre-line">{{produit.presentations}}</td></tr>
+  <tr><th>Fabricant</th><td>{{produit.fabricant}}</td></tr>
+  <tr><th>Titulaire</th><td>{{organisation.raison_sociale}}, {{organisation.adresse}} {{organisation.ville}} ({{organisation.pays}})</td></tr>
+</table>
+
+<p><b>Article 2.</b> L'autorisation est valable {{acte.validite}} à compter de la signature de la présente décision. Toute modification des
+éléments du dossier fait l'objet d'une demande de variation ; le renouvellement est demandé avant l'échéance.</p>
+
+<p><b>Article 3.</b> La présente décision est notifiée au titulaire et publiée au répertoire des médicaments autorisés.</p>
+
+<p>Observations : {{acte.observations}}</p>
+
+<p style="margin-top:14mm;text-align:right">Le Directeur général</p>

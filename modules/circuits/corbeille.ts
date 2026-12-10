@@ -1,5 +1,5 @@
 import "server-only";
-import type { Compte } from "@/lib/autorisation";
+import { FONCTIONS_A_TITULAIRE, type Compte } from "@/lib/autorisation";
 import type { Sql } from "@/lib/base";
 import { joursOuvresEntre } from "@/modules/circuits/jours-ouvres";
 
@@ -54,6 +54,8 @@ export async function corbeille(sql: Sql, c: Compte, jour: string): Promise<Tach
     where e.sortie_le is null and e.acteur = 'agence' and d.statut = 'en_cours'
       and e.role_code in ${sql(c.roles)}
       and (e.attribue_a is null or e.attribue_a in ${sql(qui)})
+      and (e.role_code not in ${sql([...(c.restreints ?? []), ""])}
+           or exists (select 1 from designation_dossier dd where dd.dossier_id = d.id and dd.compte_id in ${sql(qui)}))
     order by e.echeance nulls last, e.date_entree`;
   const f = await feriesDuPays(sql);
   return lignes.map((l) => ({
@@ -70,24 +72,63 @@ export async function corbeille(sql: Sql, c: Compte, jour: string): Promise<Tach
   }));
 }
 
-export type DossierUsager = { id: string; numero: string; objet: string; statut: string; etapeLibelle: string; chezMoi: boolean; dateDepot: string };
+export type DossierUsager = {
+  id: string;
+  numero: string;
+  objet: string;
+  statut: string;
+  etapeLibelle: string;
+  chezMoi: boolean;
+  dateDepot: string;
+  /** Avancement : rang de l'étape ouverte parmi les étapes non finales du circuit (terminé : total). */
+  rang: number;
+  total: number;
+  /** Demande ou démarche pas encore déposée : elle se complète avant son dépôt. */
+  aDeposer: boolean;
+  /** Fonction GBT : une demande d'homologation se prépare sur sa page, une démarche sur la page du dossier. */
+  fonction: string;
+};
 
 export async function dossiersDuDemandeur(sql: Sql, c: Compte): Promise<DossierUsager[]> {
   if (c.espace !== "usagers") return [];
-  const l = await sql<{ id: string; numero: string; objet: string; statut: string; libelle: string | null; etape_code: string; acteur: string | null; date_depot: string }[]>`
-    select d.id, d.numero, d.objet, d.statut, d.etape_code, d.date_depot,
+  const l = await sql<{
+    id: string; numero: string; objet: string; statut: string; libelle: string | null; etape_code: string; acteur: string | null; date_depot: string;
+    etapes: { code: string; finale?: boolean }[]; a_deposer: boolean; fonction: string;
+  }[]>`
+    select d.id, d.numero, d.objet, d.statut, d.fonction, d.etape_code, d.date_depot, cv.definition->'etapes' as etapes,
            (select x->>'libelle' from jsonb_array_elements(cv.definition->'etapes') x where x->>'code' = d.etape_code) as libelle,
-           (select e.acteur from etape_dossier e where e.dossier_id = d.id and e.sortie_le is null) as acteur
+           (select e.acteur from etape_dossier e where e.dossier_id = d.id and e.sortie_le is null) as acteur,
+           (exists (select 1 from demande_homologation h where h.dossier_id = d.id and h.depose_le is null)
+            or exists (select 1 from demarche m where m.dossier_id = d.id and m.deposee_le is null)) as a_deposer
     from dossier d join circuit_version cv on cv.id = d.circuit_version_id
-    where d.demandeur_id = ${c.id}
+    where case
+      -- Demande d'un titulaire (homologation) : sous une représentation en cours,
+      -- dans son périmètre ou ouverte par lui (même règle que representantsDe).
+      when d.fonction in ${sql([...FONCTIONS_A_TITULAIRE])} and d.organisation_id is not null
+           and (exists (select 1 from demande_homologation h where h.dossier_id = d.id)
+                or exists (select 1 from demarche m where m.dossier_id = d.id)) then exists (
+             select 1 from representation r
+             where r.compte_id = ${c.id} and r.organisation_id = d.organisation_id
+               and r.debut <= now() and (r.fin is null or r.fin > now())
+               and (r.produits is null or d.produit_id = any (r.produits) or d.demandeur_id = ${c.id}))
+      else d.demandeur_id = ${c.id}
+    end
     order by d.ouvert_le desc`;
-  return l.map((x) => ({
-    id: x.id,
-    numero: x.numero,
-    objet: x.objet,
-    statut: x.statut,
-    etapeLibelle: x.libelle ?? x.etape_code,
-    chezMoi: x.acteur === "demandeur",
-    dateDepot: x.date_depot,
-  }));
+  return l.map((x) => {
+    const parcours = x.etapes.filter((e) => !e.finale).map((e) => e.code);
+    const i = parcours.indexOf(x.etape_code);
+    return {
+      id: x.id,
+      numero: x.numero,
+      objet: x.objet,
+      statut: x.statut,
+      etapeLibelle: x.libelle ?? x.etape_code,
+      chezMoi: x.acteur === "demandeur",
+      dateDepot: x.date_depot,
+      rang: x.statut !== "en_cours" || i < 0 ? parcours.length : i,
+      total: parcours.length,
+      aDeposer: x.statut === "en_cours" && x.a_deposer,
+      fonction: x.fonction,
+    };
+  });
 }

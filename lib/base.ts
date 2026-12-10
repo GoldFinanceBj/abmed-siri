@@ -42,3 +42,15 @@ export function ouvrirBase(url: string, application: string, max = 5): Sql {
     },
   });
 }
+
+/**
+ * Pour les scripts d'exploitation (migrations exceptées, réglages d'exemple,
+ * vérification du journal) : la base d'un pays par sa seule adresse
+ * ({PAYS}_BASE_URL), sans exiger le reste de la configuration (stockage,
+ * Keycloak…), dont ils n'ont pas l'usage.
+ */
+export function baseDuScript(pays: CodePays, env: Record<string, string | undefined> = process.env): Sql {
+  const url = env[`${pays.toUpperCase()}_BASE_URL`];
+  if (!url) throw new Error(`${pays.toUpperCase()}_BASE_URL manquante.`);
+  return ouvrirBase(url, `siri-${pays}-script`, 2);
+}

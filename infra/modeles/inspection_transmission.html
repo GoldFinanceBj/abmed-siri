@@ -1,0 +1,20 @@
+<p>À l'attention de {{etablissement.responsable}}<br>{{etablissement.nom}}<br>{{etablissement.adresse}}, {{etablissement.commune}}</p>
+
+<h1>Transmission du rapport d'inspection</h1>
+
+<p>Objet : rapport de l'inspection {{inspection.reference}} ({{inspection.dates}})</p>
+
+<p>Madame, Monsieur,</p>
+
+<p>Vous trouverez ci-joint le rapport de l'inspection de votre établissement conduite {{inspection.dates}} par {{inspection.inspecteurs}}.
+Conclusion : <b>{{rapport.conclusion}}</b> ({{rapport.nombre_ecarts}}).</p>
+
+<p>Nous vous demandons de nous adresser, dans un délai de {{plan.reponse_jours}} jours à compter de la réception de cette lettre,
+votre plan d'actions : pour chaque écart, la cause identifiée, la correction apportée, l'action corrective et préventive,
+son responsable, son échéance et la preuve de sa mise en œuvre.</p>
+
+<p>{{rapport.ecarts}}</p>
+
+<p>Veuillez agréer, Madame, Monsieur, l'expression de nos salutations distinguées.</p>
+
+<p>Le Directeur général</p>

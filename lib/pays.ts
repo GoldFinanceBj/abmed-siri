@@ -58,6 +58,43 @@ const schemaPays = z.object({
   }),
   sessionSecret: z.string().min(32, "Le secret de session doit faire au moins 32 caractères."),
   oidc: z.object({ agents: schemaOidc, usagers: schemaOidc }),
+  /**
+   * Client de service du domaine des agents (droits « manage-users » et
+   * « view-users » seulement) : SIRI crée, désactive et réactive l'identité
+   * Keycloak d'un agent quand l'administration ouvre ou ferme son compte.
+   * Sans lui, ces gestes se font à la main dans Keycloak.
+   */
+  keycloakAdmin: z.object({ client: z.string().min(1), secret: z.string().min(8) }).optional(),
+  /**
+   * Gotenberg du pays (production des PDF), « http://hôte:port », ou
+   * « https://utilisateur:mot-de-passe@hôte » quand il est joint par Internet
+   * (authentification de base de Gotenberg, infra/serveur). Sans lui, les
+   * documents restent en préparation.
+   */
+  gotenberg: z.url({ protocol: /^https?$/ }).optional(),
+  /**
+   * Antivirus du pays (clamd) : « tcp://hôte:port » sur un réseau privé, ou
+   * « tls-psk://identité:clé@hôte:port » par un tunnel TLS à clé partagée
+   * (infra/serveur). Sans lui, les pièces restent en attente d'analyse.
+   */
+  antivirus: z
+    .string()
+    .regex(
+      /^(?:tcp:\/\/|tls-psk:\/\/[A-Za-z0-9_-]{1,64}:[A-Za-z0-9]{32,128}@)[a-z0-9.-]+:\d{1,5}$/i,
+      "Adresse de l'antivirus attendue : tcp://hôte:port ou tls-psk://identité:clé@hôte:port.",
+    )
+    .optional(),
+  /**
+   * Courriel sortant du pays (notifications) : serveur SMTP « smtp://hôte:port »
+   * (STARTTLS si le serveur le propose) ou « smtps://utilisateur:mot-de-passe@hôte:465 »,
+   * et adresse d'expédition. Sans lui, les notifications restent dans l'application.
+   */
+  smtp: z
+    .object({
+      url: z.string().regex(/^smtps?:\/\/\S+$/, "Serveur SMTP attendu : smtp://hôte:port ou smtps://…"),
+      expediteur: z.string().min(3),
+    })
+    .optional(),
 });
 
 export type ConfigPays = z.infer<typeof schemaPays>;
@@ -83,6 +120,10 @@ export function lireConfigPays(code: CodePays, source: Record<string, string | u
     },
     sessionSecret: v("SESSION_SECRET"),
     oidc: { agents: oidc("AGENTS"), usagers: oidc("USAGERS") },
+    keycloakAdmin: v("KEYCLOAK_ADMIN_CLIENT") ? { client: v("KEYCLOAK_ADMIN_CLIENT"), secret: v("KEYCLOAK_ADMIN_SECRET") } : undefined,
+    antivirus: v("ANTIVIRUS") || undefined,
+    gotenberg: v("GOTENBERG") || undefined,
+    smtp: v("SMTP_URL") ? { url: v("SMTP_URL"), expediteur: v("COURRIEL_EXPEDITEUR") } : undefined,
   };
   const r = schemaPays.safeParse(brut);
   if (!r.success) {
@@ -154,6 +195,12 @@ export function lireHotes(brut: string | undefined = process.env.SIRI_HOTES): Ma
     table.set(url.host.toLowerCase(), { pays: code as CodePays, origine: url.origin });
   }
   return table;
+}
+
+/** Adresse publique d'un pays : la première déclarée pour lui dans SIRI_HOTES (liens des courriels, QR codes). */
+export function originePublique(pays: CodePays, table = lireHotes()): string {
+  for (const v of table.values()) if (v.pays === pays) return v.origine;
+  throw new Error(`SIRI_HOTES ne déclare aucune adresse pour le pays ${pays}.`);
 }
 
 /**
