@@ -2086,3 +2086,19 @@ qu'appeler les server actions).
     (conforme) puis certificat BJ-CL-2026-0001 ; décision rédigée, signée,
     publiée ; registre et répertoire publics, téléphone compris ; sans
     erreur.
+- **10/12/2026** (lot 6, #6g) : **critère de sortie du lot 6 atteint** — un
+  dossier par fonction parcourt son circuit, dans
+  `tests/demarches-parcours.test.ts` (base réelle) :
+  - **LI** : ouverture d'officine, recevable → avis de l'Ordre → conforme →
+    autorisation signée (BJ-LE), établissement passé actif ;
+  - **MC et LT** : campagne de prélèvement ouverte d'office, prélèvement
+    confié au laboratoire, analyse inscrite et rendue (le laboratoire clôt
+    sa demande), la campagne avance seule puis se clôt « conforme » ;
+  - **CT** : essai autorisé (BJ-EC) puis rapport final accepté, l'essai
+    passe « terminé » au registre public ;
+  - **LR** : protocole résumé conforme, certificat de libération (BJ-CL) ;
+  - **NRS** : décision rédigée, signée, publiée au répertoire public.
+  - Ensuite : aucun dossier en cours, chaque fonction compte au moins une
+    démarche terminée sur 30 jours (`resumeFonction`), journal vérifié
+    intact (`verifierJournal`).
+  - Le lot 7 (ANMAPS) ne commence qu'avec l'accord de l'utilisateur.
