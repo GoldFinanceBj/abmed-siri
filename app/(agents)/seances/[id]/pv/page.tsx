@@ -34,6 +34,8 @@ export default async function PV({ params }: { params: Promise<{ id: string }> }
   const absents = c.membres.filter((m) => !m.present);
   const examines = c.points.filter((p) => !p.retrait);
   const reportes = c.points.filter((p) => p.retrait);
+  const casExamines = (c.cas ?? []).filter((p) => !p.retrait);
+  const casReportes = (c.cas ?? []).filter((p) => p.retrait);
   return (
     <Coquille compte={compte} pays={infos} actif="/seances" groupe="Mon travail" titre="Procès-verbal">
       <div className="ent-p pv-ent">
@@ -126,6 +128,44 @@ export default async function PV({ params }: { params: Promise<{ id: string }> }
               {reportes.map((p) => (
                 <li key={p.numero}>
                   {p.numero} · {p.objet} — {p.retrait}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        {casExamines.length ? (
+          <section>
+            <h3>Cas de vigilance examinés</h3>
+            <ol className="pv-pts">
+              {casExamines.map((p) => (
+                <li key={p.numero}>
+                  <b>
+                    {p.numero} · {p.nature} · {p.produit}
+                  </b>
+                  <div className="v-help">
+                    {p.effet} · Rapporteur : {p.rapporteur ?? "—"}
+                  </div>
+                  <div className="v-help">Question posée : {p.question}</div>
+                  {p.deports.length ? <div className="v-help">Ne prennent pas part (lien d&apos;intérêts déclaré) : {p.deports.join(", ")}.</div> : null}
+                  <p style={{ margin: "6px 0 0" }}>
+                    Avis de l&apos;instance : <b>{p.classification ?? "non arrêté"}</b>
+                    {p.conclusion ? ` — ${p.conclusion}` : ""}
+                  </p>
+                  {p.recommandation ? <p style={{ margin: "4px 0 0" }}>Recommandation : {p.recommandation}</p> : null}
+                </li>
+              ))}
+            </ol>
+          </section>
+        ) : null}
+
+        {casReportes.length ? (
+          <section>
+            <h3>Cas retirés ou reportés</h3>
+            <ul className="pv-l">
+              {casReportes.map((p) => (
+                <li key={p.numero}>
+                  {p.numero} · {p.nature} — {p.retrait}
                 </li>
               ))}
             </ul>

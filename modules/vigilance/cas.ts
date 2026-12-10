@@ -32,6 +32,7 @@ import {
   type EtatCas,
   type NatureCas,
 } from "@/modules/vigilance/cas-regles";
+import { empecheClore, type Attente } from "@/modules/vigilance/comites-regles";
 import { parametreDuCas } from "@/modules/vigilance/parametrage";
 import type { Parametre } from "@/modules/vigilance/regles";
 
@@ -245,12 +246,17 @@ export type LigneCas = {
   produit: string;
   effet: string;
   imputabilite: string | null;
+  /** Ce que le cas attend hors de son évaluation : investigation, instance (0031). */
+  attente: Attente;
+  /** Dernière classification arrêtée par une instance. */
+  avisComite: string | null;
 };
 
 type LigneBrute = {
   id: string; numero: string; recu_le: Date; canal: CanalCas; declarant: Declarant; nature: NatureCas; etat: EtatCas;
   grave: boolean | null; grave_declare: boolean; trier_avant: Date; evaluer_avant: Date | null; complement_avant: string | null;
   evaluateur_id: string | null; evaluateur: string | null; versions: number; contenu: Contenu; imputabilite: string | null;
+  investigation: boolean; saisine: "saisine" | "inscrit" | null; avis_comite: string | null;
 };
 
 const SELECTION = (sql: Executeur) => sql`
@@ -258,7 +264,12 @@ const SELECTION = (sql: Executeur) => sql`
   c.complement_avant::text as complement_avant, c.evaluateur_id,
   nullif(concat_ws(' ', ev.prenom, ev.nom), '') as evaluateur,
   v.numero as versions, v.contenu,
-  (select e.imputabilite->0->>'categorie' from evaluation_cas e where e.cas_id = c.id order by e.le desc limit 1) as imputabilite`;
+  (select e.imputabilite->0->>'categorie' from evaluation_cas e where e.cas_id = c.id order by e.le desc limit 1) as imputabilite,
+  exists (select 1 from investigation_mapi i where i.cas_id = c.id and i.rendue_le is null and i.annulee_le is null) as investigation,
+  (select case when exists (select 1 from point_vigilance p where p.saisine_id = sc.id and p.retire_le is null and p.traite_le is null) then 'inscrit' else 'saisine' end
+     from saisine_comite sc where sc.cas_id = c.id and sc.avis_le is null and sc.retiree_le is null) as saisine,
+  (select p.classification_libelle from saisine_comite sc join point_vigilance p on p.id = sc.point_id
+     where sc.cas_id = c.id order by sc.avis_le desc limit 1) as avis_comite`;
 
 const DERNIERE_VERSION = (sql: Executeur) => sql`
   join lateral (select numero, contenu from cas_version where cas_id = c.id order by numero desc limit 1) v on true
@@ -272,6 +283,7 @@ function ligne(x: LigneBrute, p: Parametre | null): LigneCas {
     grave: x.grave, graveDeclare: x.grave_declare, trierAvant: x.trier_avant, evaluerAvant: x.evaluer_avant,
     complementAvant: x.complement_avant, evaluateurId: x.evaluateur_id, evaluateur: x.evaluateur, versions: x.versions,
     produit: r.produit, effet: r.effet, imputabilite: imput,
+    attente: x.investigation ? "investigation" : x.saisine, avisComite: x.avis_comite,
   };
 }
 
@@ -292,7 +304,9 @@ export async function casAFaire(sql: Sql, compte: Compte): Promise<number> {
   const [n] = peutTrierCas(compte)
     ? await sql<{ n: number }[]>`select count(*)::int as n from cas_vigilance where etat = 'a_trier'`
     : await sql<{ n: number }[]>`select count(*)::int as n from cas_vigilance where etat = 'evaluation' and evaluateur_id = ${compte.id}`;
-  return n!.n;
+  const [i] = await sql<{ n: number }[]>`
+    select count(*)::int as n from investigation_mapi where enqueteur_id = ${compte.id} and rendue_le is null and annulee_le is null`;
+  return n!.n + i!.n;
 }
 
 /** Compteurs de la liste : à trier, graves à évaluer, information demandée, MAPI ouvertes. */
@@ -653,6 +667,11 @@ export async function cloreCas(ctx: ContexteVigilance, slug: string): Promise<vo
       select 1 from evaluation_cas e
       where e.cas_id = ${c.id} and e.version_numero = (select max(numero) from cas_version where cas_id = ${c.id})`;
     if (!ok) throw new ErreurMetier("Évaluez la dernière version du cas avant de le clore.");
+    const [a] = await tx<{ investigation: boolean; saisine: boolean }[]>`
+      select exists (select 1 from investigation_mapi where cas_id = ${c.id} and rendue_le is null and annulee_le is null) as investigation,
+             exists (select 1 from saisine_comite where cas_id = ${c.id} and avis_le is null and retiree_le is null) as saisine`;
+    const empeche = empecheClore(a!);
+    if (empeche) throw new ErreurMetier(empeche);
     await tx`update cas_vigilance set etat = 'clos', clos_le = now() where id = ${c.id}`;
     await geste(tx, c.id, "cloture", ctx.compte.id, null);
     await journaliser(tx, trace(c.numero, ctx.compte.id, ctx.adresseIp, { operation: "cloture" }));

@@ -12,6 +12,22 @@ export type Qualite = (typeof QUALITES)[number];
 /** Libellés neutres : la fonction, pas la personne. */
 export const LIBELLES_QUALITE: Record<Qualite, string> = { president: "Présidence", vice_president: "Vice-présidence", membre: "Membre" };
 
+const NOMS_MASCULINS = new Set(["comite", "conseil", "college", "groupe", "bureau", "jury", "observatoire", "organe", "haut"]);
+
+/**
+ * L'article devant le sigle d'une instance : « du CTVPS », « de la CNHPS »,
+ * « de l'… » devant une voyelle. Le genre suit le premier mot de son nom
+ * (comité, conseil… ; commission, cellule…). Sans nom : « de l'instance CTVPS ».
+ */
+export function articles(i: { sigle: string; libelle?: string | null }): { le: string; de: string; a: string } {
+  if (!i.libelle) return { le: `l'instance ${i.sigle}`, de: `de l'instance ${i.sigle}`, a: `à l'instance ${i.sigle}` };
+  if (/^[AEIOUY]/i.test(i.sigle)) return { le: `l'${i.sigle}`, de: `de l'${i.sigle}`, a: `à l'${i.sigle}` };
+  const mot = (i.libelle.trim().split(/[\s'’-]/)[0] ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  return NOMS_MASCULINS.has(mot)
+    ? { le: `le ${i.sigle}`, de: `du ${i.sigle}`, a: `au ${i.sigle}` }
+    : { le: `la ${i.sigle}`, de: `de la ${i.sigle}`, a: `à la ${i.sigle}` };
+}
+
 const jourIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date invalide.");
 const heure = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Heure invalide (HH:MM).");
 const texteFacultatif = (max: number) =>
@@ -272,12 +288,29 @@ export type PointPV = {
   /** Point retiré ou reporté, et pourquoi. */
   retrait: string | null;
 };
+/** Un cas de vigilance examiné (migration 0031) : la classification arrêtée par l'instance. */
+export type CasPV = {
+  rang: number;
+  numero: string;
+  nature: string;
+  produit: string;
+  effet: string;
+  question: string;
+  rapporteur: string | null;
+  deports: string[];
+  classification: string | null;
+  conclusion: string | null;
+  recommandation: string | null;
+  retrait: string | null;
+};
 export type ContenuPV = {
   instance: { sigle: string; libelle: string; quorum: number };
   seance: { libelle: string; date: string; debut: string; fin: string; forme: Forme; lieu: string | null; extraordinaire: boolean };
   membres: PresenceVue[];
   invites: { nom: string; qualite: string; present: boolean | null }[];
   points: PointPV[];
+  /** Absent des séances sans cas de vigilance. */
+  cas?: CasPV[];
   close: { le: string; par: string } | null;
 };
 

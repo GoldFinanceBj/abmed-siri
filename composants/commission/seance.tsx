@@ -5,17 +5,21 @@ import { useState, useTransition, type ReactNode } from "react";
 import {
   annulerSeanceAction,
   avisAction,
+  avisCasAction,
   cloturerAction,
   convocationsAction,
   convoquerAction,
   deplacerAction,
   inscrireAction,
+  inscrireCasAction,
   inviterAction,
   modifierSeanceAction,
   ouvrirAction,
   pointAction,
+  pointCasAction,
   retirerInviteAction,
   retirerPointAction,
+  retirerPointCasAction,
   type RetourCommission,
 } from "@/app/actions/commission";
 import { Avatar } from "@/composants/avatar";
@@ -29,7 +33,8 @@ import {
   NIVEAU_STATUT_SEANCE,
   type Forme,
 } from "@/modules/homologation/commission-regles";
-import type { FicheSeance, PointLu } from "@/modules/homologation/commission";
+import type { FicheSeance, PointCasSeance, PointLu } from "@/modules/homologation/commission";
+import { LIBELLES_NATURE_CAS } from "@/modules/vigilance/cas-regles";
 
 // Fiche d'une séance pour son secrétariat, telle que la maquette validée la
 // dessine (ses-*, odj-*, pt-*) : ordre du jour, participants et
@@ -74,7 +79,7 @@ type Onglet = "odj" | "part" | "lieu";
 export function FicheSeanceVue({ f, jour }: { f: FicheSeance; jour: string }) {
   const s = f.seance;
   const [o, setO] = useState<Onglet>("odj");
-  const rapporteurs = [...new Map(f.points.filter((p) => p.rapporteurId).map((p) => [p.rapporteurId!, p.rapporteur ?? "—"])).entries()];
+  const rapporteurs = [...new Map([...f.points, ...f.cas].filter((p) => p.rapporteurId).map((p) => [p.rapporteurId!, p.rapporteur ?? "—"])).entries()];
   const convoques = f.membres.filter((m) => m.convoque);
   const nb = convoques.length + rapporteurs.length + f.invites.length;
   const statut = s.statut;
@@ -110,7 +115,7 @@ export function FicheSeanceVue({ f, jour }: { f: FicheSeance; jour: string }) {
       <div className="onglets" role="tablist">
         {(
           [
-            ["odj", "Ordre du jour", f.points.length, "liste"],
+            ["odj", "Ordre du jour", f.points.length + f.cas.length, "liste"],
             ["part", "Participants", nb, "equipe"],
             ["lieu", "Lieu", null, "lieu"],
           ] as const
@@ -141,6 +146,8 @@ export function FicheSeanceVue({ f, jour }: { f: FicheSeance; jour: string }) {
 // ── Ordre du jour ───────────────────────────────────────────────────────
 
 function OrdreDuJour({ f }: { f: FicheSeance }) {
+  // Une instance qui ne reçoit que des cas de vigilance (CTVPS) : pas de rubrique « dossiers » vide.
+  const casSeuls = !f.points.length && !f.retires.length && !f.prets.length && Boolean(f.cas.length || f.casPrets.length || f.casRetires.length);
   const g = useGeste();
   const [choisi, setChoisi] = useState(f.prets[0]?.numero ?? "");
   const s = f.seance;
@@ -153,7 +160,7 @@ function OrdreDuJour({ f }: { f: FicheSeance }) {
             <PointOdj key={p.id} p={p} i={i} n={f.points.length} f={f} />
           ))}
         </ol>
-      ) : (
+      ) : f.cas.length || f.casPrets.length ? null : (
         <p className="v-help" style={{ margin: 0 }}>
           Aucun dossier inscrit.
         </p>
@@ -172,7 +179,7 @@ function OrdreDuJour({ f }: { f: FicheSeance }) {
           </ul>
         </details>
       ) : null}
-      {f.peutPreparer ? (
+      {f.peutPreparer && !casSeuls ? (
         <div className="ses-a">
           {f.prets.length ? (
             <>
@@ -196,7 +203,259 @@ function OrdreDuJour({ f }: { f: FicheSeance }) {
           )}
         </div>
       ) : null}
+      {f.cas.length || f.casPrets.length || f.casRetires.length ? <CasDeVigilance f={f} /> : null}
       {ouverte ? <Cloture f={f} /> : null}
+      <Retour r={g.retour} />
+    </div>
+  );
+}
+
+// ── Cas de vigilance soumis à l'instance (0031) ─────────────────────────
+
+function CasDeVigilance({ f }: { f: FicheSeance }) {
+  const g = useGeste();
+  const [choisi, setChoisi] = useState(f.casPrets[0]?.saisineId ?? "");
+  const s = f.seance;
+  const debut = f.points.length;
+  return (
+    <div className="seance-cas">
+      <h4 className="seance-sh">
+        Cas de vigilance <span>{f.cas.length}</span>
+      </h4>
+      {f.cas.length ? (
+        <ol className="odj">
+          {f.cas.map((p, i) => (
+            <PointCasOdj key={p.id} p={p} i={debut + i} f={f} />
+          ))}
+        </ol>
+      ) : null}
+      {f.casRetires.length ? (
+        <details className="seance-ret">
+          <summary className="v-help">{f.casRetires.length > 1 ? `${f.casRetires.length} cas retirés ou reportés` : "1 cas retiré ou reporté"}</summary>
+          <ul>
+            {f.casRetires.map((p) => (
+              <li key={p.id}>
+                <b>{p.numero}</b> · {LIBELLES_NATURE_CAS[p.nature]} — {p.motifRetrait}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {f.peutPreparer ? (
+        <div className="ses-a">
+          {f.casPrets.length ? (
+            <>
+              <label className="sr" htmlFor="inscrire-cas">
+                Cas à inscrire
+              </label>
+              <select id="inscrire-cas" className="v-input seance-sel" value={choisi} onChange={(e) => setChoisi(e.target.value)}>
+                {f.casPrets.map((d) => (
+                  <option key={d.saisineId} value={d.saisineId}>
+                    {d.numero} · {LIBELLES_NATURE_CAS[d.nature]} · {d.produit}
+                  </option>
+                ))}
+              </select>
+              <button type="button" className="v-btn ghost sm" disabled={g.envoi || !choisi} onClick={() => g.lancer(() => inscrireCasAction(s.id, choisi))}>
+                <Icone n="plus" s={16} w={2} />
+                Inscrire le cas
+              </button>
+            </>
+          ) : (
+            <span className="v-help">Aucun autre cas soumis à cette instance.</span>
+          )}
+        </div>
+      ) : null}
+      <Retour r={g.retour} />
+    </div>
+  );
+}
+
+function PointCasOdj({ p, i, f }: { p: PointCasSeance; i: number; f: FicheSeance }) {
+  const g = useGeste();
+  const [retrait, setRetrait] = useState<string | null>(null);
+  const s = f.seance;
+  const preparation = f.peutPreparer;
+  const ouverte = s.statut === "ouverte";
+  const close = s.statut === "close";
+  const suspects = p.resume.produits.filter((x) => x.role !== "concomitant");
+  return (
+    <li className="odj-l seance-pt">
+      <span className="odj-n">{i + 1}</span>
+      <span className="odj-t">
+        <Link href={p.lien} className="t-lien">
+          <b>{p.numero}</b>
+        </Link>
+        <span>
+          {LIBELLES_NATURE_CAS[p.nature]}
+          {p.grave ? " grave" : ""} · {suspects.map((x) => x.nom).join(", ") || "produit non précisé"}
+        </span>
+      </span>
+      {preparation ? (
+        <label className="odj-r">
+          <span className="sr">Rapporteur de {p.numero}</span>
+          <select className="v-input" value={p.rapporteurId ?? ""} disabled={g.envoi} onChange={(e) => g.lancer(() => pointCasAction(p.id, { rapporteur: e.target.value }))}>
+            <option value="">Rapporteur à choisir</option>
+            {p.rapporteurs.map((r) => (
+              <option key={r.code} value={r.code}>
+                {r.libelle}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <span className="odj-r v-help">{p.rapporteur ? `Rapporteur : ${p.rapporteur}` : "Sans rapporteur"}</span>
+      )}
+      <span className="seance-act">
+        {p.classificationLibelle ? <span className="v-tag t-fait">{p.classificationLibelle}</span> : null}
+        {preparation || (ouverte && !p.classification) ? (
+          <button
+            type="button"
+            className="ag-b"
+            disabled={g.envoi}
+            onClick={() => (s.statut === "preparation" ? g.lancer(() => retirerPointCasAction(p.id, "")) : setRetrait(retrait === null ? "" : null))}
+            aria-label={`Retirer ${p.numero} de l'ordre du jour`}
+            title="Retirer"
+          >
+            <Icone n="croix" s={14} />
+          </button>
+        ) : null}
+      </span>
+      {retrait !== null ? (
+        <div className="seance-sous">
+          <label className="v-help" htmlFor={`retrait-${p.id}`}>
+            Motif du retrait, repris au procès-verbal
+          </label>
+          <textarea id={`retrait-${p.id}`} className="v-input" rows={2} value={retrait} onChange={(e) => setRetrait(e.target.value)} />
+          <div className="ses-a">
+            <button type="button" className="v-btn sm" disabled={g.envoi || retrait.trim().length < 3} onClick={() => g.lancer(() => retirerPointCasAction(p.id, retrait))}>
+              Retirer de l&apos;ordre du jour
+            </button>
+            <button type="button" className="lien" onClick={() => setRetrait(null)}>
+              Garder
+            </button>
+          </div>
+        </div>
+      ) : null}
+      <div className="seance-sous">
+        <p className="seance-q">
+          <span className="v-help">Question : </span>
+          {p.question}
+        </p>
+        <details className="seance-det">
+          <summary className="v-help">Ce que lisent les membres</summary>
+          <ResumeCas p={p} />
+        </details>
+        <Synthese p={p} modifiable={!close} enregistrer={(texte) => pointCasAction(p.id, { synthese: texte })} />
+        {ouverte ? <AvisCas p={p} quorum={f.instance.quorum} /> : null}
+        {close && p.classificationLibelle ? (
+          <p style={{ margin: 0 }}>
+            <b>Avis : {p.classificationLibelle}</b> — {p.conclusion}
+            {p.recommandation ? <span className="v-help"> · recommandation : {p.recommandation}</span> : null}
+          </p>
+        ) : null}
+      </div>
+      <Retour r={g.retour} />
+    </li>
+  );
+}
+
+/** Le résumé de délibération : produits, lots, effets, âge et sexe, évaluation, investigation ; jamais l'identité. */
+export function ResumeCas({ p }: { p: { resume: PointCasSeance["resume"] } }) {
+  const r = p.resume;
+  return (
+    <div className="seance-res">
+      <ul>
+        {r.produits.map((x, k) => (
+          <li key={k}>
+            <b>{x.nom}</b>
+            {x.lot ? ` · lot ${x.lot}` : ""}
+            {x.role === "concomitant" ? <span className="v-help"> · concomitant</span> : null}
+          </li>
+        ))}
+      </ul>
+      <ul>
+        {r.effets.map((e, k) => (
+          <li key={k}>
+            {e.description}
+            {e.grave ? <span className="v-tag t-alerte">Grave</span> : null}
+          </li>
+        ))}
+      </ul>
+      {r.patient ? <p className="v-help">Patient : {r.patient}</p> : null}
+      {r.evaluation ? (
+        <p>
+          <span className="v-help">Évaluation de l&apos;agence : </span>
+          {r.evaluation.avis}
+        </p>
+      ) : null}
+      {r.investigation ? (
+        <p>
+          <span className="v-help">Investigation ({r.investigation.hypothese.toLowerCase()}) : </span>
+          {r.investigation.constats}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function AvisCas({ p, quorum }: { p: PointCasSeance; quorum: number }) {
+  const g = useGeste();
+  const [classification, setClassification] = useState(p.classification ?? "");
+  const [conclusion, setConclusion] = useState(p.conclusion ?? "");
+  const [recommandation, setRecommandation] = useState(p.recommandation ?? "");
+  const inchange = classification === (p.classification ?? "") && conclusion === (p.conclusion ?? "") && recommandation === (p.recommandation ?? "");
+  return (
+    <div className="seance-avis">
+      <p className="v-help" style={{ margin: 0 }}>
+        {p.votants} {p.votants > 1 ? "membres présents prennent" : "membre présent prend"} part à l&apos;avis (quorum {quorum})
+        {p.deports.length ? ` · ${p.deports.join(", ")} ${p.deports.length > 1 ? "se sont déportés" : "s'est déporté"}` : ""}
+      </p>
+      {p.votants < quorum ? (
+        <p className="frm-e" style={{ margin: 0 }}>
+          Quorum non atteint pour ce cas : retirez-le avec un motif, il sera reporté.
+        </p>
+      ) : (
+        <>
+          <label className="v-field">
+            <span>Classification ({p.methode})</span>
+            <select className="v-input" value={classification} onChange={(e) => setClassification(e.target.value)} aria-label={`Classification : ${p.numero}`}>
+              <option value="">Choisir…</option>
+              {p.categories.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.libelle}
+                </option>
+              ))}
+            </select>
+          </label>
+          <textarea
+            className="v-input"
+            rows={2}
+            aria-label={`Conclusion : ${p.numero}`}
+            placeholder="Conclusion de l'instance, reprise au procès-verbal et transmise à l'évaluateur"
+            value={conclusion}
+            onChange={(e) => setConclusion(e.target.value)}
+          />
+          <textarea
+            className="v-input"
+            rows={2}
+            aria-label={`Recommandation : ${p.numero}`}
+            placeholder="Recommandation (facultatif) : mesure, information des professionnels, suivi du lot…"
+            value={recommandation}
+            onChange={(e) => setRecommandation(e.target.value)}
+          />
+          <div className="ses-a">
+            <button
+              type="button"
+              className="v-btn sm"
+              disabled={g.envoi || !classification || conclusion.trim().length < 3 || inchange}
+              onClick={() => g.lancer(() => avisCasAction(p.id, JSON.stringify({ classification, conclusion, recommandation })))}
+            >
+              {p.classification ? "Modifier l'avis" : "Arrêter l'avis"}
+            </button>
+            {p.classification ? <span className="v-help">Modifiable jusqu&apos;à la clôture.</span> : null}
+          </div>
+        </>
+      )}
       <Retour r={g.retour} />
     </div>
   );
@@ -303,7 +562,15 @@ function PointOdj({ p, i, n, f }: { p: PointLu; i: number; n: number; f: FicheSe
   );
 }
 
-function Synthese({ p, modifiable }: { p: PointLu; modifiable: boolean }) {
+function Synthese({
+  p,
+  modifiable,
+  enregistrer,
+}: {
+  p: { id: string; synthese: string | null };
+  modifiable: boolean;
+  enregistrer?: (texte: string) => Promise<RetourCommission>;
+}) {
   const g = useGeste();
   const [texte, setTexte] = useState(p.synthese ?? "");
   if (!modifiable) return p.synthese ? <p className="seance-syn">{p.synthese}</p> : null;
@@ -312,7 +579,7 @@ function Synthese({ p, modifiable }: { p: PointLu; modifiable: boolean }) {
       <summary className="v-help">{p.synthese ? "Synthèse présentée aux membres" : "Ajouter la synthèse présentée aux membres"}</summary>
       <textarea className="v-input" rows={3} value={texte} onChange={(e) => setTexte(e.target.value)} placeholder="Rapport consolidé : conclusions des experts, points à trancher…" />
       <div className="ses-a">
-        <button type="button" className="v-btn ghost sm" disabled={g.envoi || texte === (p.synthese ?? "")} onClick={() => g.lancer(() => pointAction(p.id, { synthese: texte }))}>
+        <button type="button" className="v-btn ghost sm" disabled={g.envoi || texte === (p.synthese ?? "")} onClick={() => g.lancer(() => (enregistrer ? enregistrer(texte) : pointAction(p.id, { synthese: texte })))}>
           Enregistrer la synthèse
         </button>
         <span className="v-help">Les membres la lisent une fois leur déclaration d&apos;intérêts signée.</span>
@@ -380,13 +647,13 @@ function AvisPoint({ p, quorum }: { p: PointLu; quorum: number }) {
 function Cloture({ f }: { f: FicheSeance }) {
   const g = useGeste();
   const [confirmer, setConfirmer] = useState(false);
-  const arretes = f.points.filter((p) => p.avis).length;
-  const reportes = f.points.length - arretes;
+  const arretes = f.points.filter((p) => p.avis).length + f.cas.filter((p) => p.classification).length;
+  const reportes = f.points.length + f.cas.length - arretes;
   return (
     <div className="v-card boite seance-clo">
       <b>Clore la séance</b>
       <p className="v-help" style={{ margin: 0 }}>
-        {arretes} {arretes > 1 ? "avis s'appliqueront" : "avis s'appliquera"} aux dossiers
+        {arretes} {arretes > 1 ? "avis s'appliqueront" : "avis s'appliquera"} aux dossiers et aux cas
         {reportes ? ` ; ${reportes} ${reportes > 1 ? "dossiers sans avis seront reportés" : "dossier sans avis sera reporté"} à une séance ultérieure` : ""}. Le
         procès-verbal sera arrêté et son empreinte gardée : rien ne changera plus.
       </p>

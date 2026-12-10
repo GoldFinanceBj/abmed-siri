@@ -260,6 +260,15 @@ export function peutEvaluerCas(c: Compte, evaluateur: string | null): boolean {
   if (c.espace !== "agents" || !peut(c, "vigilance.evaluer")) return false;
   return evaluateur === null || evaluateur === c.id || c.supplee.includes(evaluateur);
 }
+/** Ouvrir, réattribuer ou annuler l'investigation d'une MAPI : qui trie, ou l'évaluateur du cas (0031). */
+export function peutConduireInvestigation(c: Compte, evaluateur: string | null): boolean {
+  return peutTrierCas(c) || peutEvaluerCas(c, evaluateur);
+}
+/** Rendre le rapport : l'enquêteur désigné (ou son suppléé), ou qui conduit l'investigation. */
+export function peutRendreInvestigation(c: Compte, evaluateur: string | null, enqueteur: string): boolean {
+  if (c.espace !== "agents") return false;
+  return enqueteur === c.id || c.supplee.includes(enqueteur) || peutConduireInvestigation(c, evaluateur);
+}
 
 /**
  * Contrôle technique à l'importation (IP-POS-0002) : l'inspection voit les

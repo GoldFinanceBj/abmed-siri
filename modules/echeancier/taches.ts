@@ -12,14 +12,15 @@ import { analyserFichiersReleveEnAttente } from "@/modules/inspection/releve";
 import { escaladerImports } from "@/modules/inspection/importations";
 import { escaladerSignalements } from "@/modules/inspection/signalements";
 import { escaladerCas } from "@/modules/vigilance/cas";
+import { escaladerInvestigations } from "@/modules/vigilance/comites";
 import { traiterEcheancesAutorisations, type BilanEcheances } from "@/modules/homologation/echeances";
 import { envoyerCourriels, type BilanCourriels } from "@/modules/notifications/notifications";
 
 // Les tâches de fond d'un pays, appelées par la cron (route /api/taches) ou
 // à la main (pnpm echeancier) : relances et dépassements de délais (dossiers,
 // signalements dont la recevabilité ou les résultats tardent, importations
-// arrivées sans contrôle programmé, cas de vigilance dont le tri ou
-// l'évaluation tardent), échéances des AMM (fin des suspensions,
+// arrivées sans contrôle programmé, cas de vigilance dont le tri,
+// l'évaluation ou l'investigation tardent), échéances des AMM (fin des suspensions,
 // expiration, alertes au titulaire avant le terme), analyses
 // antivirus restées en attente (pièces, photos et signatures du relevé de
 // terrain), envois abandonnés, documents restés en
@@ -36,7 +37,7 @@ export type Bilan = {
   signalements: number;
   /** Contrôles à l'importation dont les produits sont arrivés sans contrôle programmé. */
   importations: number;
-  /** Cas de vigilance dont le tri ou l'évaluation tardent, signalés aux trieurs. */
+  /** Cas de vigilance dont le tri, l'évaluation ou l'investigation (MAPI) tardent, signalés aux trieurs. */
   vigilance: number;
   /** AMM : suspensions arrivées à leur terme, AMM échues, alertes au titulaire avant l'échéance. */
   autorisations: BilanEcheances;
@@ -55,7 +56,7 @@ export async function executerTaches(pays: CodePays, maintenant = new Date()): P
   const echeancier = await traiterEcheancier(sql, jour);
   const signalements = await escaladerSignalements(sql, jour);
   const importations = await escaladerImports(sql, jour);
-  const vigilance = await escaladerCas(sql, jour);
+  const vigilance = (await escaladerCas(sql, jour)) + (await escaladerInvestigations(sql, jour));
   const autorisations = await traiterEcheancesAutorisations(sql, jour);
   const reglage = reglageAntivirus(configPays(pays).antivirus);
   const antivirus = await analyserEnAttente(sql, s3, reglage);

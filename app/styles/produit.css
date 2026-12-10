@@ -963,3 +963,32 @@ a.cherche{text-decoration:none}
 .vig-rc{display:grid;gap:12px;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start}
 @container (max-width:620px){.vig-rc{grid-template-columns:minmax(0,1fr)}}
 .vig-reg .rg-l .v-input{width:84px}
+/* MAPI et comités (0031) */
+.vig-at{margin-top:4px}
+.vig-st{display:grid;gap:10px;justify-items:start}
+.vig-st .defs,.vig-st .vig-motif{justify-self:stretch}
+.vig-inv{display:grid;gap:10px}
+.vig-inv h3{margin:4px 0 0;font:600 13px/1.3 var(--sans);color:var(--ink-2)}
+.vig-inv p{margin:0}
+.vig-cst{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.vig-cst li{display:flex;gap:10px;align-items:flex-start}
+.vig-cst li>.v-tag{flex:none;margin-top:2px}
+.vig-hyp{display:grid;gap:2px;padding:10px 12px;border-radius:12px;background:var(--accent-l)}
+.vig-inv-r{display:grid;gap:6px;padding-top:12px;margin-top:12px;border-top:1px solid var(--line-2)}
+.vig-sai{display:grid;gap:10px;padding-bottom:14px;margin-bottom:14px;border-bottom:1px solid var(--line-2)}
+.vig-sai:last-of-type{border-bottom:0;margin-bottom:0}
+.vig-q{margin:0;font:500 16px/1.4 var(--serif)}
+.vig-if{gap:16px}
+.vig-if-g{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr))}
+.vig-if-v{border:1px solid var(--line-2);border-radius:14px;margin:0 0 10px;padding:12px;display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));align-items:end;min-width:0}
+.vig-if-v>legend{padding:0 4px;font-size:13px;color:var(--ink-2)}
+.vig-if .v-card{display:grid;gap:12px}
+.vig-if .cal-h{margin:0}
+.seance-cas{display:grid;gap:10px;margin-top:6px}
+.seance-sh{margin:6px 0 0;font:600 13px/1.3 var(--sans);color:var(--ink-2);display:flex;gap:8px;align-items:center}
+.seance-sh span{font-weight:500;color:var(--ink-3)}
+.seance-q{margin:0;font-size:14px;line-height:1.5}
+.seance-res{display:grid;gap:6px;padding:10px 12px;border-radius:12px;background:var(--bg);font-size:13.5px}
+.seance-res ul{margin:0;padding-left:18px;display:grid;gap:4px}
+.seance-res p{margin:0}
+.seance-res .v-tag{margin-left:6px}

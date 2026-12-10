@@ -13,6 +13,7 @@ import { Avatar } from "@/composants/avatar";
 import { Coquille } from "@/composants/coquille";
 import { Icone } from "@/composants/icones";
 import { Geste } from "@/composants/inspection/suites";
+import { ComiteCas } from "@/composants/vigilance/comite-cas";
 import { EvaluationCas } from "@/composants/vigilance/evaluation-cas";
 import { exigerCompte, peutTrierCas } from "@/lib/autorisation";
 import { base } from "@/lib/base";
@@ -40,6 +41,9 @@ import {
   type Contenu,
   type CritereGravite,
 } from "@/modules/vigilance/cas-regles";
+import { articles } from "@/modules/homologation/commission-regles";
+import { comiteDuCas } from "@/modules/vigilance/comites";
+import { empecheClore, LIBELLES_ATTENTE, LIBELLES_HYPOTHESE, type Hypothese } from "@/modules/vigilance/comites-regles";
 
 export const metadata = { title: "Cas de vigilance · SIRI" };
 
@@ -54,6 +58,12 @@ const FAITS: Record<string, string> = {
   version: "Information enregistrée comme nouvelle version, inscrite au journal.",
   evalue: "Évaluation enregistrée, inscrite au journal. Vous pouvez clore le cas.",
   clos: "Cas clos, inscrit au journal. Une information nouvelle le rouvrira.",
+  investigation: "Investigation ouverte, inscrite au journal : l'enquêteur est prévenu.",
+  enqueteur: "Investigation confiée à un autre enquêteur, inscrite au journal : il est prévenu.",
+  investigation_rendue: "Rapport d'investigation rendu, inscrit au journal : il ne change plus ; l'évaluateur est prévenu.",
+  investigation_annulee: "Investigation annulée, avec votre motif, inscrite au journal.",
+  saisine: "Cas soumis à l'instance, inscrit au journal : son secrétariat l'inscrira à une séance.",
+  saisine_retiree: "Saisine retirée, avec votre motif, inscrite au journal.",
 };
 
 const ORIGINES: Record<string, string> = {
@@ -87,10 +97,35 @@ function phrase(g: GesteLu, f: FicheCas): string {
     case "cloture":
       return "a clos le cas";
     case "escalade":
-      return d.delai === "tri" ? "a signalé le dépassement du délai de tri" : "a signalé le dépassement du délai d'évaluation";
+      return d.delai === "tri"
+        ? "a signalé le dépassement du délai de tri"
+        : d.delai === "investigation"
+          ? "a signalé le dépassement du délai de l'investigation"
+          : "a signalé le dépassement du délai d'évaluation";
+    case "investigation":
+      return d.changement ? "a confié l'investigation à un autre enquêteur" : `a ouvert l'investigation de la MAPI${d.avant ? ` (rapport attendu le ${formatDate(String(d.avant))})` : ""}`;
+    case "investigation_rendue":
+      return `a rendu le rapport d'investigation${d.hypothese ? ` : ${(LIBELLES_HYPOTHESE[d.hypothese as Hypothese] ?? String(d.hypothese)).toLowerCase()}` : ""}`;
+    case "investigation_annulee":
+      return "a annulé l'investigation";
+    case "saisine":
+      return `a soumis le cas ${instanceDe(d).a}`;
+    case "saisine_retiree":
+      return `a retiré la saisine ${instanceDe(d).de}`;
+    case "inscription":
+      return `a inscrit le cas à la séance ${instanceDe(d).de} du ${formatDate(String(d.date ?? ""))}`;
+    case "report":
+      return `a retiré le cas de l'ordre du jour ${instanceDe(d).de}${d.date ? ` du ${formatDate(String(d.date))}` : ""}`;
+    case "avis_comite":
+      return `a transmis l'avis ${instanceDe(d).de} du ${formatDate(String(d.date ?? ""))} : ${String(d.libelle ?? d.classification ?? "")}`;
     default:
       return g.nature;
   }
+}
+
+/** « du CTVPS », « à la CNHPS » : d'après le sigle et le nom inscrits avec le geste. */
+function instanceDe(d: Record<string, unknown>): { de: string; a: string } {
+  return d.instance ? articles({ sigle: String(d.instance), libelle: d.nom ? String(d.nom) : null }) : { de: "de l'instance", a: "à l'instance" };
 }
 
 function Contenu({ c, dernier }: { c: Contenu; dernier?: boolean }) {
@@ -191,6 +226,8 @@ export default async function Cas({ params, searchParams }: { params: Promise<{ 
   const derniere = f.versionsLues.at(-1)!;
   const evaluee = f.evaluations.find((e) => e.version === derniere.numero);
   const grave = f.grave ?? f.graveDeclare;
+  const k = await comiteDuCas(sql, compte, f, jour);
+  const empeche = empecheClore({ investigation: Boolean(k.etat.investigation), saisine: Boolean(k.etat.saisine) });
   const libelleCategorie = (code: string) => f.parametre.imputabilite.categories.find((x) => x.code === code)?.libelle ?? code;
   const minimaux = [
     ["patient", "Un patient identifiable"],
@@ -216,6 +253,7 @@ export default async function Cas({ params, searchParams }: { params: Promise<{ 
           <span className={`v-tag ${grave ? "t-alerte" : "t-neutre"}`}>{grave ? "Grave" : "Non grave"}{f.grave === null ? " (déclaré)" : ""}</span>
           <span className={`v-tag ${NIVEAU_ETAT_CAS[f.etat]}`}>{LIBELLES_ETAT_CAS[f.etat]}</span>
           {ech ? <span className={`v-tag ${ech.niveau}`}>{ech.texte}</span> : null}
+          {f.attente ? <span className="v-tag t-cours">{LIBELLES_ATTENTE[f.attente]}</span> : null}
         </div>
       </div>
       {fait && FAITS[fait] ? (
@@ -440,6 +478,8 @@ export default async function Cas({ params, searchParams }: { params: Promise<{ 
         </section>
       ) : null}
 
+      <ComiteCas k={k} numero={f.numero} nature={f.nature} delaiInvestigation={f.parametre.delais.investigation_jours} jour={jour} quand={quand} />
+
       {f.droits.evaluer ? (
         <section className="v-card par-s sgn-s">
           <h2 className="cal-h">Suite de l&apos;évaluation</h2>
@@ -452,7 +492,9 @@ export default async function Cas({ params, searchParams }: { params: Promise<{ 
               champs={[{ t: "texte", nom: "motif", libelle: "Information demandée", requis: true, lignes: 2, max: 4000 }]}
               bouton="Demander"
             />
-            {evaluee ? (
+            {empeche ? (
+              <p className="v-help">{empeche}</p>
+            ) : evaluee ? (
               <Geste action={cloreCasAction} cache={cache} aide="L'évaluation de la dernière version est faite : le cas peut être clos. Une information nouvelle le rouvrira." champs={[]} bouton="Clore le cas" />
             ) : (
               <p className="v-help">La clôture viendra une fois la dernière version évaluée.</p>

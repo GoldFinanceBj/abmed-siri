@@ -138,14 +138,14 @@ export function jalonCas(e: EtatCas): number {
 
 // ─── Contenu d'une version ─────────────────────────────────────────────────
 
-const texte = (min: number, max: number) => z.string().trim().min(min, `${min} caractères au moins.`).max(max, `${max} caractères au plus.`);
-const vide = (v: unknown) => (v === "" || v === undefined ? null : v);
-const facultatif = (min: number, max: number) =>
+export const texte = (min: number, max: number) => z.string().trim().min(min, `${min} caractères au moins.`).max(max, `${max} caractères au plus.`);
+export const vide = (v: unknown) => (v === "" || v === undefined ? null : v);
+export const facultatif = (min: number, max: number) =>
   z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? null : v ?? null), texte(min, max).nullable());
-const date = z.preprocess(vide, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date attendue au format JJ/MM/AAAA.").nullable());
-const nombre = (min: number, max: number) =>
+export const date = z.preprocess(vide, z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date attendue au format JJ/MM/AAAA.").nullable());
+export const nombre = (min: number, max: number) =>
   z.preprocess((v) => (v === "" || v === undefined || v === null ? null : Number(v)), z.number().min(min).max(max).nullable());
-const choix = <T extends readonly [string, ...string[]]>(l: T, message: string) => z.preprocess(vide, z.enum(l, message).nullable());
+export const choix = <T extends readonly [string, ...string[]]>(l: T, message: string) => z.preprocess(vide, z.enum(l, message).nullable());
 
 export const schemaPatient = z.object({
   initiales: z.preprocess(vide, z.string().trim().regex(/^[A-Za-zÀ-ÿ.\- ]{1,10}$/, "Initiales : 10 lettres au plus.").nullable()).default(null),

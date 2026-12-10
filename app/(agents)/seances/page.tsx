@@ -12,7 +12,7 @@ import { Introuvable } from "@/lib/erreurs";
 import { aujourdhui, dateLongue, estDateIso, formatDate } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { calendrierSeances, ficheSeance, instancesTenues, mesSeances, type CalendrierSeances } from "@/modules/homologation/commission";
-import { LIBELLES_STATUT_SEANCE, NIVEAU_STATUT_SEANCE } from "@/modules/homologation/commission-regles";
+import { articles, LIBELLES_STATUT_SEANCE, NIVEAU_STATUT_SEANCE } from "@/modules/homologation/commission-regles";
 import { feriesEntre } from "@/modules/inspection/missions";
 
 export const metadata = { title: "Séances des instances · SIRI" };
@@ -58,7 +58,7 @@ export default async function Seances({ searchParams }: { searchParams: Promise<
       <div className="ent-p">
         <div>
           <div className="v-kicker">{cal ? cal.instance.libelle : "Instances dont vous êtes membre"}</div>
-          <h1 className="titre">{cal ? `Séances de la ${cal.instance.sigle}` : "Mes séances"}</h1>
+          <h1 className="titre">{cal ? `Séances ${articles(cal.instance).de}` : "Mes séances"}</h1>
           {cal ? (
             <div className="stats">
               <span>

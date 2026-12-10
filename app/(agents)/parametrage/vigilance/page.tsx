@@ -13,7 +13,7 @@ import { exigerCompte, peut } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { formatHorodatage, pluriel } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
-import { controlerBrouillon, etatParametrage } from "@/modules/vigilance/parametrage";
+import { controlerBrouillon, etatParametrage, instancesDesignables } from "@/modules/vigilance/parametrage";
 import { rubriquesModifiees, schemaParametre } from "@/modules/vigilance/regles";
 
 export const metadata = { title: "Réglages de la vigilance · SIRI" };
@@ -52,7 +52,7 @@ export default async function VigilanceParametragePage({ searchParams }: { searc
           <div className="v-kicker">Paramétrage · vigilance</div>
           <h1 className="titre">Réglages de la vigilance</h1>
           <p className="v-help">
-            Délais de tri, d&apos;évaluation et de réponse, recherche des doublons, méthode et catégories d&apos;imputabilité. Un cas garde la version en vigueur à sa
+            Délais de tri, d&apos;évaluation, de réponse et d&apos;investigation, recherche des doublons, imputabilité, classification des MAPI et instances saisies. Un cas garde la version en vigueur à sa
             réception.
           </p>
         </div>
@@ -125,7 +125,7 @@ export default async function VigilanceParametragePage({ searchParams }: { searc
       ) : null}
 
       {contenu ? (
-        <EditeurVigilance key={voirVigueur ? `v${enVigueur?.numero}` : `b${brouillon?.numero}`} initial={contenu} numero={voirVigueur ? null : (brouillon?.numero ?? null)} />
+        <EditeurVigilance key={voirVigueur ? `v${enVigueur?.numero}` : `b${brouillon?.numero}`} initial={contenu} numero={voirVigueur ? null : (brouillon?.numero ?? null)} instances={await instancesDesignables(sql)} />
       ) : brouillon && !voirVigueur ? (
         <div className="vide-c">
           <b>Brouillon illisible</b>

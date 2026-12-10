@@ -4,19 +4,23 @@ import Link from "next/link";
 import { useState } from "react";
 import { declarationSeanceAction, voterAction } from "@/app/actions/commission";
 import { conclusionsDesExperts, TAG_AVIS } from "@/composants/commission/commun";
-import { Retour, useGeste } from "@/composants/commission/seance";
-import type { PointDuMembre, SeanceDuMembre } from "@/modules/homologation/commission";
+import { ResumeCas, Retour, useGeste } from "@/composants/commission/seance";
+import type { CasDuMembre, PointDuMembre, SeanceDuMembre } from "@/modules/homologation/commission";
 
 // La séance vue par un membre de l'instance (maquette : « Membre
 // d'instance ») : sa déclaration d'intérêts du jour, puis les dossiers de
 // l'ordre du jour qu'elle lui ouvre et ses votes, une fois la séance
 // ouverte. Un dossier où il a déclaré un lien reste masqué, sans vote.
+// Les cas de vigilance soumis à l'instance (0031) se déclarent de même ; le
+// membre en lit le résumé de délibération, sans identité ; l'avis est arrêté
+// en séance par le secrétariat, sans vote individuel.
 
 export function DeclarationDuJour({ v }: { v: SeanceDuMembre }) {
   const g = useGeste();
   const [conflits, setConflits] = useState<string[]>([]);
   const [precisions, setPrecisions] = useState("");
   const nouveaux = v.points.filter((p) => p.aDeclarer);
+  const casNouveaux = v.cas.filter((p) => p.aDeclarer);
   const basculer = (id: string) => setConflits(conflits.includes(id) ? conflits.filter((x) => x !== id) : [...conflits, id]);
   return (
     <div className="v-card boite">
@@ -36,6 +40,15 @@ export function DeclarationDuJour({ v }: { v: SeanceDuMembre }) {
           </span>
         </label>
       ))}
+      {casNouveaux.length ? <p className="v-help">Cas de vigilance : un lien avec le titulaire ou le fabricant des produits en cause.</p> : null}
+      {casNouveaux.map((p) => (
+        <label key={p.id} className="check">
+          <input type="checkbox" checked={conflits.includes(p.id)} onChange={() => basculer(p.id)} />
+          <span>
+            {p.numero} · {p.nature} · {p.produits}
+          </span>
+        </label>
+      ))}
       <label className="seance-ch" style={{ marginTop: 10 }}>
         <span className="v-help">Précisions (facultatif), reprises au procès-verbal</span>
         <textarea className="v-input" rows={2} value={precisions} onChange={(e) => setPrecisions(e.target.value)} />
@@ -49,7 +62,7 @@ export function DeclarationDuJour({ v }: { v: SeanceDuMembre }) {
             g.lancer(() =>
               declarationSeanceAction(
                 v.seance.id,
-                conflits.map((id) => nouveaux.find((p) => p.id === id)?.dossierId ?? ""),
+                conflits.map((id) => nouveaux.find((p) => p.id === id)?.dossierId ?? casNouveaux.find((p) => p.id === id)?.casId ?? ""),
                 precisions,
               ),
             )
@@ -74,9 +87,13 @@ export function PointsDuMembre({ v }: { v: SeanceDuMembre }) {
     return a && (!a.motif || x.motif.trim().length >= 3);
   });
   const visibles = v.points.filter((p) => !p.aDeclarer);
-  if (!visibles.length) return null;
+  const cas = v.cas.filter((p) => !p.aDeclarer);
+  if (!visibles.length && !cas.length) return null;
   return (
     <div className="seance-m">
+      {cas.map((p) => (
+        <CasVu key={p.id} p={p} />
+      ))}
       {visibles.map((p) =>
         p.conflit ? (
           <div key={p.id} className="v-card boite v-help">
@@ -151,6 +168,44 @@ export function PointsDuMembre({ v }: { v: SeanceDuMembre }) {
         </div>
       ) : null}
       <Retour r={g.retour?.erreurs?._ || g.retour?.ok ? g.retour : null} />
+    </div>
+  );
+}
+
+function CasVu({ p }: { p: CasDuMembre }) {
+  if (p.conflit) {
+    return (
+      <div className="v-card boite v-help">
+        Cas {p.rang}. {p.numero} — masqué (lien d&apos;intérêts déclaré)
+      </div>
+    );
+  }
+  return (
+    <div className="v-card boite">
+      <div className="sec-h">
+        <div>
+          <b>
+            Cas {p.rang}. {p.numero}
+          </b>{" "}
+          · {p.nature} · {p.produits}
+          <div className="v-help">Rapporteur : {p.rapporteur ?? "à désigner"}</div>
+        </div>
+        {p.avis ? <span className="v-tag t-fait">{p.avis.classification}</span> : null}
+      </div>
+      {p.question ? (
+        <p className="seance-q">
+          <span className="v-help">Question posée : </span>
+          {p.question}
+        </p>
+      ) : null}
+      {p.resume ? <ResumeCas p={{ resume: p.resume }} /> : null}
+      <p style={{ margin: "10px 0 0" }}>{p.synthese ?? "La synthèse du rapporteur sera présentée en séance."}</p>
+      {p.avis ? (
+        <p className="v-help" style={{ margin: "10px 0 0" }}>
+          Avis de l&apos;instance : {p.avis.conclusion}
+          {p.avis.recommandation ? ` · recommandation : ${p.avis.recommandation}` : ""}
+        </p>
+      ) : null}
     </div>
   );
 }

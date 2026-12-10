@@ -25,6 +25,7 @@ import {
   trierCas,
   type ContexteVigilance,
 } from "@/modules/vigilance/cas";
+import { annulerInvestigation, designerEnqueteur, ouvrirInvestigation, rendreInvestigation, retirerSaisine, saisirComite } from "@/modules/vigilance/comites";
 import { numeroDeSaisie, slugCas, type EtatCas } from "@/modules/vigilance/cas-regles";
 
 // Vigilance : la déclaration et le suivi publics (sans compte), la saisie et
@@ -152,6 +153,32 @@ export async function evaluerCasAction(_: EtatForm, fd: FormData): Promise<EtatF
 
 export async function cloreCasAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
   return geste(fd, (c, s) => cloreCas(c, s), "clos");
+}
+
+// ─── MAPI et comités (0031) ───────────────────────────────────────────────
+
+export async function ouvrirInvestigationAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  return geste(fd, (c, s) => ouvrirInvestigation(c, s, { enqueteur: texte(fd, "enqueteur"), consignes: texte(fd, "consignes") }), "investigation");
+}
+
+export async function designerEnqueteurAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  return geste(fd, (c, s) => designerEnqueteur(c, s, { enqueteur: texte(fd, "enqueteur") }), "enqueteur");
+}
+
+export async function rendreInvestigationAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  return geste(fd, (c, s) => rendreInvestigation(c, s, json(fd, "rapport")), "investigation_rendue");
+}
+
+export async function annulerInvestigationAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  return geste(fd, (c, s) => annulerInvestigation(c, s, { motif: texte(fd, "motif") }), "investigation_annulee");
+}
+
+export async function saisirComiteAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  return geste(fd, (c, s) => saisirComite(c, s, { instance: texte(fd, "instance"), question: texte(fd, "question") }), "saisine");
+}
+
+export async function retirerSaisineAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  return geste(fd, (c, s) => retirerSaisine(c, s, { motif: texte(fd, "motif") }), "saisine_retiree");
 }
 
 // ─── Portail du titulaire ─────────────────────────────────────────────────

@@ -10,7 +10,7 @@ import { Introuvable } from "@/lib/erreurs";
 import { aujourdhui, formatDate, formatHorodatage } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { ficheSeance, instancesTenues, seanceDuMembre, seanceDuRapporteur, type SeanceLue } from "@/modules/homologation/commission";
-import { LIBELLES_FORME, LIBELLES_QUALITE, LIBELLES_STATUT_SEANCE, NIVEAU_STATUT_SEANCE } from "@/modules/homologation/commission-regles";
+import { articles, LIBELLES_FORME, LIBELLES_QUALITE, LIBELLES_STATUT_SEANCE, NIVEAU_STATUT_SEANCE } from "@/modules/homologation/commission-regles";
 
 export const metadata = { title: "Séance · SIRI" };
 
@@ -97,7 +97,7 @@ export default async function Seance({ params }: { params: Promise<{ id: string 
           </div>
           <h1 className="titre">Séance du {formatDate(s.date)}</h1>
           <p className="v-muted" style={{ margin: 0 }}>
-            {v ? `${LIBELLES_QUALITE[v.qualite]} de la ${instance.sigle}` : `Rapporteur devant la ${instance.sigle}`}
+            {v ? `${LIBELLES_QUALITE[v.qualite]} ${articles(instance).de}` : `Rapporteur devant ${articles(instance).le}`}
             {v?.present === true ? " · présent" : v?.present === false ? " · absent" : ""}
           </p>
         </div>
@@ -136,7 +136,7 @@ export default async function Seance({ params }: { params: Promise<{ id: string 
                   <li key={p.numero} className="odj-l">
                     <span className="odj-n">{p.rang}</span>
                     <span className="odj-t">
-                      <Link href={`/dossiers/${p.numero}`} className="t-lien">
+                      <Link href={p.lien} className="t-lien">
                         <b>{p.numero}</b>
                       </Link>
                       <span>{p.objet}</span>

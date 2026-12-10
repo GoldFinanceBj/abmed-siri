@@ -142,7 +142,7 @@ describe.skipIf(!ESSAI_PG_URL)("homologation : parcours de bout en bout", () => 
     expect(await envoyerConvocations(ctx(secretariat, preparation), seanceId)).toMatchObject({ ok: true, envoyees: 4 });
     for (const m of membres) expect(await signerDeclaration(ctx(m, preparation), seanceId, { conflits: [] })).toMatchObject({ ok: true, conflits: 0 });
     const mandats = (await sql<{ id: string }[]>`select id from mandat_instance where instance_id = ${instanceId} order by cree_le`).map((x) => x.id);
-    expect(await ouvrirSeance(ctx(secretariat, date), seanceId, { presents: mandats })).toEqual({ ok: true, documents: [] });
+    expect(await ouvrirSeance(ctx(secretariat, date), seanceId, { presents: mandats })).toEqual({ ok: true, documents: [], dossiers: numeros.length });
     const points = await sql<{ id: string }[]>`select id from point_seance where seance_id = ${seanceId} and retire_le is null order by rang`;
     for (const p of points) expect(await arreterAvis(ctx(secretariat, date), p.id, { avis: "accepte" })).toEqual({ ok: true, documents: [] });
     expect(await cloturerSeance(ctx(secretariat, date), seanceId)).toMatchObject({ ok: true, appliques: numeros.length, reportes: 0 });

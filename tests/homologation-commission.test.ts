@@ -359,7 +359,7 @@ describe.skipIf(!ESSAI_PG_URL)("commission en base", () => {
       erreurs: { _: "Quorum non atteint : 4 membres présents, 5 requis. Reporter la séance." },
     });
     // Le sixième membre est absent.
-    expect(await ouvrirSeance(ctx(secretariat, SEANCE), seanceId, { presents: mandats.slice(0, 5) })).toEqual({ ok: true, documents: [] });
+    expect(await ouvrirSeance(ctx(secretariat, SEANCE), seanceId, { presents: mandats.slice(0, 5) })).toEqual({ ok: true, documents: [], dossiers: 4 });
     await expect(convoquerMembre(ctx(secretariat, SEANCE), seanceId, mandats[5]!, false)).rejects.toThrow("ouverte");
 
     const v = await seanceDuMembre(sql, membres[0]!, seanceId);

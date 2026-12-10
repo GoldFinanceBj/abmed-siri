@@ -1848,6 +1848,7 @@ a.ag-c{color:inherit;text-decoration:none}
 .seance-pt .odj-n{margin-top:2px}
 .seance-pt .odj-r{grid-column:2/3;grid-row:2;justify-self:start;max-width:100%}
 .seance-pt .seance-act{grid-column:3;grid-row:1}
+.seance-pt>.frm-ok,.seance-pt>.frm-e{grid-column:1/-1}
 .seance-act{display:flex;align-items:center;gap:6px;justify-content:flex-end}
 .seance-act .ag-b{width:30px;height:30px}
 .seance-sous{grid-column:2/-1;display:grid;gap:8px;min-width:0}

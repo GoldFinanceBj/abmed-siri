@@ -249,6 +249,13 @@ modules/
                                ordre-mission.ts (génération après validation, signature du DG, point de
                                préparation, avis aux inspecteurs, retrait ; lectures),
                                parapheur.ts (pièces à signer d'un compte, compteur du menu)
+  vigilance/                   regles.ts (pur : réglages, délais, imputabilité, classification des MAPI,
+                               instances saisies), cas-regles.ts et cas.ts (déclaration, tri, doublons,
+                               évaluation, versions, clôture), comites-regles.ts (pur : rapport
+                               d'investigation, saisine, avis, ce qui empêche de clore), comites.ts
+                               (investigation, saisine, inscription et avis en séance, escalade),
+                               points.ts (cas inscrits à une séance : résumé sans identité, application
+                               de l'avis à la clôture), parametrage.ts (versions des réglages)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « / »), cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
                                par ses champs (saisie refusée rendue telle quelle), référentiels/,
@@ -1418,3 +1425,40 @@ qu'appeler les server actions).
   recueilli ailleurs ; une **demande d'information** lui est montrée (motif
   compris : le libellé du tri le dit) et il en est prévenu par une
   notification sans contenu ; sa réponse devient une version nouvelle.
+- **10/12/2026** (lot 4, #76c) : **MAPI et comités** (migration 0031,
+  `modules/vigilance/comites.ts`, `points.ts`). Hypothèses de travail à
+  revoir avec l'ABMed, toutes en réglages :
+  - **Investigation d'une MAPI** (`investigation_mapi`) : ouverte par le tri
+    ou l'évaluateur du cas sur une MAPI valide en cours d'évaluation, une à
+    la fois, confiée à un enquêteur (agent) prévenu ; rapport attendu sous
+    7 j (`delais.investigation_jours`), escaladé une fois par échéance ;
+    rapport structuré (vaccination, vaccins et lots, chaîne du froid,
+    pratiques, même lot, prélèvements, constats, **hypothèse de
+    l'enquêteur**, recommandations), immuable une fois rendu ; annulation
+    motivée ; un autre enquêteur peut être désigné.
+  - **Saisine d'une instance** (`saisine_comite`) : l'évaluateur soumet le
+    cas, avec une question, à une instance **désignée dans les réglages**
+    (`comites`, ex. CTVPS ; Paramétrage → Vigilance) ; son secrétariat est
+    prévenu. Une saisine à la fois ; retirable tant que le cas n'est pas
+    inscrit. Un cas n'est pas clos tant qu'une investigation ou une saisine
+    est en cours (`empecheClore`).
+  - **Séance** : le moteur des séances de l'homologation (0027) sert aussi
+    les cas (`point_vigilance`) : inscription par le secrétariat,
+    rapporteur (l'évaluateur, l'enquêteur ou un membre), convocations,
+    déclaration d'intérêts (case par cas), quorum compté parmi les présents
+    sans lien déclaré. **Les membres ne votent pas sur un cas** : le
+    secrétariat arrête en séance l'avis de l'instance — classification
+    (catégories MAPI OMS 2018 par défaut, `mapi.categories`), conclusion,
+    recommandation — modifiable jusqu'à la clôture, qui l'applique au cas
+    (l'évaluateur est prévenu) et le reprend au procès-verbal scellé ; un
+    cas sans avis est reporté. Les membres ne lisent qu'un **résumé de
+    délibération** (produits, lots, effets, âge et sexe, évaluation,
+    investigation), jamais l'identité du patient ni du déclarant.
+  - **Article devant un sigle** : `articles()` (commission-regles.ts) tire
+    le genre du premier mot du nom de l'instance (« du CTVPS », « de la
+    CNHPS ») ; les gestes du cas gardent le nom de l'instance pour
+    l'historique.
+  - **Parcours navigateur** joué le 10/12/2026 sur la base de
+    développement : instance CTVPS créée et désignée dans les réglages,
+    MAPI saisie, triée, investiguée, soumise, inscrite, avis arrêté, séance
+    close, procès-verbal, avis sur la fiche ; aucune erreur.

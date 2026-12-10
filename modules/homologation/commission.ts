@@ -60,6 +60,20 @@ import {
   type Tx,
 } from "@/modules/homologation/instruction";
 import type { Avis, IssueAvis } from "@/modules/homologation/regles";
+import { LIBELLES_NATURE_CAS } from "@/modules/vigilance/cas-regles";
+import { classificationDuCas } from "@/modules/vigilance/comites-regles";
+import { parametreDuCas } from "@/modules/vigilance/parametrage";
+import {
+  appliquerAvisCas,
+  casInscrits,
+  casPrets,
+  nombreCasInscrits,
+  pointsCasDeSeance,
+  retirerCasDeSeance,
+  type CasPret,
+  type PointCasLu,
+  type ResumeDeliberation,
+} from "@/modules/vigilance/points";
 
 // Commission de l'homologation (lot 3, #53d) : instances et mandats de leurs
 // membres (ACC-03), séances (ordre du jour, convocations, présences,
@@ -70,13 +84,20 @@ import type { Avis, IssueAvis } from "@/modules/homologation/regles";
 // l'étape où elle rend son avis ; un membre ne voit que les séances où il
 // est convoqué et, sa déclaration signée, les dossiers sans lien déclaré
 // (designation_dossier, migration 0027).
+//
+// Une instance de vigilance (CTVPS, comité des MAPI) tient ses séances par
+// le même moteur : les cas qui lui sont soumis s'inscrivent à l'ordre du
+// jour à côté des dossiers (modules/vigilance/points.ts, migration 0031),
+// comptent pour la convocation, la déclaration d'intérêts et le quorum, et
+// figurent au procès-verbal ; leur avis s'arrête et s'applique au cas par
+// modules/vigilance/comites.ts.
 
 type Executeur = Sql | Tx;
 
 export type ContexteCommission = ContexteInstruction;
 
 const enDate = (d: Date | null) => (d ? d.toISOString() : null);
-const jourFr = (iso: string) => {
+export const jourFr = (iso: string) => {
   const [y, m, d] = iso.split("-");
   return `${d}/${m}/${y}`;
 };
@@ -216,7 +237,7 @@ export async function rolesDesAgents(sql: Executeur): Promise<Option[]> {
   return sql<Option[]>`select code, libelle from role where espace = 'agents' and actif order by libelle`;
 }
 
-const evenementCommission = (qui: Qui, entite: string, entiteId: string, details: Record<string, unknown>): Evenement => ({
+export const evenementCommission = (qui: Qui, entite: string, entiteId: string, details: Record<string, unknown>): Evenement => ({
   action: "commission",
   compteId: qui.compteId,
   entite,
@@ -225,7 +246,7 @@ const evenementCommission = (qui: Qui, entite: string, entiteId: string, details
   details,
 });
 
-const quiDe = (ctx: ContexteCommission): Qui => ({ compteId: ctx.compte.id, jour: ctx.jour, adresseIp: ctx.adresseIp, pays: ctx.pays, origine: ctx.origine });
+export const quiDe = (ctx: ContexteCommission): Qui => ({ compteId: ctx.compte.id, jour: ctx.jour, adresseIp: ctx.adresseIp, pays: ctx.pays, origine: ctx.origine });
 
 const erreursDe = (issues: readonly { path: readonly PropertyKey[]; message: string }[]): Record<string, string> => {
   const e: Record<string, string> = {};
@@ -401,6 +422,8 @@ export type CalendrierSeances = {
   instance: InstanceLue;
   seances: SeanceResume[];
   prets: DossierPret[];
+  /** Cas de vigilance soumis à l'instance, en attente d'une séance. */
+  casPrets: CasPret[];
 };
 
 /** Sessions d'une instance tenue par le compte (la première, sans code). */
@@ -408,13 +431,15 @@ export async function calendrierSeances(sql: Sql, c: Compte, code: string | null
   const instances = await instancesTenues(sql, c);
   const instance = code ? instances.find((i) => i.code === code) : instances.find((i) => i.actif) ?? instances[0];
   if (!instance) throw new Introuvable();
-  const [seances, prets] = await Promise.all([
+  const [seances, prets, cas] = await Promise.all([
     sql<(LigneSeance & { points: number })[]>`
       select ${colonnesSeance(sql)},
-        (select count(*)::int from point_seance p where p.seance_id = s.id and p.retire_le is null) as points
+        (select count(*)::int from point_seance p where p.seance_id = s.id and p.retire_le is null)
+        + (select count(*)::int from point_vigilance p where p.seance_id = s.id and p.retire_le is null) as points
       from seance s where s.instance_id = ${instance.id}
       order by s.date, s.annulee_le nulls first`,
     dossiersPrets(sql, instance),
+    casPrets(sql, instance.id),
   ]);
   return {
     instances,
@@ -432,6 +457,7 @@ export async function calendrierSeances(sql: Sql, c: Compte, code: string | null
       points: s.points,
     })),
     prets,
+    casPrets: cas,
   };
 }
 
@@ -533,6 +559,19 @@ async function rapporteursDe(sql: Executeur, dossierId: string, i: InstanceLue, 
   return l.map((x) => ({ code: x.id, libelle: nom(x.prenom, x.nom)! }));
 }
 
+/** Rapporteurs d'un cas de vigilance : le secrétariat de l'instance, l'évaluateur et l'enquêteur du cas. */
+export async function rapporteursDuCas(sql: Executeur, casId: string, i: InstanceLue, jour: string): Promise<Option[]> {
+  const l = await sql<{ id: string; prenom: string | null; nom: string }[]>`
+    select distinct c.id, c.prenom, c.nom from compte c
+    where c.espace = 'agents' and c.actif and (
+      c.id in (select a.compte_id from affectation a join role r on r.id = a.role_id
+               where r.code = ${i.roleSecretariat} and r.actif and a.debut <= ${jour} and (a.fin is null or a.fin >= ${jour}))
+      or c.id = (select evaluateur_id from cas_vigilance where id = ${casId})
+      or c.id in (select enqueteur_id from investigation_mapi where cas_id = ${casId} and annulee_le is null))
+    order by c.nom, c.prenom`;
+  return l.map((x) => ({ code: x.id, libelle: nom(x.prenom, x.nom)! }));
+}
+
 export type ConvocationLue = {
   mandatId: string;
   compteId: string;
@@ -548,12 +587,26 @@ export type ConvocationLue = {
 
 export type InviteLu = { id: string; nom: string; qualite: string; present: boolean | null };
 
+/** Un cas de vigilance à l'ordre du jour, vu du secrétariat. */
+export type PointCasSeance = PointCasLu & {
+  methode: string;
+  categories: { code: string; libelle: string }[];
+  /** Membres présents sans lien déclaré sur ce cas. */
+  votants: number;
+  deports: string[];
+  /** Rapporteurs possibles : le secrétariat, l'évaluateur et l'enquêteur du cas. */
+  rapporteurs: Option[];
+};
+
 export type FicheSeance = {
   instance: InstanceLue;
   seance: SeanceLue;
   avancement: { libelle: string; fait: boolean }[];
   points: PointLu[];
   retires: PointLu[];
+  cas: PointCasSeance[];
+  casRetires: PointCasSeance[];
+  casPrets: CasPret[];
   membres: ConvocationLue[];
   invites: InviteLu[];
   prets: DossierPret[];
@@ -600,7 +653,7 @@ async function convocationsDe(sql: Executeur, s: LigneSeance, inscrits: readonly
 }
 
 /** Conflits déclarés par les membres convoqués : mandat → dossiers. */
-async function conflitsDe(sql: Executeur, seanceId: string): Promise<Map<string, Set<string>>> {
+export async function conflitsDe(sql: Executeur, seanceId: string): Promise<Map<string, Set<string>>> {
   const l = await sql<{ mandat_id: string; conflits: string[] }[]>`select mandat_id, conflits from declaration_seance where seance_id = ${seanceId}`;
   return new Map(l.map((x) => [x.mandat_id, new Set(x.conflits)]));
 }
@@ -642,7 +695,9 @@ export async function ficheSeance(sql: Sql, c: Compte, seanceId: string, jour: s
   if (!instance || !peutTenirSeances(c, instance)) throw new Introuvable();
   const lignes = await lignesPoints(sql, s.id);
   const actifs = lignes.filter((p) => !p.retire_le);
-  const inscrits = actifs.map((p) => p.dossier_id);
+  const lignesCas = await pointsCasDeSeance(sql, s.id);
+  const casActifs = lignesCas.filter((p) => !p.retireLe);
+  const inscrits = [...actifs.map((p) => p.dossier_id), ...casActifs.map((p) => p.casId)];
   const [membres, invites, conflits, votes, prets] = await Promise.all([
     convocationsDe(sql, s, inscrits),
     sql<{ id: string; nom: string; qualite: string; present: boolean | null }[]>`
@@ -692,18 +747,36 @@ export async function ficheSeance(sql: Sql, c: Compte, seanceId: string, jour: s
       rapporteurs,
     });
   }
+  const { parametre: reglagesVigilance } = await parametreDuCas(sql, null);
+  const cas: PointCasSeance[] = [];
+  for (const p of lignesCas) {
+    const k = classificationDuCas(p.nature, reglagesVigilance);
+    cas.push({
+      ...p,
+      methode: k.methode,
+      categories: k.categories,
+      votants: votantsDuPoint(presents, conflits, p.casId).length,
+      deports: [...conflits].filter(([, d]) => d.has(p.casId)).map(([m]) => noms.get(m) ?? "—"),
+      rapporteurs: p.retireLe || p.traiteLe ? [] : await rapporteursDuCas(sql, p.casId, instance, jour),
+    });
+  }
+  const total = actifs.length + casActifs.length;
+  const preparation = statut === "preparation" || statut === "convoquee";
   const convoques = membres.filter((m) => m.convoque).length;
   return {
     instance,
-    seance: seanceLue(s, actifs.length),
-    avancement: avancementSeance(jalons(s), actifs.length),
+    seance: seanceLue(s, total),
+    avancement: avancementSeance(jalons(s), total),
     points: points.filter((p) => !p.retireLe),
     retires: points.filter((p) => p.retireLe),
+    cas: cas.filter((p) => !p.retireLe),
+    casRetires: cas.filter((p) => p.retireLe),
+    casPrets: preparation ? await casPrets(sql, instance.id) : [],
     membres,
     invites,
-    prets: statut === "preparation" || statut === "convoquee" ? prets : [],
+    prets: preparation ? prets : [],
     presents: presents.length,
-    manque: statut === "preparation" || statut === "convoquee" ? manqueAvantConvocation({ points: actifs.length, convoques, quorum: instance.quorum, date: s.date, jour }) : null,
+    manque: preparation ? manqueAvantConvocation({ points: total, convoques, quorum: instance.quorum, date: s.date, jour }) : null,
     peutPreparer: statut === "preparation" || statut === "convoquee",
     peutOuvrir: statut === "convoquee" && s.date <= jour,
     peutCloturer: statut === "ouverte",
@@ -712,9 +785,9 @@ export async function ficheSeance(sql: Sql, c: Compte, seanceId: string, jour: s
 
 // ── Séances : gestes du secrétariat ─────────────────────────────────────
 
-type CadreSeance = { s: LigneSeance; instance: InstanceLue; statut: StatutSeance };
+export type CadreSeance = { s: LigneSeance; instance: InstanceLue; statut: StatutSeance };
 
-async function cadreSeance(tx: Tx, c: Compte, seanceId: string): Promise<CadreSeance> {
+export async function cadreSeance(tx: Tx, c: Compte, seanceId: string): Promise<CadreSeance> {
   const s = await lireSeance(tx, seanceId, true);
   if (!s) throw new Introuvable();
   const [instance] = await lireInstances(tx, { id: s.instance_id });
@@ -722,14 +795,14 @@ async function cadreSeance(tx: Tx, c: Compte, seanceId: string): Promise<CadreSe
   return { s, instance, statut: statutSeance(jalons(s)) };
 }
 
-function exigerPreparation(k: CadreSeance): void {
+export function exigerPreparation(k: CadreSeance): void {
   if (k.statut !== "preparation" && k.statut !== "convoquee") {
     throw new ErreurMetier(k.statut === "ouverte" ? "La séance est ouverte : sa préparation ne change plus." : "Cette séance est close ou annulée : elle ne change plus.");
   }
 }
 
 /** Notifie les membres convoqués d'une séance déjà convoquée (lien vers la séance). */
-async function prevenirConvoques(tx: Tx, s: LigneSeance, titre: string, sauf: readonly string[] = []): Promise<number> {
+export async function prevenirConvoques(tx: Tx, s: LigneSeance, titre: string, sauf: readonly string[] = []): Promise<number> {
   const l = await tx<{ compte_id: string }[]>`
     select m.compte_id from convocation_seance cv join mandat_instance m on m.id = cv.mandat_id where cv.seance_id = ${s.id}`;
   let n = 0;
@@ -805,10 +878,11 @@ export async function annulerSeance(ctx: ContexteCommission, seanceId: string, m
     const retires = await tx`
       update point_seance set retire_le = now(), retire_par = ${ctx.compte.id}, motif_retrait = ${`Séance annulée : ${m}`}
       where seance_id = ${k.s.id} and retire_le is null`;
+    const casRetires = await retirerCasDeSeance(tx, k.s.id, ctx.compte.id, `Séance annulée : ${m}`);
     const prevenus = k.statut === "convoquee" ? await prevenirConvoques(tx, k.s, `Séance annulée : ${k.instance.sigle}, ${jourFr(k.s.date)}`) : 0;
     await tx`update seance set annulee_le = now(), annulee_par = ${ctx.compte.id}, motif_annulation = ${m} where id = ${k.s.id}`;
     await journaliser(tx, [
-      evenementCommission(quiDe(ctx), "seance", k.s.id, { operation: "seance_annulee", instance: k.instance.sigle, date: k.s.date, motif: m, points: retires.count, prevenus }),
+      evenementCommission(quiDe(ctx), "seance", k.s.id, { operation: "seance_annulee", instance: k.instance.sigle, date: k.s.date, motif: m, points: retires.count + casRetires, prevenus }),
     ]);
     return { ok: true, documents: [] };
   });
@@ -988,7 +1062,8 @@ export async function envoyerConvocations(ctx: ContexteCommission, seanceId: str
     const k = await cadreSeance(tx, ctx.compte, seanceId);
     exigerPreparation(k);
     const [n] = await tx<{ points: number; convoques: number }[]>`
-      select (select count(*)::int from point_seance where seance_id = ${k.s.id} and retire_le is null) as points,
+      select (select count(*)::int from point_seance where seance_id = ${k.s.id} and retire_le is null)
+             + (select count(*)::int from point_vigilance where seance_id = ${k.s.id} and retire_le is null) as points,
              (select count(*)::int from convocation_seance where seance_id = ${k.s.id}) as convoques`;
     const manque = manqueAvantConvocation({ points: n!.points, convoques: n!.convoques, quorum: k.instance.quorum, date: k.s.date, jour: ctx.jour });
     if (manque) return { ok: false, erreurs: { _: manque } };
@@ -997,7 +1072,9 @@ export async function envoyerConvocations(ctx: ContexteCommission, seanceId: str
     const titre = `${premiere ? "Convocation" : "Convocation renvoyée"} : ${k.instance.sigle}, séance du ${jourFr(k.s.date)}`;
     const membres = await prevenirConvoques(tx, k.s, titre);
     const rapporteurs = await tx<{ id: string }[]>`
-      select distinct rapporteur_id as id from point_seance where seance_id = ${k.s.id} and retire_le is null and rapporteur_id is not null`;
+      select rapporteur_id as id from point_seance where seance_id = ${k.s.id} and retire_le is null and rapporteur_id is not null
+      union
+      select rapporteur_id from point_vigilance where seance_id = ${k.s.id} and retire_le is null and rapporteur_id is not null`;
     for (const r of rapporteurs) {
       await tx`insert into notification (compte_id, type, titre, lien) values (${r.id}, 'convocation', ${`Rapporteur : ${k.instance.sigle}, séance du ${jourFr(k.s.date)}`}, ${`/seances/${k.s.id}`})`;
     }
@@ -1016,11 +1093,11 @@ export async function envoyerConvocations(ctx: ContexteCommission, seanceId: str
 }
 
 /** Ouvre la séance le jour venu : présences relevées, quorum atteint. */
-export async function ouvrirSeance(ctx: ContexteCommission, seanceId: string, brut: { presents?: unknown; invites?: unknown }): Promise<Resultat> {
+export async function ouvrirSeance(ctx: ContexteCommission, seanceId: string, brut: { presents?: unknown; invites?: unknown }): Promise<Resultat<{ dossiers: number }>> {
   const liste = (x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === "string") : []);
   const presents = new Set(liste(brut.presents));
   const invitesPresents = new Set(liste(brut.invites));
-  return ctx.sql.begin(async (tx): Promise<Resultat> => {
+  return ctx.sql.begin(async (tx): Promise<Resultat<{ dossiers: number }>> => {
     const k = await cadreSeance(tx, ctx.compte, seanceId);
     if (k.statut !== "convoquee") throw new ErreurMetier(k.statut === "preparation" ? "Envoyer d'abord les convocations." : "Cette séance est déjà ouverte, close ou annulée.");
     if (k.s.date > ctx.jour) throw new ErreurMetier(`La séance s'ouvre le jour venu (${jourFr(k.s.date)}).`);
@@ -1036,7 +1113,8 @@ export async function ouvrirSeance(ctx: ContexteCommission, seanceId: string, br
     await journaliser(tx, [
       evenementCommission(quiDe(ctx), "seance", k.s.id, { operation: "seance_ouverte", instance: k.instance.sigle, date: k.s.date, presents: n, convoques: convoques.length, quorum: k.instance.quorum }),
     ]);
-    return { ok: true, documents: [] };
+    const [d] = await tx<{ n: number }[]>`select count(*)::int as n from point_seance where seance_id = ${k.s.id} and retire_le is null`;
+    return { ok: true, documents: [], dossiers: d!.n };
   });
 }
 
@@ -1112,6 +1190,20 @@ async function construirePV(sql: Executeur, s: LigneSeance, instance: InstanceLu
       retrait: p.motif_retrait ?? (!p.avis && avisPourReportes ? avisPourReportes : null),
     });
   }
+  const cas = (await pointsCasDeSeance(sql, s.id)).map((p) => ({
+    rang: p.rang,
+    numero: p.numero,
+    nature: LIBELLES_NATURE_CAS[p.nature],
+    produit: p.resume.produits.filter((x) => x.role !== "concomitant").map((x) => x.nom).join(", ") || p.resume.produits[0]?.nom || "—",
+    effet: p.resume.effets.map((x) => x.description).join(" ; "),
+    question: p.question,
+    rapporteur: p.rapporteur,
+    deports: [...conflits].filter(([, d]) => d.has(p.casId)).map(([m]) => noms.get(m) ?? "—"),
+    classification: p.classificationLibelle,
+    conclusion: p.conclusion,
+    recommandation: p.recommandation,
+    retrait: p.motifRetrait ?? (!p.classification && avisPourReportes ? avisPourReportes : null),
+  }));
   return {
     instance: { sigle: instance.sigle, libelle: instance.libelle, quorum: instance.quorum },
     seance: {
@@ -1126,6 +1218,8 @@ async function construirePV(sql: Executeur, s: LigneSeance, instance: InstanceLu
     membres: membres.map((m) => ({ nom: noms.get(m.mandat_id)!, qualite: m.qualite, discipline: m.discipline, present: m.present })),
     invites,
     points: points.sort((a, b) => Number(!!a.retrait) - Number(!!b.retrait) || a.rang - b.rang),
+    // Seulement s'il y en a : les procès-verbaux des instances de l'homologation ne changent pas de forme.
+    ...(cas.length ? { cas: cas.sort((a, b) => Number(!!a.retrait) - Number(!!b.retrait) || a.rang - b.rang) } : {}),
     close,
   };
 }
@@ -1186,6 +1280,10 @@ export async function cloturerSeance(ctx: ContexteCommission, seanceId: string):
       evenements.push(evenementInstruction(qui, cadre, { operation: "avis_instance", instance: k.instance.sigle, seance: k.s.id, avis: a.code, issue: a.issue, ...(echeance ? { echeance } : {}) }));
       appliques++;
     }
+    const v = await appliquerAvisCas(tx, { seanceId: k.s.id, compteId: ctx.compte.id, adresseIp: ctx.adresseIp, sigle: k.instance.sigle, libelle: k.instance.libelle, date: k.s.date, reporte: REPORTE });
+    evenements.push(...v.evenements);
+    appliques += v.appliques;
+    reportes += v.reportes;
     const [par] = await tx<{ prenom: string | null; nom: string }[]>`select prenom, nom from compte where id = ${ctx.compte.id}`;
     const maintenant = new Date().toISOString();
     const pv = await construirePV(tx, k.s, k.instance, { le: maintenant, par: nom(par!.prenom, par!.nom)! }, null);
@@ -1289,15 +1387,35 @@ export type PointDuMembre = {
   peutVoter: boolean;
 };
 
+/** Un cas de vigilance à l'ordre du jour, vu d'un membre : de quoi déclarer ses liens, puis délibérer. */
+export type CasDuMembre = {
+  id: string;
+  rang: number;
+  numero: string;
+  nature: string;
+  /** Produits suspects : ce qui fonde un lien d'intérêts. */
+  produits: string;
+  aDeclarer: boolean;
+  /** Le cas, à cocher dans la déclaration : donné seulement tant qu'il est à déclarer. */
+  casId: string | null;
+  conflit: boolean;
+  question: string | null;
+  resume: ResumeDeliberation | null;
+  rapporteur: string | null;
+  synthese: string | null;
+  avis: { classification: string; conclusion: string; recommandation: string | null } | null;
+};
+
 export type SeanceDuMembre = {
   seance: SeanceLue;
   instance: { sigle: string; libelle: string };
   qualite: Qualite;
   present: boolean | null;
   declaration: { signeeLe: string; jour: string; conflits: number; precisions: string | null } | null;
-  /** Dossiers inscrits que la déclaration ne couvre pas encore. */
+  /** Dossiers et cas inscrits que la déclaration ne couvre pas encore. */
   aDeclarer: number;
   points: PointDuMembre[];
+  cas: CasDuMembre[];
 };
 
 /** La séance telle que la voit un membre convoqué ; Introuvable sinon. */
@@ -1345,14 +1463,37 @@ export async function seanceDuMembre(sql: Sql, c: Compte, seanceId: string): Pro
       peutVoter: ouvert && statut === "ouverte" && conv?.present === true && !v && !p.avis && !p.traite_le,
     });
   }
+  const cas: CasDuMembre[] = (await pointsCasDeSeance(sql, s.id))
+    .filter((p) => !p.retireLe)
+    .map((p) => {
+      const aDeclarer = !vus.has(p.casId);
+      const conflit = conflits.has(p.casId);
+      const ouvert = !aDeclarer && !conflit;
+      return {
+        id: p.id,
+        rang: p.rang,
+        numero: p.numero,
+        nature: LIBELLES_NATURE_CAS[p.nature],
+        produits: p.resume.produits.filter((x) => x.role !== "concomitant").map((x) => x.nom).join(", ") || "—",
+        aDeclarer,
+        casId: aDeclarer ? p.casId : null,
+        conflit,
+        question: ouvert ? p.question : null,
+        resume: ouvert ? p.resume : null,
+        rapporteur: ouvert ? p.rapporteur : null,
+        synthese: ouvert ? p.synthese : null,
+        avis: ouvert && p.classificationLibelle && p.conclusion ? { classification: p.classificationLibelle, conclusion: p.conclusion, recommandation: p.recommandation } : null,
+      };
+    });
   return {
-    seance: seanceLue(s, lignes.length),
+    seance: seanceLue(s, lignes.length + cas.length),
     instance: { sigle: instance!.sigle, libelle: instance!.libelle },
     qualite: conv!.qualite,
     present: conv?.present ?? null,
     declaration: decl ? { signeeLe: decl.signee_le.toISOString(), jour: decl.jour, conflits: decl.conflits.length, precisions: decl.precisions } : null,
-    aDeclarer: lignes.filter((p) => !vus.has(p.dossier_id)).length,
+    aDeclarer: lignes.filter((p) => !vus.has(p.dossier_id)).length + cas.filter((p) => p.aDeclarer).length,
     points,
+    cas,
   };
 }
 
@@ -1369,8 +1510,10 @@ export async function signerDeclaration(ctx: ContexteCommission, seanceId: strin
     if (!peutSieger(ctx.compte, portee) || !portee.mandatId) throw new Introuvable();
     const statut = statutSeance(jalons(s));
     if (statut === "close") throw new ErreurMetier("Cette séance est close.");
-    const inscrits = (await tx<{ dossier_id: string }[]>`
-      select dossier_id from point_seance where seance_id = ${s.id} and retire_le is null`).map((x) => x.dossier_id);
+    const inscrits = [
+      ...(await tx<{ dossier_id: string }[]>`select dossier_id from point_seance where seance_id = ${s.id} and retire_le is null`).map((x) => x.dossier_id),
+      ...(await casInscrits(tx, s.id)),
+    ];
     const [deja] = await tx<{ points_vus: string[]; conflits: string[]; precisions: string | null }[]>`
       select points_vus, conflits, precisions from declaration_seance where seance_id = ${s.id} and mandat_id = ${portee.mandatId} for update`;
     const r = etendreDeclaration(inscrits, deja ? { pointsVus: deja.points_vus, conflits: deja.conflits } : null, brut);
@@ -1569,7 +1712,7 @@ export async function repondreALAvis(ctx: ContexteCommission, numero: string, et
 export type SeanceDuRapporteur = {
   seance: SeanceLue;
   instance: { sigle: string; libelle: string };
-  points: { rang: number; numero: string; objet: string; avis: string | null }[];
+  points: { rang: number; numero: string; objet: string; avis: string | null; lien: string }[];
 };
 
 /** La convocation d'un rapporteur : la séance et les seuls dossiers qu'il présente ; Introuvable sinon. */
@@ -1582,9 +1725,17 @@ export async function seanceDuRapporteur(sql: Sql, c: Compte, seanceId: string):
   const l = await sql<{ rang: number; numero: string; objet: string; avis: string | null }[]>`
     select p.rang, d.numero, d.objet, p.avis from point_seance p join dossier d on d.id = p.dossier_id
     where p.seance_id = ${s.id} and p.rapporteur_id = ${c.id} and p.retire_le is null order by p.rang`;
-  if (!l.length) throw new Introuvable();
+  const cas = (await pointsCasDeSeance(sql, s.id)).filter((p) => p.rapporteurId === c.id && !p.retireLe);
+  if (!l.length && !cas.length) throw new Introuvable();
   const [n] = await sql<{ n: number }[]>`select count(*)::int as n from point_seance where seance_id = ${s.id} and retire_le is null`;
-  return { seance: seanceLue(s, n!.n), instance: { sigle: instance.sigle, libelle: instance.libelle }, points: l };
+  return {
+    seance: seanceLue(s, n!.n + (await nombreCasInscrits(sql, s.id))),
+    instance: { sigle: instance.sigle, libelle: instance.libelle },
+    points: [
+      ...l.map((x) => ({ ...x, lien: `/dossiers/${x.numero}` })),
+      ...cas.map((p) => ({ rang: p.rang, numero: p.numero, objet: `${LIBELLES_NATURE_CAS[p.nature]} · ${p.question}`, avis: p.classification, lien: p.lien })),
+    ],
+  };
 }
 
 /** Pour le menu : le compte tient-il ou siège-t-il dans une instance, et combien de déclarations attendent sa signature. */

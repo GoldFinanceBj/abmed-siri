@@ -7,6 +7,7 @@ import { base } from "@/lib/base";
 import { aujourdhui, formatHorodatage } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { compteursCas, listeCas } from "@/modules/vigilance/cas";
+import { LIBELLES_ATTENTE } from "@/modules/vigilance/comites-regles";
 import { echeanceCas, LIBELLES_CANAL_CAS, LIBELLES_DECLARANT, LIBELLES_ETAT_CAS, LIBELLES_NATURE_CAS, NIVEAU_ETAT_CAS, slugCas } from "@/modules/vigilance/cas-regles";
 
 // Cas de vigilance (VIG-01 à VIG-05) : toutes les déclarations reçues —
@@ -121,12 +122,16 @@ export default async function CasDeVigilance({ searchParams }: { searchParams: P
                         {grave ? (x.grave === null ? "Grave (déclaré)" : "Grave") : x.grave === null ? "Non grave (déclaré)" : "Non grave"}
                       </span>
                     </td>
-                    <td data-l="Imputabilité">{x.imputabilite ?? <span className="v-help">—</span>}</td>
+                    <td data-l="Imputabilité">
+                      {x.imputabilite ?? (x.avisComite ? null : <span className="v-help">—</span>)}
+                      {x.avisComite ? <div className="v-help">Avis du comité : {x.avisComite}</div> : null}
+                    </td>
                     <td className="nw" data-l="Échéance">
                       {ech ? <span className={`v-tag ${ech.niveau}`}>{ech.texte}</span> : <span className="v-help">—</span>}
                     </td>
                     <td className="nw" data-l="État">
                       <span className={`v-tag ${NIVEAU_ETAT_CAS[x.etat]}`}>{LIBELLES_ETAT_CAS[x.etat]}</span>
+                      {x.attente ? <span className="v-tag t-cours vig-at">{LIBELLES_ATTENTE[x.attente]}</span> : null}
                       {x.evaluateur ? <div className="v-help">{x.evaluateur}</div> : null}
                     </td>
                   </tr>

@@ -35,6 +35,7 @@ import {
   type ContexteCommission,
 } from "@/modules/homologation/commission";
 import type { Resultat } from "@/modules/homologation/instruction";
+import { arreterAvisCas, inscrireCas, modifierPointCas, retirerPointCas } from "@/modules/vigilance/comites";
 
 // Gestes de la commission, appelés par composants/commission/*.tsx et par
 // l'administration des instances. Chaque geste relit le compte et le pays ;
@@ -156,7 +157,7 @@ export async function convocationsAction(seance: string): Promise<RetourCommissi
 // ── En séance ───────────────────────────────────────────────────────────
 
 export async function ouvrirAction(seance: string, presents: string[], invites: string[]): Promise<RetourCommission> {
-  return geste(id(seance), (c, s) => ouvrirSeance(c, s, { presents: ids(presents), invites: ids(invites) }), () => "Séance ouverte : les membres présents peuvent voter.");
+  return geste(id(seance), (c, s) => ouvrirSeance(c, s, { presents: ids(presents), invites: ids(invites) }), (r) => (r.dossiers ? "Séance ouverte : les membres présents peuvent voter." : "Séance ouverte : le secrétariat arrête les avis."));
 }
 
 export async function avisAction(point: string, avis: string, motif: string): Promise<RetourCommission> {
@@ -170,6 +171,28 @@ export async function cloturerAction(seance: string): Promise<RetourCommission> 
     (r) =>
       `Séance close : ${r.appliques} ${r.appliques > 1 ? "avis appliqués" : "avis appliqué"}${r.reportes ? `, ${r.reportes} ${r.reportes > 1 ? "dossiers reportés" : "dossier reporté"}` : ""} ; procès-verbal arrêté.`,
   );
+}
+
+// ── Cas de vigilance soumis à l'instance (0031) ────────────────────────
+
+export async function inscrireCasAction(seance: string, saisine: string): Promise<RetourCommission> {
+  const sc = id(saisine) ?? "";
+  return geste(id(seance), (c, s) => inscrireCas(c, s, sc), () => "Cas inscrit à l'ordre du jour.");
+}
+
+export async function pointCasAction(point: string, modif: { rapporteur?: string; synthese?: string }): Promise<RetourCommission> {
+  const brut: { rapporteur?: unknown; synthese?: unknown } = {};
+  if (modif && "rapporteur" in modif) brut.rapporteur = id(modif.rapporteur) ?? "";
+  if (modif && "synthese" in modif) brut.synthese = texte(modif.synthese);
+  return geste(id(point), (c, p) => modifierPointCas(c, p, brut), () => ("synthese" in brut ? "Synthèse enregistrée." : "Rapporteur changé."));
+}
+
+export async function retirerPointCasAction(point: string, motif: string): Promise<RetourCommission> {
+  return geste(id(point), (c, p) => retirerPointCas(c, p, texte(motif, 500)), () => "Cas retiré de l'ordre du jour : il attend une autre séance.");
+}
+
+export async function avisCasAction(point: string, contenu: string): Promise<RetourCommission> {
+  return geste(id(point), (c, p) => arreterAvisCas(c, p, lire(contenu)), () => "Avis arrêté : il s'appliquera au cas à la clôture.");
 }
 
 // ── Membre de l'instance ────────────────────────────────────────────────

@@ -11,9 +11,27 @@ import { controlerParametre, PARAMETRE_EXEMPLE, rubriquesModifiees, schemaParame
 
 export type EtatParametrage = R.EtatParametrage<Parametre>;
 
-export async function controlerBrouillon(_sql: Executeur, brut: unknown): Promise<EtatBrouillon & { parametre: Parametre | null }> {
+export async function controlerBrouillon(sql: Executeur, brut: unknown): Promise<EtatBrouillon & { parametre: Parametre | null }> {
   const ctl = controlerParametre(brut);
-  return ctl.ok ? { erreurs: [], avertissements: [], parametre: ctl.parametre } : { erreurs: ctl.erreurs, avertissements: [], parametre: null };
+  if (!ctl.ok) return { erreurs: ctl.erreurs, avertissements: [], parametre: null };
+  const erreurs: string[] = [];
+  const avertissements: string[] = [];
+  if (ctl.parametre.comites.length) {
+    const l = await sql<{ code: string; sigle: string; actif: boolean }[]>`select code, sigle, actif from instance where code in ${sql(ctl.parametre.comites)}`;
+    for (const k of ctl.parametre.comites) {
+      const i = l.find((x) => x.code === k);
+      if (!i) erreurs.push(`Instances saisies : l'instance « ${k} » n'existe pas (Administration → Instances et mandats).`);
+      else if (!i.actif) avertissements.push(`Instances saisies : l'instance ${i.sigle} est inactive ; les évaluateurs ne pourront pas la saisir.`);
+    }
+  } else {
+    avertissements.push("Instances saisies : aucune ; les évaluateurs ne pourront soumettre aucun cas à un comité (CTVPS, comité MAPI).");
+  }
+  return { erreurs, avertissements, parametre: erreurs.length ? null : ctl.parametre };
+}
+
+/** Les instances actives, que les réglages peuvent désigner pour les avis de vigilance. */
+export async function instancesDesignables(sql: Executeur): Promise<{ code: string; sigle: string; libelle: string }[]> {
+  return sql<{ code: string; sigle: string; libelle: string }[]>`select code, sigle, libelle from instance where actif order by sigle`;
 }
 
 export const REGLAGES_VIGILANCE: R.Reglages<Parametre> = {
