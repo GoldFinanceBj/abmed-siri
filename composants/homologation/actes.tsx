@@ -2,6 +2,7 @@ import { PreparerActe, PublierActe, SignerActe } from "@/composants/homologation
 import { formatDate, formatHorodatage } from "@/lib/format";
 import type { ActeLu, EtatActes } from "@/modules/homologation/actes";
 import { LIBELLES_STATUT_ACTE, NIVEAU_STATUT_ACTE } from "@/modules/homologation/actes-regles";
+import { STATUTS_AUTORISATION, type StatutAutorisation } from "@/modules/referentiels/referentiels";
 
 // Sur la fiche d'un dossier d'homologation, côté agence : l'acte qui conclut
 // la demande accordée. Ce qu'il délivre ou modifie, rempli depuis le dossier
@@ -79,11 +80,11 @@ export function Actes({ a, numero, etape, jour, fuseau }: { a: EtatActes; numero
             <dt>Autorisation</dt>
             <dd>
               <span>
-                {aut.sigle} {aut.numero}
+                {aut.numero.includes(aut.sigle) ? aut.numero : `${aut.sigle} ${aut.numero}`}
                 {aut.produit ? ` · ${aut.produit}` : ""}
               </span>
               <small>
-                {aut.statut === "valide" ? "En vigueur" : aut.statut === "expiree" ? "Échue" : aut.statut}
+                {STATUTS_AUTORISATION[aut.statut as StatutAutorisation] ?? aut.statut}
                 {aut.delivreeLe ? ` · délivrée le ${formatDate(aut.delivreeLe)}` : ""}
                 {aut.expireLe ? ` · valable jusqu'au ${formatDate(aut.expireLe)}` : ""}
                 {aut.publieeLe ? " · au répertoire public" : ""}

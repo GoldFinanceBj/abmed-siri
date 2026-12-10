@@ -23,6 +23,7 @@ import { base } from "@/lib/base";
 import { aujourdhui, formatDate } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { dossiersLies } from "@/modules/dossiers/liste";
+import { histoires } from "@/modules/homologation/vie";
 import {
   CATEGORIES_PRODUIT,
   LIBELLES_ETAT,
@@ -164,7 +165,10 @@ export default async function Produits({ searchParams }: { searchParams: Promise
         </Tiroir>
       );
     } else {
-      const dossiers = await dossiersLies(sql, compte, { produit: fiche.id });
+      const [dossiers, vies] = await Promise.all([
+        dossiersLies(sql, compte, { produit: fiche.id }),
+        histoires(sql, fiche.autorisations.filter((a) => a.type === "amm").map((a) => a.id), jour, true),
+      ]);
       const amm = fiche.autorisations.find((a) => a.type === "amm") ?? null;
       const comp = composition(fiche, n);
       tiroir = (
@@ -231,6 +235,7 @@ export default async function Produits({ searchParams }: { searchParams: Promise
             jour={jour}
             modifier={modifier}
             inscrire={modifier ? lien(CHEMIN, { ...ici, id: fiche.id, vue: "autorisation" }) : undefined}
+            histoires={vies}
           />
           <DossiersLies liste={dossiers} />
         </Tiroir>

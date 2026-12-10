@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Coquille } from "@/composants/coquille";
+import { HistoireAutorisation } from "@/composants/homologation/histoire";
 import { Icone } from "@/composants/icones";
 import { exigerCompte } from "@/lib/autorisation";
 import { base } from "@/lib/base";
@@ -7,11 +8,15 @@ import { aujourdhui, formatDate } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { typesAuDepot } from "@/modules/homologation/depot";
 import { produitsDuCompte } from "@/modules/homologation/portail";
+import { montantEnClair } from "@/modules/homologation/regles";
+import { histoires } from "@/modules/homologation/vie";
 
 export const metadata = { title: "Mes produits · SIRI" };
 
 // Les AMM des titulaires que le compte représente (dans son périmètre), leur
-// fin de validité, et le renouvellement : en cours, ou à ouvrir d'un clic.
+// fin de validité, leur prix en vigueur et leur historique (délivrance,
+// renouvellements, variations, prix), et le renouvellement : en cours, ou à
+// ouvrir d'un clic.
 
 const STATUTS: Record<string, { libelle: string; classe: string }> = {
   valide: { libelle: "En vigueur", classe: "t-fait" },
@@ -25,7 +30,9 @@ export default async function MesProduits() {
   const compte = await exigerCompte("usagers");
   const { pays, infos } = await paysCourant();
   const sql = base(pays);
-  const [titulaires, depot] = await Promise.all([produitsDuCompte(sql, compte.id), typesAuDepot(sql, aujourdhui(new Date(), infos.fuseau), "portail")]);
+  const jour = aujourdhui(new Date(), infos.fuseau);
+  const [titulaires, depot] = await Promise.all([produitsDuCompte(sql, compte.id), typesAuDepot(sql, jour, "portail")]);
+  const vies = await histoires(sql, titulaires.flatMap((t) => t.autorisations.map((a) => a.id)), jour, false);
   // Type de renouvellement ouvert au portail (le premier, s'il y en a plusieurs).
   const renouveler = depot.types.find((t) => t.type.famille === "renouvellement" && !t.ferme)?.type.code ?? null;
   const vide = titulaires.every((t) => !t.autorisations.length && !t.demandes.length);
@@ -71,8 +78,12 @@ export default async function MesProduits() {
                         <td>
                           <b>{a.produit ?? "—"}</b>
                           {a.forme ? <span className="v-help"> · {a.forme}</span> : null}
+                          <HistoireAutorisation h={vies[a.id]} espace="usagers" />
                         </td>
-                        <td className="nw" data-l="AMM">{a.numero}</td>
+                        <td className="nw" data-l="AMM">
+                          {a.numero}
+                          {vies[a.id]?.prix ? <small className="v-help"><br />Prix grossiste HT : {montantEnClair(vies[a.id]!.prix!.montant)}</small> : null}
+                        </td>
                         <td className="nw" data-l="Fin de validité">{formatDate(a.expire_le)}</td>
                         <td data-l="Statut">
                           <span className={`v-tag ${s.classe}`}>{s.libelle}</span>

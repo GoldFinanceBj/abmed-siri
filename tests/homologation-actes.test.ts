@@ -17,6 +17,7 @@ import {
   numeroAutorisation,
   periodeDelivrance,
   periodeRenouvellement,
+  resumeVie,
   validiteEnClair,
 } from "@/modules/homologation/actes-regles";
 import { CIRCUIT_AMM_EXEMPLE, ROLES_HOMOLOGATION_EXEMPLE } from "@/modules/homologation/circuit-exemple";
@@ -24,6 +25,7 @@ import { ouvrirDemande, payerEtDeposer } from "@/modules/homologation/depot";
 import { PARAMETRE_EXEMPLE } from "@/modules/homologation/exemple";
 import { gesteDeLEtape } from "@/modules/homologation/instruction-regles";
 import { enregistrerBrouillon, ouvrirBrouillon, publierBrouillon } from "@/modules/homologation/parametrage";
+import { histoires } from "@/modules/homologation/vie";
 import { baseEssai, ESSAI_PG_URL } from "@/tests/base-essai";
 
 // Actes de l'homologation : après l'avis favorable, l'acte est préparé depuis
@@ -75,6 +77,17 @@ describe("règles des actes", () => {
       ok: true,
       saisie: { prix: null, nature_variation: null, observations: "RAS" },
     });
+  });
+
+  it("l'histoire d'une autorisation se lit en clair, même avec des détails incomplets", () => {
+    expect(resumeVie("delivrance", { du: "2027-03-05", au: "2032-03-04" })).toBe("Délivrée, valable du 05/03/2027 au 04/03/2032");
+    expect(resumeVie("renouvellement", { au: "2033-03-04", precedente: "2028-03-04" })).toBe("Renouvelée jusqu'au 04/03/2033 (échéance précédente : 04/03/2028)");
+    expect(resumeVie("variation", { libelle: "Mineure de type IB", objet: "Second site." })).toBe("Variation approuvée : Mineure de type IB — Second site.");
+    expect(resumeVie("variation", {})).toBe("Variation approuvée");
+    expect(resumeVie("prix", { montant: 2300, precedent: 2500 })).toMatch(/^Prix grossiste hors taxe : 2\s300 FCFA \(précédent : 2\s500 FCFA\)$/u);
+    expect(resumeVie("prix", { montant: 2300, precedent: null })).toMatch(/^Prix grossiste hors taxe : 2\s300 FCFA$/u);
+    expect(resumeVie("saisie", { avant: "valide", apres: "suspendue" })).toBe("Statut changé au référentiel : en vigueur → suspendue");
+    expect(resumeVie("fin_suspension", {})).toBe("Fin de la suspension à son terme");
   });
 
   it("le circuit d'exemple : édition, signature (ou renvoi), publication", () => {
@@ -420,6 +433,17 @@ describe.skipIf(!ESSAI_PG_URL)("actes en base", () => {
     expect(vie.map((v) => v.nature)).toEqual(["delivrance", "variation", "prix"]);
     expect(vie[1]!.details).toMatchObject({ nature: "IB", libelle: "Mineure de type IB", majeure: false, objet: "Ajout d'un second site de conditionnement." });
     expect(vie[2]!.details).toMatchObject({ montant: 2300, precedent: null });
+    // L'histoire, telle que les écrans la lisent : la plus récente d'abord, avec l'acte et le dossier ;
+    // le titulaire n'y lit ni le nom des agents ni les motifs internes.
+    const agence = (await histoires(sql, [autorisationId], "2027-03-17", true))[autorisationId]!;
+    expect(agence.prix).toEqual({ montant: 2300, du: "2027-03-17" });
+    expect(agence.lignes.map((l) => [l.nature, l.dossier])).toEqual([["prix", prix], ["variation", variation], ["delivrance", expect.any(String)]]);
+    expect(agence.lignes[1]).toMatchObject({ libelle: "Variation", resume: "Variation approuvée : Mineure de type IB — Ajout d'un second site de conditionnement.", acte: { numero: expect.stringMatching(/^DOC-/) } });
+    expect(agence.lignes.every((l) => l.par)).toBe(true);
+    const titulaire = (await histoires(sql, [autorisationId], "2027-03-16", false))[autorisationId]!;
+    expect(titulaire.prix).toBeNull();
+    expect(titulaire.lignes.every((l) => l.par === null && l.motif === null)).toBe(true);
+    expect(await histoires(sql, [], "2027-03-17", true)).toEqual({});
     // Ni la variation ni le prix ne touchent à la validité.
     expect(await sql`select statut, expire_le::text from autorisation where id = ${autorisationId}`).toEqual([{ statut: "valide", expire_le: "2032-03-04" }]);
   });

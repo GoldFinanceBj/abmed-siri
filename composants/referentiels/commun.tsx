@@ -2,9 +2,11 @@ import Form from "next/form";
 import Link from "next/link";
 import { changerStatutAction } from "@/app/actions/referentiels";
 import { Formulaire, type Champ, type Option } from "@/composants/formulaire";
+import { HistoireAutorisation, PrixEnVigueur } from "@/composants/homologation/histoire";
 import { Icone } from "@/composants/icones";
 import { formatDate } from "@/lib/format";
 import type { DossierLie } from "@/modules/dossiers/liste";
+import type { Histoire } from "@/modules/homologation/vie";
 import {
   LIBELLES_ETAT,
   STATUTS_AUTORISATION,
@@ -85,10 +87,13 @@ export function Autorisations({
   jour,
   modifier,
   inscrire,
+  histoires,
 }: {
   liste: Autorisation[];
   jour: string;
   modifier: boolean;
+  /** Histoire et prix en vigueur des AMM, quand l'écran les a lus. */
+  histoires?: Record<string, Histoire>;
   /** Adresse du formulaire d'inscription, si le droit le permet. */
   inscrire?: string;
 }) {
@@ -129,7 +134,9 @@ export function Autorisations({
                     <dd className="pre">{a.conditions}</dd>
                   </>
                 ) : null}
+                <PrixEnVigueur h={histoires?.[a.id]} />
               </dl>
+              <HistoireAutorisation h={histoires?.[a.id]} espace="agents" />
               {modifier ? (
                 <details className="ref-d">
                   <summary>Changer le statut</summary>

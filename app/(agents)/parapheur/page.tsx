@@ -103,7 +103,7 @@ function Carte({ x, i, jour, fuseau }: { x: PieceParapheur; i: number; jour: str
       <div className="tc-o">{x.titre}</div>
       <div className="tc-d">
         <Icone n={x.genre === "programme" ? "seance" : x.genre === "ordre" ? "camion" : x.genre === "acte" ? "dossiers" : "etab"} s={14} />
-        <span>
+        <span style={{ flex: "1 1 16ch", minWidth: 0 }}>
           {x.objet} · {x.genre === "programme" ? `année ${x.reference}` : x.reference}
         </span>
       </div>

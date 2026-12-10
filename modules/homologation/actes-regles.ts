@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { formatDate } from "@/lib/format";
 import { ajouterJours, ajouterMois } from "@/modules/circuits/jours-ouvres";
-import type { Famille, Parametre, TypeDemande } from "@/modules/homologation/regles";
+import { montantEnClair, type Famille, type Parametre, type TypeDemande } from "@/modules/homologation/regles";
 
 // Règles pures des actes de l'homologation (lot 3, #53e) : ce qu'une demande
 // appelle comme acte, le numéro d'une autorisation délivrée, la période de
@@ -124,3 +125,54 @@ export function controlerPreparation(
 export const schemaSignature = z.object({ le: jourIso("la date de signature") });
 export const schemaPublication = z.object({ le: jourIso("la date de notification au titulaire") });
 export const schemaRetraitActe = z.object({ motif: z.string().trim().min(3, "Indiquez pourquoi l'acte retourne au rédacteur.").max(2000) });
+
+// ── Histoire d'une autorisation ─────────────────────────────────────────
+
+export const NATURES_VIE = ["delivrance", "renouvellement", "variation", "prix", "suspension", "retrait", "levee", "fin_suspension", "saisie"] as const;
+export type NatureVie = (typeof NATURES_VIE)[number];
+
+export const LIBELLES_NATURE_VIE: Record<NatureVie, string> = {
+  delivrance: "Délivrance",
+  renouvellement: "Renouvellement",
+  variation: "Variation",
+  prix: "Prix",
+  suspension: "Suspension",
+  retrait: "Retrait",
+  levee: "Levée de la suspension",
+  fin_suspension: "Fin de la suspension",
+  saisie: "Statut saisi au référentiel",
+};
+
+const STATUTS_EN_CLAIR: Record<string, string> = { valide: "en vigueur", suspendue: "suspendue", retiree: "retirée", expiree: "expirée", refusee: "refusée" };
+const jj = (d: unknown) => (typeof d === "string" && /^\d{4}-\d{2}-\d{2}/.test(d) ? formatDate(d) : null);
+const montant = (n: unknown) => (typeof n === "number" ? montantEnClair(n) : null);
+const texte = (x: unknown) => (typeof x === "string" && x.trim() ? x.trim() : null);
+
+/** Ce qu'une ligne de l'histoire d'une autorisation dit en clair, d'après les détails inscrits par l'acte ou la saisie. */
+export function resumeVie(nature: NatureVie, d: Record<string, unknown>): string {
+  switch (nature) {
+    case "delivrance":
+      return jj(d.au) ? `Délivrée, valable du ${jj(d.du)} au ${jj(d.au)}` : "Délivrée";
+    case "renouvellement":
+      return `Renouvelée jusqu'au ${jj(d.au) ?? "—"}${jj(d.precedente) ? ` (échéance précédente : ${jj(d.precedente)})` : ""}`;
+    case "variation": {
+      const quoi = [texte(d.libelle), texte(d.objet)].filter(Boolean).join(" — ");
+      return quoi ? `Variation approuvée : ${quoi}` : "Variation approuvée";
+    }
+    case "prix":
+      return `Prix grossiste hors taxe : ${montant(d.montant) ?? "—"}${montant(d.precedent) ? ` (précédent : ${montant(d.precedent)})` : ""}`;
+    case "suspension":
+      return jj(d.jusquau) ? `Suspendue jusqu'au ${jj(d.jusquau)}` : "Suspendue";
+    case "retrait":
+      return "Retirée";
+    case "levee":
+      return "Suspension levée";
+    case "fin_suspension":
+      return "Fin de la suspension à son terme";
+    case "saisie": {
+      const avant = STATUTS_EN_CLAIR[String(d.avant)] ?? String(d.avant ?? "—");
+      const apres = STATUTS_EN_CLAIR[String(d.apres)] ?? String(d.apres ?? "—");
+      return `Statut changé au référentiel : ${avant} → ${apres}`;
+    }
+  }
+}
