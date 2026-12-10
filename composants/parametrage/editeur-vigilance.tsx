@@ -269,6 +269,9 @@ export function EditeurVigilance({
       {suite ? <span>{suite}</span> : null}
     </div>
   );
+  const champE2B = (k: keyof Parametre["e2b"], libelle: string, max: number) => (
+    <input className="v-input vig-sel" aria-label={libelle} value={p.e2b[k]} maxLength={max} disabled={off} onChange={(e) => maj((x) => void (x.e2b[k] = e.target.value))} />
+  );
   const d = p.delais;
   const inconnues = p.comites.filter((k) => !instances.some((x) => x.code === k));
 
@@ -451,6 +454,16 @@ export function EditeurVigilance({
             <div className="v-kicker">Partenaires proposés</div>
             <Partenaires p={p} off={off} maj={maj} />
           </div>
+        </div>
+      </Carte>
+      <Carte
+        kicker="Échanges E2B avec VigiFlow · hypothèse de travail"
+        aide="Identifiants des échanges au format ICH E2B(R3), à confirmer avec l'OMS-UMC à l'ouverture de l'accès VigiFlow. L'identifiant de l'agence préfixe ses rapports (« BJ-ABMED-2026-0001 ») ; il ne se change plus une fois des cas transmis, sinon VigiFlow les prendrait pour d'autres cas. La version de MedDRA est celle du codage des évaluateurs."
+      >
+        <div className="g">
+          {ligne("Identifiant de l'agence (expéditeur, N.1.3)", champE2B("expediteur", "Identifiant de l'agence", 40))}
+          {ligne("Identifiant de VigiFlow (destinataire, N.1.4)", champE2B("destinataire", "Identifiant de VigiFlow", 40))}
+          {ligne("Version de MedDRA (E.i.2.1a)", champE2B("meddra", "Version de MedDRA", 5))}
         </div>
       </Carte>
     </div>

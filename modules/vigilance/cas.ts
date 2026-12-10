@@ -15,6 +15,7 @@ import {
   controlerEvaluation,
   criteresMinimaux,
   estGrave,
+  memeContenu,
   numeroDeSaisie,
   resumeCas,
   ressemblance,
@@ -577,6 +578,47 @@ async function ajouterVersion(
   }
   await journaliser(tx, trace(c.numero, par, o.adresseIp, { operation, version: v!.numero, origine }));
   return v!.numero;
+}
+
+// ─── Échanges E2B (0035) ───────────────────────────────────────────────────
+
+/** Un cas reçu dans un lot E2B : inscrit comme une déclaration, saisi par l'agent qui importe. */
+export function recevoirParE2B(
+  tx: Tx,
+  r: { declarant: Declarant; nature: NatureCas; contenu: Contenu; par: string },
+  o: { jour: string; adresseIp?: string | null },
+): Promise<{ id: string; numero: string }> {
+  return recevoir(
+    tx,
+    { canal: "e2b", declarant: r.declarant, nature: r.nature, contenu: r.contenu, declarant_nom: null, declarant_contact: null, organisation_id: null, declare_par: null, saisi_par: r.par },
+    { code: null, ...o },
+  );
+}
+
+/**
+ * Un rapport reçu sur un cas connu : une version de plus (qui répond à une
+ * demande d'information ou rouvre le cas clos), sauf s'il répète la dernière.
+ * Un cas fusionné ou non retenu ne reçoit plus rien.
+ */
+export async function completerParE2B(
+  tx: Tx,
+  casId: string,
+  contenu: Contenu,
+  par: string,
+  o: { jour: string; adresseIp?: string | null },
+): Promise<{ numero: string; version: number; nouvelle: boolean }> {
+  const [c] = await tx<Verrou[]>`
+    select id, numero, etat, evaluateur_id, valide_le, grave, parametre_id, nature from cas_vigilance where id = ${casId} for update`;
+  if (!c) throw new Introuvable();
+  const [v] = await tx<{ numero: number; contenu: unknown }[]>`
+    select numero, contenu from cas_version where cas_id = ${c.id} order by numero desc limit 1`;
+  if (memeContenu(schemaContenu.parse(v!.contenu), contenu)) return { numero: c.numero, version: v!.numero, nouvelle: false };
+  return { numero: c.numero, version: await ajouterVersion(tx, c, contenu, "e2b", par, o), nouvelle: true };
+}
+
+/** Un échange E2B dans l'histoire du cas (envoi, accusé, import). */
+export async function gesteE2B(tx: Tx, casId: string, par: string, details: Record<string, unknown>): Promise<void> {
+  await geste(tx, casId, "e2b", par, null, details);
 }
 
 /** Un agent saisit une information recueillie (appel au déclarant, dossier médical…). */

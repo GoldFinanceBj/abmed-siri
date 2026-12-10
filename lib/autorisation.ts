@@ -245,7 +245,7 @@ export function peutInstruireSignalement(c: Compte, designe: string | null): boo
  * évalue et clôt.
  */
 export function peutVoirVigilance(c: Compte): boolean {
-  return c.espace === "agents" && (["vigilance.lire", "vigilance.saisir", "vigilance.trier", "vigilance.evaluer", "vigilance.signaux", "vigilance.psur", "vigilance.alertes", "vigilance.alertes.diffuser"] as const).some((d) => peut(c, d));
+  return c.espace === "agents" && (["vigilance.lire", "vigilance.saisir", "vigilance.trier", "vigilance.evaluer", "vigilance.signaux", "vigilance.psur", "vigilance.alertes", "vigilance.alertes.diffuser", "vigilance.echanges"] as const).some((d) => peut(c, d));
 }
 export function peutSaisirCas(c: Compte): boolean {
   return c.espace === "agents" && (peut(c, "vigilance.saisir") || peut(c, "vigilance.trier") || peut(c, "vigilance.evaluer"));
@@ -330,6 +330,16 @@ export function peutRedigerAlerte(c: Compte): boolean {
 }
 export function peutDiffuserAlerte(c: Compte): boolean {
   return c.espace === "agents" && peut(c, "vigilance.alertes.diffuser");
+}
+
+/**
+ * Échanges E2B(R3) avec VigiFlow (0035, VIG-08) : les messages et leurs
+ * fichiers se lisent avec un droit de la vigilance (ils portent des cas) ;
+ * préparer un envoi, importer un lot ou un accusé demande le droit des
+ * échanges. Un import crée ou complète des cas : il vaut saisie.
+ */
+export function peutEchangerE2B(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "vigilance.echanges");
 }
 
 /**

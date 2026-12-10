@@ -188,6 +188,7 @@ lib/
   api.ts                       contexte des routes d'API (pays, compte, origine), erreurs JSON
   courriel.ts                  envoi SMTP du pays (TLS exigé hors relais local)
   etat-form.ts                 état d'un formulaire (refus métier → phrase à l'écran, saisie gardée)
+  xml.ts                       lecteur et écrivain XML maison, sûrs (DOCTYPE et entités externes refusés)
 modules/
   circuits/                    moteur : définition (zod), jours ouvrés, moteur, corbeille
   dossiers/                    fiche 360° (lecture), liste, échanges avec le demandeur
@@ -258,7 +259,10 @@ modules/
                                de l'avis à la clôture), parametrage.ts (versions des réglages),
                                signaux-regles.ts et signaux.ts (signaux et mesures), psur-regles.ts,
                                psur.ts et psur-objet.ts (rapports périodiques), alertes-regles.ts et
-                               alertes.ts (alertes qualité : diffusion, accusés, relances, public)
+                               alertes.ts (alertes qualité : diffusion, accusés, relances, public),
+                               e2b-xml.ts (pur : lots ICSR et accusés E2B(R3), écriture et lecture),
+                               e2b-regles.ts (pur : cas → rapport, rapport → cas, contrôles, accusé
+                               d'un lot reçu), e2b.ts (envoi, import d'un lot ou d'un accusé, lectures)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « / »), cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
                                par ses champs (saisie refusée rendue telle quelle), référentiels/,
@@ -1597,3 +1601,48 @@ qu'appeler les server actions).
     téléphone, accusé au portail par le fabricant (lots en quarantaine),
     complément, pages publiques (bureau et téléphone), levée ; aucune
     erreur.
+- **10/12/2026** (lot 4, #76f, VIG-08, TEC-06, TEC-07) : **échanges ICH
+  E2B(R3) avec VigiFlow** (migration 0035, `modules/vigilance/e2b.ts`,
+  `e2b-regles.ts`, `e2b-xml.ts`, `lib/xml.ts`, droit
+  `vigilance.echanges` — le contrôle du nom d'un droit refuse les
+  chiffres, d'où ce nom). **Par fichiers**, faute d'accès à VigiFlow :
+  SIRI écrit le lot, l'agent le dépose dans VigiFlow, puis importe
+  l'accusé qu'il rend. L'API de VigiFlow viendra à l'ouverture de
+  l'accès ; le format ne changera pas.
+  - **Aucune dépendance** : lecteur et écrivain XML maison
+    (`lib/xml.ts`), qui refusent DOCTYPE et entités (pas d'XXE, pas de
+    bombe d'entités) ; 4 Mo par fichier, 200 rapports par lot.
+  - **Identifiants : hypothèses de travail**, en réglages (`e2b`) :
+    expéditeur `BJ-ABMED`, destinataire `VIGIFLOW-BJ`, MedDRA 29.0, à
+    confirmer avec l'OMS-UMC. Lot `BJ-ABMED-E2B-AAAA-NNNN`, message
+    `<lot>-<rang>`, rapport `BJ-ABMED-AAAA-NNNN` (le numéro du cas, stable
+    d'un envoi à l'autre : VigiFlow reconnaît le cas), accusé
+    `BJ-ABMED-ACK-AAAA-NNNN`. Messages numérotés « E2B AAAA-NNNN ».
+  - **Envoi** : un cas part quand sa dernière version est évaluée et que
+    chaque effet porte un code MedDRA (E.i.2.1b) ; ni fusionné, ni non
+    retenu. Bloqué tant que l'accusé du précédent envoi de la même
+    version manque, ou si cette version est déjà acceptée (CA). Le
+    rapport ne porte ni le nom du déclarant ni celui du patient (initiales
+    seulement) ; l'avis de l'évaluateur va en H.4.
+  - **Accusé de VigiFlow** : rattaché au lot par son identifiant (N.1.2) ;
+    chaque rapport reçoit CA ou CR avec son motif ; un refus prévient
+    l'évaluateur (sinon les détenteurs du droit) et ouvre « Corriger et
+    renvoyer » : le rapport garde son identifiant, le lot en change.
+  - **Lot reçu** (titulaire, autre centre) : chaque rapport crée un cas,
+    à trier, ou complète le cas qui porte le même numéro
+    mondial ou le même identifiant (nouvelle version, ou « rien de
+    nouveau ») ; une annulation (C.1.11.1) ne touche pas au cas mais
+    prévient trieurs et évaluateur. Un rapport illisible est refusé avec
+    sa raison. Le nom du patient n'est gardé que s'il tient en initiales.
+    SIRI écrit l'accusé à renvoyer à l'expéditeur (AA ou AE). Un même lot
+    ne s'importe pas deux fois.
+  - **Immuable** : fichiers, empreintes SHA-256 et accusés ne se réécrivent
+    pas (triggers) ; chaque envoi, import, accusé et téléchargement est
+    au journal. Écrans : « Échanges VigiFlow (E2B) » (à transmettre,
+    import, messages), fiche d'un message, encart de la fiche du cas.
+  - **Parcours navigateur** joué le 10/12/2026 sur la base de
+    développement : droit donné au rôle, deux cas évalués et codés, lot
+    préparé et téléchargé, accusé AE de VigiFlow (un rapport refusé,
+    motif affiché, « Corriger et renvoyer »), lot d'un titulaire importé
+    (un cas créé, un rapport refusé, accusé à renvoyer) ; bureau et
+    téléphone ; aucune erreur.

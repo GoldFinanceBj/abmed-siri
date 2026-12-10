@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { preparerEnvoiAction } from "@/app/actions/vigilance-e2b";
 import { rattacherCasASignalAction } from "@/app/actions/vigilance-signaux";
 import {
   cloreCasAction,
@@ -44,6 +45,7 @@ import {
 } from "@/modules/vigilance/cas-regles";
 import { articles } from "@/modules/homologation/commission-regles";
 import { comiteDuCas } from "@/modules/vigilance/comites";
+import { e2bDuCas, LIBELLES_RESULTAT, lienMessage } from "@/modules/vigilance/e2b";
 import { signauxDuCas } from "@/modules/vigilance/signaux";
 import { LIBELLES_ETAT_SIGNAL, slugSignal, TAG_ETAT_SIGNAL } from "@/modules/vigilance/signaux-regles";
 import { empecheClore, LIBELLES_ATTENTE, LIBELLES_HYPOTHESE, type Hypothese } from "@/modules/vigilance/comites-regles";
@@ -122,8 +124,30 @@ function phrase(g: GesteLu, f: FicheCas): string {
       return `a retiré le cas de l'ordre du jour ${instanceDe(d).de}${d.date ? ` du ${formatDate(String(d.date))}` : ""}`;
     case "avis_comite":
       return `a transmis l'avis ${instanceDe(d).de} du ${formatDate(String(d.date ?? ""))} : ${String(d.libelle ?? d.classification ?? "")}`;
+    case "e2b":
+      return phraseE2B(d);
     default:
       return g.nature;
+  }
+}
+
+function phraseE2B(d: Record<string, unknown>): string {
+  const m = String(d.message ?? "");
+  switch (d.operation) {
+    case "envoi":
+      return `a transmis la version ${String(d.version)} à VigiFlow (${m})`;
+    case "accuse":
+      return `a importé l'accusé de VigiFlow : rapport ${d.code === "CR" ? "refusé" : "accepté"} (${m})`;
+    case "import":
+      return d.resultat === "cree"
+        ? `a importé le cas d'un lot E2B (${m})`
+        : d.resultat === "complete"
+          ? `a importé une information nouvelle, version ${String(d.version)} (${m})`
+          : `a importé un rapport déjà connu, sans rien de nouveau (${m})`;
+    case "annulation":
+      return `a importé l'annulation du rapport par son expéditeur (${m})${d.motif ? ` : « ${String(d.motif)} »` : ""}`;
+    default:
+      return `échange E2B (${m})`;
   }
 }
 
@@ -232,6 +256,7 @@ export default async function Cas({ params, searchParams }: { params: Promise<{ 
   const grave = f.grave ?? f.graveDeclare;
   const k = await comiteDuCas(sql, compte, f, jour);
   const signaux = await signauxDuCas(sql, compte, f.id);
+  const e2b = await e2bDuCas(sql, compte, f.id);
   const rattachable = Boolean(f.validele) && peutRattacherCas(compte, f.evaluateurId);
   const ouvrirSignal = Boolean(f.validele) && peutOuvrirSignal(compte);
   const empeche = empecheClore({ investigation: Boolean(k.etat.investigation), saisine: Boolean(k.etat.saisine) });
@@ -600,6 +625,46 @@ export default async function Cas({ params, searchParams }: { params: Promise<{ 
               </article>
             ))}
           </div>
+        </section>
+      ) : null}
+
+      {e2b.echanges.length || e2b.envoi ? (
+        <section className="v-card par-s sgn-s">
+          <h2 className="cal-h">Échanges VigiFlow (E2B)</h2>
+          {e2b.echanges.length ? (
+            <ul className="vig-pr">
+              {e2b.echanges.map((x, k) => (
+                <li key={k}>
+                  <Link href={lienMessage(x.message)}>{x.message}</Link>{" "}
+                  <span className="v-help">
+                    · {x.sens === "envoi" ? `version ${x.version} envoyée` : LIBELLES_RESULTAT[x.resultat].toLowerCase()} · {quand(x.le)}
+                  </span>{" "}
+                  {x.sens === "envoi" ? (
+                    <span className={`v-tag ${x.accuse === "CA" ? "t-fait" : x.accuse === "CR" ? "t-alerte" : "t-warn"}`}>
+                      {x.accuse === "CA" ? "Accepté" : x.accuse === "CR" ? "Refusé" : "Accusé attendu"}
+                    </span>
+                  ) : null}
+                  {x.erreur ? <div className="e2b-err">{x.erreur}</div> : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="v-help">Pas encore transmis à VigiFlow.</p>
+          )}
+          {e2b.envoi ? (
+            e2b.envoi.possible ? (
+              <Geste
+                action={preparerEnvoiAction}
+                cache={cache}
+                resume="Envoyer à VigiFlow…"
+                aide={`La version ${e2b.envoi.version} et sa dernière évaluation s'écrivent au format E2B(R3), sans le nom ni les coordonnées du déclarant. Téléchargez le lot, déposez-le dans VigiFlow, puis importez l'accusé.`}
+                champs={[]}
+                bouton="Préparer le lot"
+              />
+            ) : (
+              <p className="v-help">{e2b.envoi.blocages[0]}</p>
+            )
+          ) : null}
         </section>
       ) : null}
 

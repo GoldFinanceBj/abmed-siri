@@ -111,6 +111,7 @@ export function menuDe(
         { href: "/vigilance/cas", libelle: "Cas de vigilance", court: "Cas", icone: "activite", nombre: nombres.vigilance },
         { href: "/vigilance/signaux", libelle: "Signaux et mesures", court: "Signaux", icone: "cible", nombre: nombres.signaux },
         { href: "/vigilance/alertes", libelle: "Alertes qualité", court: "Alertes", icone: "alerte", nombre: nombres.alertes },
+        { href: "/vigilance/e2b", libelle: "Échanges VigiFlow (E2B)", court: "E2B", icone: "flux" },
       ],
     ]);
   } else if (peutVoirAlertes(c)) {

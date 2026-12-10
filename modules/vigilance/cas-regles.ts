@@ -154,7 +154,8 @@ export const schemaPatient = z.object({
   unite_age: choix(UNITES_AGE, "Unité de l'âge inconnue.").default(null),
   naissance: date.default(null),
   poids_kg: nombre(0.2, 400).default(null),
-  grossesse: z.preprocess((v) => (v === "" || v === undefined ? null : v === true || v === "oui"), z.boolean().nullable()).default(null),
+  // Inconnue (null) reste inconnue : relire un contenu enregistré ne doit pas la changer en « non ».
+  grossesse: z.preprocess((v) => (v === "" || v === undefined || v === null ? null : v === true || v === "oui"), z.boolean().nullable()).default(null),
   antecedents: facultatif(2, 2000).default(null),
 });
 export type Patient = z.infer<typeof schemaPatient>;
@@ -216,6 +217,13 @@ export function controlerContenu(c: Contenu, jour: string): string | null {
   if ((c.patient.age === null) !== (c.patient.unite_age === null)) return "Âge : indiquez la valeur et l'unité.";
   if (c.patient.grossesse && c.patient.sexe === "M") return "Grossesse indiquée pour un patient de sexe masculin.";
   return null;
+}
+
+/** Deux contenus disent-ils la même chose ? (l'ordre des clés d'un JSON relu n'est pas celui de l'écriture) */
+export function memeContenu(a: Contenu, b: Contenu): boolean {
+  const canonique = (x: unknown): unknown =>
+    Array.isArray(x) ? x.map(canonique) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).sort(([k], [l]) => (k < l ? -1 : 1)).map(([k, v]) => [k, canonique(v)])) : x;
+  return JSON.stringify(canonique(a)) === JSON.stringify(canonique(b));
 }
 
 export const estGrave = (c: Pick<Contenu, "effets">) => c.effets.some((e) => e.criteres.length > 0);

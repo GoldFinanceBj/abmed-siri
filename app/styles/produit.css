@@ -1020,3 +1020,20 @@ section.alq-levee{margin:0 0 14px}
 .alq-ne{display:flex;gap:6px;align-items:center;font-weight:600;color:var(--crit);font-size:14px}
 .verif-r .alq-cons{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);font-size:15px}
 .alq-lot{display:inline-block;margin:0 8px 4px 0;padding:2px 8px;border-radius:8px;background:var(--bg)}
+/* Échanges E2B : cases à cocher du lot, rapports d'un message. */
+.e2b-c{width:40px;text-align:center}
+.e2b-c input{width:18px;height:18px;accent-color:var(--accent)}
+.e2b-a{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-top:12px}
+.e2b-r{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.e2b-r>li{display:grid;gap:6px;padding:12px 14px;border:1px solid var(--line-2);border-radius:14px;min-width:0}
+.e2b-r>li.refus{border-left:4px solid var(--crit)}
+.e2b-r>li.ok{border-left:4px solid var(--ok)}
+.e2b-rh{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.e2b-rem{margin:0;padding-left:18px;color:var(--ink-2);font-size:14px}
+.e2b-err{padding:8px 10px;border-radius:10px;background:var(--crit-l);color:var(--crit);font-weight:600;overflow-wrap:anywhere}
+.e2b-dl{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.e2b-t td.e2b-d{min-width:13rem}
+.e2b-t td.e2b-d .t-dos span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.e2b-t td.e2b-e{min-width:9rem;max-width:22rem}
+.e2b-t td.e2b-e .v-help{margin-top:4px}
+.e2b-t td.e2b-v{min-width:8.5rem}

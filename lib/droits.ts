@@ -23,6 +23,7 @@ export const DROITS = {
   "vigilance.psur": "Recevoir et évaluer les rapports périodiques de sécurité (PSUR) des titulaires : compléments, conclusion, réponse à l'homologation",
   "vigilance.alertes": "Rédiger les alertes sur les produits de qualité inférieure ou falsifiés ; les transmettre aux partenaires, inscrire les accusés reçus hors plateforme, relancer",
   "vigilance.alertes.diffuser": "Diffuser une alerte qualité (public, établissements visés), la compléter et la lever",
+  "vigilance.echanges": "Échanger les cas au format E2B(R3) avec VigiFlow : préparer les envois, importer les lots reçus et les accusés de réception",
   "administration.instances": "Instances (commissions, comités) : secrétariat, quorum et mandats de leurs membres",
   "journal.lire": "Consulter le journal d'audit et vérifier sa chaîne",
   "referentiels.lire": "Consulter produits, établissements, organisations et autorisations",

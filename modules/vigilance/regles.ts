@@ -6,13 +6,16 @@ import { z } from "zod";
 // sans code : délais, recherche des doublons, méthode d'imputabilité,
 // classification des MAPI, instances saisies pour avis (0031), avis et
 // mesures sur les signaux (0032), délais des rapports périodiques (0033),
-// mesures, destinataires et délai d'accusé des alertes qualité (0034).
+// mesures, destinataires et délai d'accusé des alertes qualité (0034),
+// identifiants des échanges E2B(R3) et version de MedDRA (0035).
 // L'exemple suit les usages internationaux (ICH E2D, OMS-UMC) : hypothèses
 // de travail, à relire avec l'agence.
 
 const code = z.string().trim().regex(/^[a-z][a-z0-9_]{0,39}$/, "Code : lettres minuscules, chiffres et « _ », 40 au plus.");
 const libelle = z.string().trim().min(2, "Libellé : 2 caractères au moins.").max(120, "Libellé : 120 caractères au plus.");
 const jours = (min: number, max: number) => z.number().int("Nombre de jours entier.").min(min, `${min} jour(s) au moins.`).max(max, `${max} jours au plus.`);
+
+const identifiantE2B = z.string().trim().regex(/^[A-Za-z0-9._-]{2,40}$/, "Identifiant E2B : lettres, chiffres, « . », « _ » ou « - », 40 au plus.");
 
 /** Ce qu'emporte une mesure sur un signal : un suivi par l'agence, ou un dossier de l'homologation sur l'AMM. */
 export const EFFETS_MESURE_SIGNAL = ["suivi", "suspension", "retrait"] as const;
@@ -94,6 +97,17 @@ export const schemaParametre = z.object({
       partenaires: z.array(z.string().trim().min(2, "Partenaire : 2 caractères au moins.").max(200)).max(20, "Vingt partenaires au plus."),
     })
     .default(() => structuredClone(ALERTES_EXEMPLE)),
+  /** Échanges E2B(R3) avec VigiFlow (0035). */
+  e2b: z
+    .object({
+      /** Identifiant de l'agence comme expéditeur (N.1.3, N.2.r.2) ; préfixe de ses rapports (C.1.1). */
+      expediteur: identifiantE2B,
+      /** Identifiant de la base nationale VigiFlow comme destinataire (N.1.4, N.2.r.3). */
+      destinataire: identifiantE2B,
+      /** Version de MedDRA du codage des effets (E.i.2.1a). */
+      meddra: z.string().trim().regex(/^\d{1,2}\.\d$/, "Version de MedDRA : « 29.0 » par exemple."),
+    })
+    .default(() => ({ ...E2B_EXEMPLE })),
 });
 export type Parametre = z.infer<typeof schemaParametre>;
 
@@ -126,6 +140,9 @@ export const ALERTES_EXEMPLE = {
   categories: ["OFFICINE", "GROSSISTE", "DEPOT", "ETABLISSEMENT_SANTE"],
   partenaires: ["Douanes", "OMS (système mondial de surveillance, GSMS)", "Ordre des pharmaciens"],
 };
+
+/** Échanges E2B : identifiants à convenir avec l'OMS-UMC à l'ouverture de l'accès à VigiFlow (hypothèses de travail). */
+export const E2B_EXEMPLE = { expediteur: "BJ-ABMED", destinataire: "VIGIFLOW-BJ", meddra: "29.0" };
 
 /** Délais des PSUR : hypothèses de travail (aucun délai n'est fixé par les procédures reçues). */
 export const PSUR_EXEMPLE = { evaluation_jours: 60, complement_jours: 30, reponse_jours: 15 };
@@ -165,6 +182,7 @@ export const PARAMETRE_EXEMPLE: Parametre = {
   signaux: structuredClone(SIGNAUX_EXEMPLE),
   psur: { ...PSUR_EXEMPLE },
   alertes: structuredClone(ALERTES_EXEMPLE),
+  e2b: { ...E2B_EXEMPLE },
 };
 
 export function controlerParametre(brut: unknown): { ok: true; parametre: Parametre } | { ok: false; erreurs: string[] } {
@@ -186,6 +204,7 @@ export function controlerParametre(brut: unknown): { ok: true; parametre: Parame
   for (const c of doublons(p.alertes.mesures.map((x) => x.libelle.toLowerCase()))) erreurs.push(`Alertes : deux mesures s'appellent « ${c} ».`);
   for (const c of doublons(p.alertes.categories)) erreurs.push(`Alertes : catégorie « ${c} » en double.`);
   for (const c of doublons(p.alertes.partenaires.map((x) => x.toLowerCase()))) erreurs.push(`Alertes : partenaire « ${c} » en double.`);
+  if (p.e2b.expediteur.toLowerCase() === p.e2b.destinataire.toLowerCase()) erreurs.push("Échanges E2B : l'expéditeur et le destinataire sont deux identifiants différents.");
   if (p.signaux.avis_prealable && !p.comites.includes(p.signaux.avis_prealable)) {
     erreurs.push(`Signaux : l'instance consultée avant toute mesure (« ${p.signaux.avis_prealable} ») doit figurer parmi les instances saisies.`);
   }
@@ -208,6 +227,7 @@ export function rubriquesModifiees(avant: Parametre | null, apres: Parametre): s
     ["signaux", "Signaux et mesures"],
     ["psur", "Rapports périodiques (PSUR)"],
     ["alertes", "Alertes qualité"],
+    ["e2b", "Échanges E2B"],
   ];
   return rubriques.filter(([k]) => j(avant[k]) !== j(apres[k])).map(([, l]) => l);
 }
