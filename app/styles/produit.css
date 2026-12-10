@@ -1074,3 +1074,13 @@ a.pl-r,a.pl-mb,a.pl-tl,a.pl-hr,.app a.pl-r,.app a.pl-mb,.app a.pl-tl,.app a.pl-h
 .pl-r.off,.pl-mb.off{cursor:default}
 .pl-r.off{opacity:.55}
 .pl-p[aria-busy=true]{opacity:.6}
+/* Reprise des données (Administration) */
+.rp-b{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.rp-c,.rp-d,.rp-n{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rp-m{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:13.5px;color:var(--ink-2)}
+.rp-m li{overflow-wrap:anywhere}
+.rp-m li.bl{color:var(--crit)}
+.rp-t td{vertical-align:top}
+.rp-t td:nth-child(5){min-width:260px}
+.rp-p{margin:0;padding:10px 14px}
+.rp-bas{color:var(--warn)}

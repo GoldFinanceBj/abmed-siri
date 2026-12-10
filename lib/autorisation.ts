@@ -368,6 +368,11 @@ export function peutGererInterfaces(c: Compte): boolean {
   return c.espace === "agents" && peut(c, "administration.interfaces");
 }
 
+/** Reprise des données (REF-08) : analyser et reprendre un fichier du stock, lire les rapports et les fichiers sources. */
+export function peutReprendreDonnees(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "administration.reprise");
+}
+
 /**
  * Contrôle technique à l'importation (IP-POS-0002) : l'inspection voit les
  * demandes et saisit celles reçues hors ligne ; la direction de l'inspection

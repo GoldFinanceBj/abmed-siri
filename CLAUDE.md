@@ -123,7 +123,9 @@ app/
                                (liste ?q=&etat=, ?vue=nouveau ; fiche /administration/comptes/[id] :
                                affectations, suppléances, connexion, désactivation, panneaux
                                ?vue=identite|affectation|terminer&a=|suppleance), journal d'audit (chaîne vérifiée),
-                               interfaces (/administration/interfaces : connecteurs, jetons, appels ?appels=refus)
+                               interfaces (/administration/interfaces : connecteurs, jetons, appels ?appels=refus),
+                               reprise des données (/administration/reprise : analyse, reprise, à corriger, lots ;
+                               /administration/reprise/modele?nature=, /[lot]/rapport, /[lot]/source)
   (agents)/inspection/         programme annuel (/inspection/programme ?annee=&mois=&jour= : version et jalons,
                                prévus par trimestre, calendrier du mois avec fériés, volet du jour ou « À programmer »),
                                missions (liste ?f=a_valider|toutes ; fiche /inspection/missions/2027-T1-04 : validation,
@@ -288,6 +290,9 @@ modules/
   interfaces/                  regles.ts (pur : portées, jetons, refus, adresses), interfaces.ts (connecteurs,
                                jetons, test, suivi des appels), api-v1.ts (points, schémas zod, OpenAPI),
                                passerelle.ts (jeton → portée → limite → lecture → appel inscrit)
+  reprise/                     regles.ts (pur : décodage UTF-8 / Windows-1252, CSV, en-têtes, lecture d'une ligne,
+                               doublons, sort face à SIRI, décompte, rapport, modèle), reprise.ts (analyse, reprise
+                               en une transaction, état, rapport et source d'un lot)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « / »), cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
                                par ses champs (saisie refusée rendue telle quelle), référentiels/,
@@ -1794,3 +1799,48 @@ qu'appeler les server actions).
     après versement d'une procédure sur SR03.04, sans bouton de versement
     sans le droit ; les cinq PDF produits en 1 à 1,6 s, indicateur inconnu
     en 404 ; page publique sur bureau et téléphone, sans erreur.
+- **10/12/2026** (lot 5, #5c ; REF-08, critère de sortie « reprise
+  réconciliée à 98 % ») : **reprise des données** (migration 0038,
+  `modules/reprise/`, droit `administration.reprise`, écran
+  Administration → Reprise des données).
+  - **Écart à la maquette** : elle mettait trois chiffres et un bouton
+    « Rapport de reprise » dans l'écran Exploitation ; la reprise a ici son
+    propre écran (chiffres repris : AMM reprises sur le total, établissements,
+    anomalies à corriger, plus le taux de réconciliation et sa cible).
+  - **Deux natures** : stock d'AMM et produits ; établissements et leurs
+    licences ou agréments. Fichier CSV tiré du tableur ou de l'ancienne base
+    (UTF-8 ou Windows-1252 d'Excel, « ; », « , » ou tabulation, 4 Mo,
+    20 000 lignes) ; en-têtes reconnus par leurs libellés usuels ; modèle
+    téléchargeable. Pas de dépendance nouvelle (pas de lecture .xlsx :
+    « Enregistrer sous CSV »). Les **dossiers en cours** ne sont pas repris
+    par fichier : ils entrent comme demandes reçues hors plateforme.
+  - **Analyse d'abord, sans rien écrire** ; puis reprise confirmée. Chaque
+    ligne a un sort : **reprise**, **déjà dans SIRI** (mêmes valeurs,
+    numéro comparé sans casse ni espaces) ou **écartée** avec sa raison.
+    **Le fichier n'écrit jamais par-dessus SIRI** : un numéro déjà inscrit
+    avec d'autres valeurs est écarté, les deux valeurs nommées. Un doublon
+    exact suit le sort de la première ligne ; deux lignes d'un même numéro
+    aux valeurs différentes sont toutes écartées. Une ligne déjà dans SIRI
+    n'écrit rien : ses avertissements de lecture tombent.
+  - **Ce que crée la reprise** : produit, substances, présentation,
+    fabricant, AMM publiée (date de délivrance, sinon jour de la reprise) ;
+    titulaires et fabricants absents créés (pays non renseigné : Bénin, avec
+    un avertissement pour corriger la fiche). Établissement rapproché d'un
+    établissement inscrit sur nom et commune (fiche inchangée, signalé),
+    sinon créé. Listes (forme, voie, catégorie, unités) rapprochées par code
+    ou libellé ; hors liste : avertissement (forme, voie) ou ligne écartée
+    (catégorie).
+  - **Lot de reprise immuable** (`lot_reprise`, `ligne_reprise`, triggers
+    d'ajout seul) : fichier source gardé tel quel (S3, SHA-256), une ligne
+    de rapport par ligne du fichier, journal `reprise` en dernier. Une seule
+    reprise à la fois (verrou). Rapport CSV de l'analyse et de chaque lot ;
+    source par URL signée de 60 s, journalisée (`telechargement`).
+  - **Réconciliation** = lignes du fichier présentes dans SIRI avec les
+    mêmes valeurs, relues après écriture ; l'état d'ensemble compte chaque
+    numéro une fois, sur sa dernière lecture, tous lots confondus. « À
+    corriger » : numéros dont la dernière lecture est écartée.
+  - **Parcours navigateur** joué le 10/12/2026 (fichiers fictifs) : stock
+    d'AMM Windows-1252 (6 reprises, 3 déjà, 4 écartées, 3 organisations
+    créées), établissements (5 reprises, 2 écartées), second passage du même
+    stock (9 déjà, sans avertissement parasite), rapports, source, AMM au
+    répertoire public, téléphone ; sans erreur.
