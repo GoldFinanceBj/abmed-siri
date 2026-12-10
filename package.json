@@ -17,10 +17,11 @@
     "migrer": "node --env-file-if-exists=.env.local scripts/migrer.ts",
     "journal:verifier": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/verifier-journal.ts",
     "echeancier": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/echeancier.ts",
-    "amorcer": "node --env-file-if-exists=.env.local scripts/amorcer.ts",
+    "amorcer": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/amorcer.ts",
     "modele:publier": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/publier-modele.ts",
     "homologation:exemple": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/homologation-exemple.ts",
     "demarches:exemple": "node --env-file-if-exists=.env.local --import ./scripts/chargeur.mjs scripts/demarches-exemple.ts",
+    "keycloak:production": "node scripts/keycloak-production.ts",
     "keycloak:extension": "mvn -B -q -f infra/keycloak/lien-magique/pom.xml package"
   },
   "dependencies": {

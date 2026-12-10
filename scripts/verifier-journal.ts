@@ -2,7 +2,7 @@
 // du précédent ; une ligne modifiée ou retirée rompt la chaîne.
 //   pnpm journal:verifier -- --pays bj
 
-import { base } from "@/lib/base";
+import { baseDuScript } from "@/lib/base";
 import { verifierJournal } from "@/lib/journal";
 import { PAYS, type CodePays } from "@/lib/pays";
 
@@ -12,7 +12,7 @@ if (!(pays in PAYS)) {
   console.error(`Pays inconnu : ${pays}. Pays connus : ${Object.keys(PAYS).join(", ")}.`);
   process.exit(2);
 }
-const sql = base(pays);
+const sql = baseDuScript(pays);
 try {
   const [{ n } = { n: "0" }] = await sql<{ n: string }[]>`select count(*)::text as n from evenement`;
   const anomalies = await verifierJournal(sql);

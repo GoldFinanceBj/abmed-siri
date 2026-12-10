@@ -341,9 +341,11 @@ scripts/                       migrer.ts, amorcer.ts, echeancier.ts, verifier-jo
 infra/                         services de développement (Keycloak, S3, Postgres)
 infra/keycloak/lien-magique/   extension Keycloak : connexion par lien magique (Java, Apache 2.0)
 infra/keycloak/Dockerfile      image Keycloak d'un pays, avec l'extension (voir LISEZ-MOI.md)
+infra/keycloak/production/     domaines Keycloak en ligne (pnpm keycloak:production), sans compte ni adresse de dev
+infra/serveur/                 serveur d'un pays en ligne : Keycloak, Gotenberg, ClamAV (tunnel TLS), Caddy, échéancier
 infra/modeles/                 modèles de documents fictifs (développement, recette), jamais en production
 tests/                         unitaires et intégration (bases d'essai recréées)
-docs/                          plan, exigences, profils, acteurs
+docs/                          plan, exigences, profils, acteurs ; mise-en-ligne.md (guide pas à pas)
 ```
 
 ## 5. Commandes
@@ -361,6 +363,7 @@ pnpm modele:publier -- --pays bj --code decision_amm --fonction rs --libelle "�
 pnpm homologation:exemple -- --pays bj --par admin.essai@siri.invalid [--reglages]   # rôles et circuit d'AMM d'exemple
 pnpm demarches:exemple -- --pays bj --par admin.essai@siri.invalid [--reglages] [--mettre-a-jour]  # rôles, circuits et types des autres fonctions
 pnpm journal:verifier -- --pays bj       # chaîne du journal intacte ?
+pnpm keycloak:production                 # domaines Keycloak en ligne, tirés de ceux du développement
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
 
@@ -2102,3 +2105,51 @@ qu'appeler les server actions).
     démarche terminée sur 30 jours (`resumeFonction`), journal vérifié
     intact (`verifierJournal`).
   - Le lot 7 (ANMAPS) ne commence qu'avec l'accord de l'utilisateur.
+- **10/12/2026** — **mise en ligne préparée** (préproduction de l'ABMed), à
+  la demande de l'utilisateur (« Préparer en ligne ») ; guide pas à pas :
+  `docs/mise-en-ligne.md`. Rien n'est encore en ligne : l'utilisateur crée
+  le projet Supabase (Paris), loue le serveur, pose les adresses (GoDaddy),
+  le projet Vercel et l'environnement GitHub `preproduction`.
+  - **Répartition** : application sur Vercel (`vercel.json`, `cdg1`) ; base
+    et fichiers sur Supabase (pooler en mode transaction, port 6543, pour
+    l'application ; mode session, port 5432, pour les migrations, qui
+    prennent un verrou de session) ; sur un serveur : Keycloak, Gotenberg,
+    ClamAV, Caddy (HTTPS automatique) et l'échéancier
+    (`infra/serveur/compose.yaml`).
+  - **Secrets** : tirés au hasard sur le serveur par `infra/serveur/preparer.sh`
+    (`.env` du serveur, `.env.vercel` à recopier dans Vercel), jamais dans
+    le dépôt ni dans une conversation.
+  - **Migration 0044** : sur Supabase, les rôles de son API (`anon`,
+    `authenticated`, `service_role`) reçoivent d'office tous les droits sur
+    ce que `postgres` crée dans `public`. 0044 les leur retire (tables,
+    séquences, fonctions, et objets futurs) ; sans ces rôles, elle ne fait
+    rien. `tests/mise-en-ligne.test.ts` le vérifie sur une base qui imite
+    Supabase.
+  - **Keycloak** : domaines de production tirés de ceux du développement
+    (`scripts/keycloak-production.ts`, un test vérifie qu'ils sont à jour) ;
+    valeurs propres à l'instance en repères `${NOM}`, remplacés à l'import.
+    Console d'administration par tunnel SSH seulement ; depuis Internet,
+    seule l'API d'administration des utilisateurs du domaine des agents
+    répond (client `siri-comptes`). L'image construit elle-même
+    l'extension (étape Maven, non jouée hors du serveur faute d'accès à
+    Maven Central).
+  - **Services par Internet** : Gotenberg derrière Caddy avec
+    authentification de base (`https://siri:…@services…`, seule la
+    conversion HTML → PDF répond) ; antivirus par un tunnel TLS 1.2 à clé
+    partagée (stunnel, `tls-psk://siri:clé@services…:3311`,
+    `modules/ged/antivirus.ts`). L'échéancier du serveur appelle
+    `/api/taches` toutes les cinq minutes (plus de Vercel Cron).
+  - **Initialisation sans secret dans la conversation** : workflow manuel
+    « Exploitation » (`.github/workflows/exploitation.yml`, environnement
+    GitHub `preproduction`) : lister et appliquer les migrations, créer le
+    premier administrateur (identité Keycloak comprise : `pnpm amorcer` la
+    crée quand le client de service est configuré, sinon dit de la créer à
+    la main ; un échec Keycloak n'écrit rien dans SIRI), charger les
+    réglages d'exemple, vérifier le journal. Les scripts d'exploitation ne
+    demandent plus que `BJ_BASE_URL` (`baseDuScript`).
+  - **Essayé ici** : pile du serveur jouée de bout en bout (domaines
+    importés, adresses fermées, jeton du client de service, PDF protégé,
+    antivirus par le tunnel avec EICAR, fausses clés refusées) ; scripts
+    d'exploitation et `amorcer` contre le Keycloak de développement ;
+    `preparer.sh` et la configuration qu'il produit relue par
+    `lireConfigPays`.

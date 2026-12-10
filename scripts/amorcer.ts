@@ -2,10 +2,16 @@
 // et compte agent, rattaché à son identité Keycloak à sa première connexion
 // (même adresse). Rejouable sans doublon. Journalisé.
 //
+// Si le client de service du pays est configuré ({PAYS}_KEYCLOAK_ADMIN_CLIENT,
+// _SECRET et {PAYS}_OIDC_AGENTS_EMETTEUR), l'identité Keycloak est créée aussi
+// (sans mot de passe : lien magique) ; sinon, elle se crée à la main dans
+// Keycloak, à la même adresse.
+//
 //   pnpm amorcer -- --pays bj --courriel prenom.nom@agence.bj --nom "Nom" --prenom "Prénom"
 
 import postgres from "postgres";
 import { TOUS_LES_DROITS } from "../lib/droits.ts";
+import { clientIdentites, type EtatIdentite } from "../lib/keycloak-admin.ts";
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
 const valeur = (nom: string) => {
@@ -15,11 +21,24 @@ const valeur = (nom: string) => {
 const pays = valeur("--pays");
 const courriel = valeur("--courriel")?.trim().toLowerCase();
 const nom = valeur("--nom");
-const prenom = valeur("--prenom") ?? null;
+const prenom = valeur("--prenom")?.trim() || null;
 const url = pays ? process.env[`${pays.toUpperCase()}_BASE_URL`] : undefined;
 if (!url || !courriel || !nom) {
   console.error('Usage : pnpm amorcer -- --pays bj --courriel adresse --nom "Nom" [--prenom "Prénom"] (avec BJ_BASE_URL)');
   process.exit(2);
+}
+
+const P = pays!.toUpperCase();
+const emetteur = process.env[`${P}_OIDC_AGENTS_EMETTEUR`];
+const client = process.env[`${P}_KEYCLOAK_ADMIN_CLIENT`];
+const secret = process.env[`${P}_KEYCLOAK_ADMIN_SECRET`];
+const identite: EtatIdentite =
+  emetteur && client && secret
+    ? await clientIdentites({ emetteur, client, secret }).assurer({ courriel, prenom, nom })
+    : "non_configure";
+if (identite === "echec") {
+  console.error("Identité Keycloak : création refusée (adresse, client de service ou réseau). Rien n'est enregistré dans SIRI.");
+  process.exit(1);
 }
 
 const sql = postgres(url, { max: 1, onnotice: () => {} });
@@ -43,9 +62,14 @@ try {
     if (!deja) await tx`insert into affectation (compte_id, role_id) values (${compte!.id}, ${role!.id})`;
     await tx`
       insert into evenement (compte_id, action, entite, entite_id, details)
-      values (null, 'creation', 'compte', ${compte!.id}, ${tx.json({ amorcage: true, courriel: courriel! })})`;
+      values (null, 'creation', 'compte', ${compte!.id}, ${tx.json({ amorcage: true, courriel: courriel!, identite })})`;
   });
-  console.log(`Administrateur prêt : ${courriel}. Il se connecte avec son identité Keycloak (même adresse).`);
+  console.log(`Administrateur prêt : ${courriel}.`);
+  console.log(
+    identite === "non_configure"
+      ? "Identité Keycloak : à créer à la main dans le domaine des agents, à la même adresse."
+      : `Identité Keycloak : ${identite}. Il se connecte par lien magique, à cette adresse.`,
+  );
 } finally {
   await sql.end();
 }

@@ -1,0 +1,132 @@
+# Serveur d'un pays : tout ce que SIRI (hébergé sur Vercel, base et fichiers
+# sur Supabase) ne peut pas porter lui-même. Briques libres, installables
+# telles quelles dans le pays.
+#
+#   - Caddy        HTTPS automatique (Let's Encrypt) pour les deux adresses ;
+#   - Keycloak     connexion par lien magique (agents, usagers), sa base ;
+#   - Gotenberg    production des PDF (mot de passe, conversion seule exposée) ;
+#   - ClamAV       antivirus, joint par un tunnel TLS à clé partagée (stunnel) ;
+#   - échéancier   appelle /api/taches de SIRI toutes les cinq minutes.
+#
+# Mise en place : docs/mise-en-ligne.md. Les secrets sont dans .env (créé par
+# ./preparer.sh, jamais versionné).
+#
+#   docker compose up -d --build
+
+name: siri-serveur
+
+services:
+  caddy:
+    image: caddy:2.10.2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAINE_CONNEXION: ${DOMAINE_CONNEXION:?}
+      DOMAINE_SERVICES: ${DOMAINE_SERVICES:?}
+      COURRIEL_ADMIN: ${COURRIEL_ADMIN:?}
+      PAYS: ${PAYS:-bj}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-donnees:/data
+      - caddy-config:/config
+    depends_on: [keycloak, gotenberg]
+
+  keycloak:
+    build: ../keycloak
+    image: siri-keycloak
+    restart: unless-stopped
+    command: ["start", "--optimized", "--import-realm"]
+    environment:
+      KC_DB_URL: jdbc:postgresql://keycloak-base:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${MDP_BASE_KEYCLOAK:?}
+      KC_HOSTNAME: https://${DOMAINE_CONNEXION}
+      # La console d'administration ne s'ouvre pas sur Internet : seulement par
+      # un tunnel SSH vers ce serveur (ssh -L 8180:127.0.0.1:8180 …).
+      KC_HOSTNAME_ADMIN: http://localhost:8180
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${ADMIN_KEYCLOAK:?}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${MDP_ADMIN_KEYCLOAK:?}
+      # Repères des domaines de production (infra/keycloak/production/), remplacés à l'import.
+      SIRI_ORIGINE: https://${DOMAINE_SIRI:?}
+      SECRET_CLIENT_AGENTS: ${SECRET_CLIENT_AGENTS:?}
+      SECRET_CLIENT_USAGERS: ${SECRET_CLIENT_USAGERS:?}
+      SECRET_CLIENT_COMPTES: ${SECRET_CLIENT_COMPTES:?}
+      SMTP_HOTE: ${SMTP_HOTE:?}
+      SMTP_PORT: ${SMTP_PORT:?}
+      SMTP_UTILISATEUR: ${SMTP_UTILISATEUR:?}
+      SMTP_MOT_DE_PASSE: ${SMTP_MOT_DE_PASSE:?}
+      SMTP_EXPEDITEUR: ${SMTP_EXPEDITEUR:?}
+    ports: ["127.0.0.1:8180:8080"]
+    volumes:
+      - ../keycloak/production/${PAYS:-bj}-agents.json:/opt/keycloak/data/import/${PAYS:-bj}-agents.json:ro
+      - ../keycloak/production/${PAYS:-bj}-usagers.json:/opt/keycloak/data/import/${PAYS:-bj}-usagers.json:ro
+    depends_on:
+      keycloak-base:
+        condition: service_healthy
+
+  keycloak-base:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${MDP_BASE_KEYCLOAK:?}
+    volumes:
+      - keycloak-base:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "keycloak"]
+      interval: 5s
+      retries: 30
+
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    restart: unless-stopped
+    command:
+      - gotenberg
+      - --api-timeout=120s
+      - --api-enable-basic-auth
+      # Le navigateur de Gotenberg ne charge rien d'extérieur au document.
+      - --chromium-deny-list=^(?!file:///tmp/).*
+    environment:
+      GOTENBERG_API_BASIC_AUTH_USERNAME: siri
+      GOTENBERG_API_BASIC_AUTH_PASSWORD: ${MDP_GOTENBERG:?}
+
+  antivirus:
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    volumes:
+      - antivirus-signatures:/var/lib/clamav
+
+  tunnel-antivirus:
+    build: ./tunnel-antivirus
+    image: siri-tunnel-antivirus
+    restart: unless-stopped
+    environment:
+      CLE_ANTIVIRUS: ${CLE_ANTIVIRUS:?}
+    ports: ["3311:3311"]
+    depends_on: [antivirus]
+
+  echeancier:
+    image: curlimages/curl:8.11.1
+    restart: unless-stopped
+    environment:
+      DOMAINE_SIRI: ${DOMAINE_SIRI:?}
+      SECRET_CRON: ${SECRET_CRON:?}
+    entrypoint: ["/bin/sh", "-c"]
+    # Le secret passe par un fichier d'en-tête, pas par la ligne de commande.
+    command:
+      - |
+        umask 077
+        printf 'Authorization: Bearer %s\n' "$$SECRET_CRON" > /tmp/entete
+        while true; do
+          curl -fsS -m 290 -H @/tmp/entete -o /dev/null "https://$$DOMAINE_SIRI/api/taches" || echo "échéancier : appel en échec"
+          sleep 300
+        done
+
+volumes:
+  caddy-donnees:
+  caddy-config:
+  keycloak-base:
+  antivirus-signatures:

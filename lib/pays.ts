@@ -65,12 +65,24 @@ const schemaPays = z.object({
    * Sans lui, ces gestes se font à la main dans Keycloak.
    */
   keycloakAdmin: z.object({ client: z.string().min(1), secret: z.string().min(8) }).optional(),
-  /** Gotenberg du pays (production des PDF), « http://hôte:port ». Sans lui, les documents restent en préparation. */
+  /**
+   * Gotenberg du pays (production des PDF), « http://hôte:port », ou
+   * « https://utilisateur:mot-de-passe@hôte » quand il est joint par Internet
+   * (authentification de base de Gotenberg, infra/serveur). Sans lui, les
+   * documents restent en préparation.
+   */
   gotenberg: z.url({ protocol: /^https?$/ }).optional(),
-  /** Antivirus du pays (clamd), « tcp://hôte:port ». Sans lui, les pièces restent en attente d'analyse. */
+  /**
+   * Antivirus du pays (clamd) : « tcp://hôte:port » sur un réseau privé, ou
+   * « tls-psk://identité:clé@hôte:port » par un tunnel TLS à clé partagée
+   * (infra/serveur). Sans lui, les pièces restent en attente d'analyse.
+   */
   antivirus: z
     .string()
-    .regex(/^tcp:\/\/[a-z0-9.-]+:\d{1,5}$/i, "Adresse de l'antivirus attendue : tcp://hôte:port.")
+    .regex(
+      /^(?:tcp:\/\/|tls-psk:\/\/[A-Za-z0-9_-]{1,64}:[A-Za-z0-9]{32,128}@)[a-z0-9.-]+:\d{1,5}$/i,
+      "Adresse de l'antivirus attendue : tcp://hôte:port ou tls-psk://identité:clé@hôte:port.",
+    )
     .optional(),
   /**
    * Courriel sortant du pays (notifications) : serveur SMTP « smtp://hôte:port »

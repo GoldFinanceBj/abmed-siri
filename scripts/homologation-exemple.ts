@@ -16,7 +16,7 @@
 //   pnpm homologation:exemple -- --pays bj --par admin@abmed.bj [--reglages] [--mettre-a-jour]
 
 import type { Auteur } from "@/modules/referentiels/saisie";
-import { base } from "@/lib/base";
+import { baseDuScript } from "@/lib/base";
 import { CODES_PAYS, type CodePays } from "@/lib/pays";
 import { creerRole } from "@/modules/administration/roles";
 import { controlerDefinition } from "@/modules/circuits/definition";
@@ -47,7 +47,7 @@ if (!pays || !CODES_PAYS.includes(pays) || !par) {
   process.exit(2);
 }
 
-const sql = base(pays);
+const sql = baseDuScript(pays);
 try {
   const [c] = await sql<{ id: string }[]>`select id from compte where espace = 'agents' and courriel = ${par} and actif`;
   if (!c) throw new Error(`Aucun agent actif « ${par} ».`);

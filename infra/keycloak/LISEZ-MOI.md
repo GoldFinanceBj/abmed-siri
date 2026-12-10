@@ -38,25 +38,34 @@ lien suivent la même charte.
 
 ## Mise en place dans un pays
 
-1. `pnpm run keycloak:extension`, puis construire l'image : `Dockerfile`.
-2. Pour chaque domaine :
-   - courriel sortant (Paramètres du domaine → Courriel) : serveur SMTP du pays ;
-   - parcours de connexion `siri lien magique` (voir `bj-agents.json`,
-     `authenticationFlows`), lié au navigateur (`browserFlow`) ; option de
-     création des comptes : non pour les agents, oui pour les usagers ;
-   - thème de connexion (Paramètres du domaine → Thèmes) : `siri` ;
-   - client `siri` : adresses de retour, `post.logout.redirect.uris`,
-     fermeture par canal arrière (`backchannel.logout.url` :
-     `https://{hôte SIRI}/api/auth/fermeture/{agents|usagers}`).
-   - domaine des agents seulement : client de service `siri-comptes`
-     (comptes de service activés, aucun parcours de connexion), rôles
-     `manage-users` et `view-users` du client `realm-management`. SIRI s'en
-     sert pour créer l'identité d'un agent à l'ouverture de son compte, la
-     réactiver, la désactiver et fermer ses sessions
-     (`{PAYS}_KEYCLOAK_ADMIN_CLIENT`, `{PAYS}_KEYCLOAK_ADMIN_SECRET`). Sans
-     lui, ces gestes se font à la main dans Keycloak, à la même adresse.
-3. Les fichiers `bj-*.json` sont ceux du développement (comptes d'essai
-   compris) : ne pas les importer tels quels en production.
+L'image se construit d'un seul geste, extension comprise (Java 21 et Maven
+dans une première étape, rien à installer sur le serveur) :
+`docker build -t siri-keycloak infra/keycloak`. Le serveur du pays la
+construit lui-même (`infra/serveur/compose.yaml`, voir
+`docs/mise-en-ligne.md`).
+
+Les domaines importés en ligne sont ceux de `production/`, tirés de ceux du
+développement par `pnpm keycloak:production` (un test vérifie qu'ils sont à
+jour) :
+
+- mêmes parcours (lien magique, double facteur), thème `siri`, durées et
+  clients ;
+- sans les comptes d'essai ni aucune adresse de développement ;
+- les valeurs propres à l'instance sont des repères `${NOM}`, que Keycloak
+  remplace à l'import par les variables du serveur : `SIRI_ORIGINE` (adresses
+  de retour, de fin de session et de fermeture par canal arrière),
+  `SECRET_CLIENT_AGENTS`, `SECRET_CLIENT_USAGERS`, `SECRET_CLIENT_COMPTES`,
+  `SMTP_HOTE`, `SMTP_PORT`, `SMTP_UTILISATEUR`, `SMTP_MOT_DE_PASSE`,
+  `SMTP_EXPEDITEUR`.
+
+L'import ne se fait qu'une fois (un domaine existant n'est pas remplacé) :
+ensuite, tout changement se fait dans la console d'administration, joignable
+seulement par un tunnel SSH (`http://localhost:8180`). Depuis Internet, seule
+l'administration des utilisateurs du domaine des agents répond, pour le client
+de service `siri-comptes` (droits `manage-users` et `view-users`).
+
+Les fichiers `bj-*.json` à la racine sont ceux du développement (comptes
+d'essai compris) : ne jamais les importer en ligne.
 
 ## Développement
 

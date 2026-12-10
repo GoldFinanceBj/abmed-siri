@@ -1,0 +1,35 @@
+# HTTPS automatique (Let's Encrypt) pour les deux adresses du serveur.
+{
+	email {$COURRIEL_ADMIN}
+}
+
+# Connexion (Keycloak) : pages de connexion des agents et des usagers. De
+# l'administration, seule l'API du domaine des agents est ouverte (SIRI y crée
+# et désactive les identités, avec son client de service) ; la console et le
+# domaine « master » ne s'ouvrent que par un tunnel SSH (compose.yaml).
+{$DOMAINE_CONNEXION} {
+	@ferme {
+		path /admin /admin/* /realms/master /realms/master/*
+		not path /admin/realms/{$PAYS}-agents/*
+	}
+	respond @ferme 404
+	reverse_proxy keycloak:8080
+}
+
+# Services de SIRI : la seule conversion HTML → PDF, avec le mot de passe de
+# Gotenberg. Tout le reste répond 404.
+{$DOMAINE_SERVICES} {
+	@conversion {
+		method POST
+		path /forms/chromium/convert/html
+	}
+	handle @conversion {
+		request_body {
+			max_size 20MB
+		}
+		reverse_proxy gotenberg:3000
+	}
+	handle {
+		respond 404
+	}
+}
