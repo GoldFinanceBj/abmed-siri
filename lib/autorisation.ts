@@ -245,7 +245,7 @@ export function peutInstruireSignalement(c: Compte, designe: string | null): boo
  * évalue et clôt.
  */
 export function peutVoirVigilance(c: Compte): boolean {
-  return c.espace === "agents" && (["vigilance.lire", "vigilance.saisir", "vigilance.trier", "vigilance.evaluer", "vigilance.signaux"] as const).some((d) => peut(c, d));
+  return c.espace === "agents" && (["vigilance.lire", "vigilance.saisir", "vigilance.trier", "vigilance.evaluer", "vigilance.signaux", "vigilance.psur"] as const).some((d) => peut(c, d));
 }
 export function peutSaisirCas(c: Compte): boolean {
   return c.espace === "agents" && (peut(c, "vigilance.saisir") || peut(c, "vigilance.trier") || peut(c, "vigilance.evaluer"));
@@ -285,6 +285,31 @@ export function peutPiloterSignal(c: Compte, pilote: string): boolean {
 /** Rattacher un cas à un signal ouvert, depuis le cas : son évaluateur, ou qui tient le droit des signaux. */
 export function peutRattacherCas(c: Compte, evaluateur: string | null): boolean {
   return peutOuvrirSignal(c) || peutEvaluerCas(c, evaluateur);
+}
+
+/**
+ * Rapports périodiques de sécurité (0033, VIG-09) : se lisent avec un droit
+ * de la vigilance ; s'enregistrent (reçus hors plateforme) avec celui des
+ * PSUR ou de la saisie ; s'évaluent avec celui des PSUR — l'évaluateur
+ * désigné (ou son suppléé), n'importe quel évaluateur tant que personne ne
+ * l'est. Au renouvellement, un agent qui intervient sur le dossier transmet
+ * le dernier PSUR à la vigilance. Le titulaire, au portail, dépose et suit
+ * les rapports des AMM que couvre sa représentation.
+ */
+export function peutEnregistrerPsur(c: Compte): boolean {
+  return c.espace === "agents" && (peut(c, "vigilance.psur") || peut(c, "vigilance.saisir"));
+}
+export function peutEvaluerPsur(c: Compte, evaluateur: string | null): boolean {
+  if (c.espace !== "agents" || !peut(c, "vigilance.psur")) return false;
+  return evaluateur === null || evaluateur === c.id || c.supplee.includes(evaluateur);
+}
+/** Désigner l'évaluateur d'un rapport (ou se désigner) : qui tient le droit des PSUR. */
+export function peutDesignerEvaluateurPsur(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "vigilance.psur");
+}
+/** Transmettre le dernier PSUR d'un dossier de renouvellement à la vigilance : un agent qui y dépose. */
+export function peutTransmettrePsur(c: Compte, d: PorteeDossier): boolean {
+  return c.espace === "agents" && peutDeposerSurDossier(c, d);
 }
 
 /**

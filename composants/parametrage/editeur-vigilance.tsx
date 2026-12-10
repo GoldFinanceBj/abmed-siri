@@ -376,6 +376,16 @@ export function EditeurVigilance({
         <div className="v-kicker">Mesures possibles</div>
         <Mesures p={p} off={off} maj={maj} />
       </Carte>
+      <Carte
+        kicker="Rapports périodiques (PSUR) · hypothèse de travail"
+        aide="En jours calendaires. L'évaluation court de la réception du rapport ; des compléments demandés au titulaire arrêtent l'horloge jusqu'à sa réponse. Au renouvellement, l'agent de l'homologation fixe l'échéance de la réponse de la vigilance : le délai ci-dessous n'est que proposé. Un délai dépassé prévient l'évaluateur (ou le titulaire), une fois."
+      >
+        <div className="g">
+          {ligne("Évaluation d'un rapport reçu", <Nombre valeur={p.psur.evaluation_jours} min={1} max={365} label="Jours pour l'évaluation" off={off} changer={(v) => maj((x) => void (x.psur.evaluation_jours = v))} />, "jours")}
+          {ligne("Réponse du titulaire à des compléments", <Nombre valeur={p.psur.complement_jours} min={1} max={180} label="Jours pour les compléments" off={off} changer={(v) => maj((x) => void (x.psur.complement_jours = v))} />, "jours")}
+          {ligne("Réponse à l'homologation (renouvellement), proposée", <Nombre valeur={p.psur.reponse_jours} min={1} max={180} label="Jours pour répondre à l'homologation" off={off} changer={(v) => maj((x) => void (x.psur.reponse_jours = v))} />, "jours")}
+        </div>
+      </Carte>
     </div>
   );
 }

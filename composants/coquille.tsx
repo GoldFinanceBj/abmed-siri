@@ -15,6 +15,7 @@ import { resumeSeances } from "@/modules/homologation/commission";
 import { resumePortail } from "@/modules/homologation/portail";
 import { resumeNotifications } from "@/modules/notifications/notifications";
 import { casAFaire } from "@/modules/vigilance/cas";
+import { psurAFaire } from "@/modules/vigilance/psur";
 import { signauxAFaire } from "@/modules/vigilance/signaux";
 import { aujourdhui } from "@/lib/format";
 import { sectionsPermises } from "@/modules/parametrage/transfert";
@@ -36,7 +37,7 @@ export function menuDe(
     importations?: number;
     /** Cas de vigilance à trier (ou à évaluer, pour un évaluateur). */
     vigilance?: number;
-    /** Signaux que l'agent pilote et qui attendent un geste. */
+    /** Signaux que l'agent pilote et rapports périodiques qu'il évalue, qui attendent un geste. */
     signaux?: number;
     demandes?: number;
     titulaire?: boolean;
@@ -57,6 +58,7 @@ export function menuDe(
                 { href: "/mon-espace/paiements", libelle: "Paiements", icone: "carte" as const },
                 { href: "/mon-espace/mandats", libelle: "Utilisateurs et mandats", court: "Mandats", icone: "equipe" as const },
                 { href: "/mon-espace/vigilance", libelle: "Déclarations de vigilance", court: "Vigilance", icone: "activite" as const },
+                { href: "/mon-espace/psur", libelle: "Rapports périodiques", court: "PSUR", icone: "fichier" as const },
               ]
             : []),
           { href: "/mon-espace/importations", libelle: "Mes importations", court: "Importations", icone: "boite" },
@@ -193,8 +195,10 @@ export async function Coquille({
     compte.espace === "agents" ? resumeSeances(base(compte.pays), compte) : undefined,
     // Vigilance : cas à trier, ou à évaluer.
     compte.espace === "agents" ? casAFaire(base(compte.pays), compte) : 0,
-    // Signaux pilotés qui attendent un geste.
-    compte.espace === "agents" ? signauxAFaire(base(compte.pays), compte, aujourdhui(new Date(), pays.fuseau)) : 0,
+    // Signaux pilotés qui attendent un geste, et rapports périodiques à évaluer.
+    compte.espace === "agents"
+      ? Promise.all([signauxAFaire(base(compte.pays), compte, aujourdhui(new Date(), pays.fuseau)), psurAFaire(base(compte.pays), compte)]).then(([a, b]) => a + b)
+      : 0,
   ]);
   const groupes = menuDe(compte, { ...nombres, parapheur: parapheur || undefined, urgences: urgences || undefined, signalements: signalements || undefined,
     importations: importations || undefined,

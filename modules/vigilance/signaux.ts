@@ -34,6 +34,7 @@ import {
   type EtatSignal,
   type Gestes,
   type OrigineSignal,
+  type Ouverture,
 } from "@/modules/vigilance/signaux-regles";
 
 // Signaux et mesures (migration 0032, VIG-07, SUR-02). Un agent qui tient
@@ -397,33 +398,43 @@ async function casValide(tx: Executeur, saisi: string): Promise<{ id: string; nu
 export async function ouvrirSignal(ctx: ContexteVigilance, brut: unknown): Promise<{ numero: string }> {
   if (!peutOuvrirSignal(ctx.compte)) throw new Introuvable();
   const v = lire(schemaOuverture.safeParse(brut));
-  return ctx.sql.begin(async (tx) => {
-    const [p] = await tx<{ id: string; nom: string }[]>`select id, nom from produit where id = ${v.produit}`;
-    if (!p) throw new ErreurMetier("Ce produit n'est pas au référentiel : choisissez-le dans la liste.");
-    const pilote = v.pilote ?? ctx.compte.id;
-    await controlerPilote(tx, pilote, ctx.jour);
-    const cas: { id: string; numero: string }[] = [];
-    for (const n of v.cas) {
-      const c = await casValide(tx, n);
-      if (!cas.some((x) => x.id === c.id)) cas.push(c);
-    }
-    const { id: parametreId } = await parametreDuCas(tx, null);
-    const annee = Number(ctx.jour.slice(0, 4));
-    const [k] = await tx<{ dernier: number }[]>`
-      insert into compteur_signal (annee, dernier) values (${annee}, 1)
-      on conflict (annee) do update set dernier = compteur_signal.dernier + 1 returning dernier`;
-    const numero = numeroSignal(annee, k!.dernier);
-    const [s] = await tx<{ id: string }[]>`
-      insert into signal_vigilance (numero, titre, produit_id, effet, code_meddra, origine, precision_origine, ouvert_par, pilote_id, parametre_id, constat)
-      values (${numero}, ${titreDuSignal(p.nom, v.effet, v.titre)}, ${p.id}, ${v.effet}, ${v.code_meddra}, ${v.origine}, ${v.precision_origine},
-              ${ctx.compte.id}, ${pilote}, ${parametreId}, ${v.constat})
-      returning id`;
-    for (const c of cas) await tx`insert into signal_cas (signal_id, cas_id, rattache_par) values (${s!.id}, ${c.id}, ${ctx.compte.id})`;
-    await geste(tx, s!.id, "ouverture", ctx.compte.id, null, { produit: p.nom, origine: v.origine, cas: cas.map((c) => c.numero), ...(pilote !== ctx.compte.id ? { pilote } : {}) });
-    await prevenir(tx, [pilote], `Signal ${numero} : vous en êtes le pilote`, lienSignal(numero), ctx.compte.id);
-    await journaliser(tx, trace(numero, ctx.compte.id, ctx.adresseIp, { operation: "ouverture", produit: p.id, origine: v.origine, cas: cas.length, pilote }));
-    return { numero };
-  });
+  return ctx.sql.begin((tx) => ouvrirSignalTx(tx, ctx, v));
+}
+
+/**
+ * Ouverture dans une transaction en cours — aussi depuis l'évaluation d'un
+ * rapport périodique (0033), dont l'évaluateur peut ne pas tenir le droit
+ * des signaux : le pilote, lui, le tient toujours. Avec `journal`, l'événement
+ * y est rangé, pour que l'appelant l'écrive en dernier.
+ */
+export async function ouvrirSignalTx(tx: Tx, ctx: ContexteVigilance, v: Ouverture, journal?: Evenement[]): Promise<{ id: string; numero: string }> {
+  const [p] = await tx<{ id: string; nom: string }[]>`select id, nom from produit where id = ${v.produit}`;
+  if (!p) throw new ErreurMetier("Ce produit n'est pas au référentiel : choisissez-le dans la liste.");
+  const pilote = v.pilote ?? ctx.compte.id;
+  await controlerPilote(tx, pilote, ctx.jour);
+  const cas: { id: string; numero: string }[] = [];
+  for (const n of v.cas) {
+    const c = await casValide(tx, n);
+    if (!cas.some((x) => x.id === c.id)) cas.push(c);
+  }
+  const { id: parametreId } = await parametreDuCas(tx, null);
+  const annee = Number(ctx.jour.slice(0, 4));
+  const [k] = await tx<{ dernier: number }[]>`
+    insert into compteur_signal (annee, dernier) values (${annee}, 1)
+    on conflict (annee) do update set dernier = compteur_signal.dernier + 1 returning dernier`;
+  const numero = numeroSignal(annee, k!.dernier);
+  const [s] = await tx<{ id: string }[]>`
+    insert into signal_vigilance (numero, titre, produit_id, effet, code_meddra, origine, precision_origine, ouvert_par, pilote_id, parametre_id, constat)
+    values (${numero}, ${titreDuSignal(p.nom, v.effet, v.titre)}, ${p.id}, ${v.effet}, ${v.code_meddra}, ${v.origine}, ${v.precision_origine},
+            ${ctx.compte.id}, ${pilote}, ${parametreId}, ${v.constat})
+    returning id`;
+  for (const c of cas) await tx`insert into signal_cas (signal_id, cas_id, rattache_par) values (${s!.id}, ${c.id}, ${ctx.compte.id})`;
+  await geste(tx, s!.id, "ouverture", ctx.compte.id, null, { produit: p.nom, origine: v.origine, cas: cas.map((c) => c.numero), ...(pilote !== ctx.compte.id ? { pilote } : {}) });
+  await prevenir(tx, [pilote], `Signal ${numero} : vous en êtes le pilote`, lienSignal(numero), ctx.compte.id);
+  const e = trace(numero, ctx.compte.id, ctx.adresseIp, { operation: "ouverture", produit: p.id, origine: v.origine, cas: cas.length, pilote });
+  if (journal) journal.push(e);
+  else await journaliser(tx, e);
+  return { id: s!.id, numero };
 }
 
 /** Un agent qui tient le droit des signaux désigne le pilote (ou se désigne). */

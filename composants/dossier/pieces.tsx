@@ -37,23 +37,31 @@ function Telecharger({ v, petit }: { v: VersionPiece; petit?: boolean }) {
 }
 
 export function PiecesDossier({
+  objet = "dossier",
   numero,
   pieces,
   peutDeposer,
   vue,
   pays,
+  partie = "le demandeur",
+  vide = "Aucune pièce sur ce dossier.",
 }: {
+  /** Un dossier, ou un rapport périodique (PSUR). */
+  objet?: "dossier" | "rapport_periodique";
   numero: string;
   pieces: Piece[];
   peutDeposer: boolean;
   vue: "agent" | "usager";
   pays: Pays;
+  /** Côté usager : « le demandeur », « le titulaire ». */
+  partie?: string;
+  vide?: string;
 }) {
   const auteur = (v: VersionPiece) => (vue === "usager" ? (v.deposeeParEspace === "agents" ? pays.agence : "Vous") : v.deposeePar);
   return (
     <div className="pcs">
-      {peutDeposer ? <DepotPiece numero={numero} agent={vue === "agent"} /> : null}
-      {!pieces.length ? <p className="v-help">Aucune pièce sur ce dossier.</p> : null}
+      {peutDeposer ? <DepotPiece objet={objet} numero={numero} agent={vue === "agent"} partie={partie} /> : null}
+      {!pieces.length ? <p className="v-help">{vide}</p> : null}
       <div className="docs pcs-g">
         {pieces.map((p, k) => {
           const [v, ...anciennes] = p.versions;
@@ -80,7 +88,7 @@ export function PiecesDossier({
               </div>
               {vue === "agent" ? (
                 <span className={`v-tag ${p.visibilite === "interne" ? "t-neutre" : "t-reserve"}`}>
-                  {p.visibilite === "interne" ? "Agence seulement" : "Partagée avec le demandeur"}
+                  {p.visibilite === "interne" ? "Agence seulement" : `Partagée avec ${partie}`}
                 </span>
               ) : null}
               <div className="pc-a">
@@ -106,7 +114,7 @@ export function PiecesDossier({
                   </ul>
                 </details>
               ) : null}
-              {p.versionnable ? <DepotPiece numero={numero} pieceId={p.id} agent={vue === "agent"} intitule={p.libelle} /> : null}
+              {p.versionnable ? <DepotPiece objet={objet} numero={numero} pieceId={p.id} agent={vue === "agent"} intitule={p.libelle} partie={partie} /> : null}
             </article>
           );
         })}

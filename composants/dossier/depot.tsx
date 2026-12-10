@@ -52,12 +52,18 @@ function taille(octets: number): string {
 const sansExtension = (nom: string) => nom.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
 
 export function DepotPiece({
+  objet = "dossier",
   numero,
   pieceId,
   agent,
   intitule,
   libelleFixe,
+  partie = "le demandeur",
 }: {
+  /** Ce à quoi la pièce se rattache : un dossier, ou un rapport périodique (PSUR). */
+  objet?: "dossier" | "rapport_periodique";
+  /** Côté usager, nommé dans le choix de visibilité. */
+  partie?: string;
   numero: string;
   /** Nouvelle version d'une pièce existante ; absent : nouvelle pièce. */
   pieceId?: string;
@@ -113,6 +119,7 @@ export function DepotPiece({
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({
+              objet,
               numero,
               pieceId,
               libelle: pieceId ? undefined : (libelleFixe ?? libelle),
@@ -261,7 +268,7 @@ export function DepotPiece({
           </label>
           <label>
             <input type="radio" name="visibilite" checked={visibilite === "dossier"} onChange={() => setVisibilite("dossier")} />
-            Partagée avec le demandeur
+            Partagée avec {partie}
           </label>
         </fieldset>
       ) : null}

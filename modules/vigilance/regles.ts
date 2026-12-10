@@ -5,7 +5,7 @@ import { z } from "zod";
 // fixeront (VIG-10 : vigilance à cartographier au sprint 0) se règlent ici,
 // sans code : délais, recherche des doublons, méthode d'imputabilité,
 // classification des MAPI, instances saisies pour avis (0031), avis et
-// mesures sur les signaux (0032).
+// mesures sur les signaux (0032), délais des rapports périodiques (0033).
 // L'exemple suit les usages internationaux (ICH E2D, OMS-UMC) : hypothèses
 // de travail, à relire avec l'agence.
 
@@ -67,6 +67,17 @@ export const schemaParametre = z.object({
         .max(12, "Douze mesures au plus."),
     })
     .default(() => structuredClone(SIGNAUX_EXEMPLE)),
+  /** Rapports périodiques de sécurité des titulaires (0033). */
+  psur: z
+    .object({
+      /** Évaluation d'un rapport, à compter de sa réception (horloge arrêtée pendant les compléments). */
+      evaluation_jours: jours(1, 365),
+      /** Réponse du titulaire à une demande de compléments. */
+      complement_jours: jours(1, 180),
+      /** Échéance proposée à l'homologation quand elle transmet le dernier PSUR d'un renouvellement. */
+      reponse_jours: jours(1, 180),
+    })
+    .default(() => ({ ...PSUR_EXEMPLE })),
 });
 export type Parametre = z.infer<typeof schemaParametre>;
 
@@ -87,6 +98,9 @@ export const SIGNAUX_EXEMPLE = {
     { code: "retrait", libelle: "Retrait de l'AMM", effet: "retrait" as EffetMesureSignal },
   ],
 };
+
+/** Délais des PSUR : hypothèses de travail (aucun délai n'est fixé par les procédures reçues). */
+export const PSUR_EXEMPLE = { evaluation_jours: 60, complement_jours: 30, reponse_jours: 15 };
 
 /** Classification de la causalité des MAPI de l'OMS (manuel révisé, 2018) : hypothèse de travail. */
 export const MAPI_EXEMPLE = {
@@ -121,6 +135,7 @@ export const PARAMETRE_EXEMPLE: Parametre = {
   mapi: structuredClone(MAPI_EXEMPLE),
   comites: [],
   signaux: structuredClone(SIGNAUX_EXEMPLE),
+  psur: { ...PSUR_EXEMPLE },
 };
 
 export function controlerParametre(brut: unknown): { ok: true; parametre: Parametre } | { ok: false; erreurs: string[] } {
@@ -158,6 +173,7 @@ export function rubriquesModifiees(avant: Parametre | null, apres: Parametre): s
     ["mapi", "Classification des MAPI"],
     ["comites", "Instances saisies"],
     ["signaux", "Signaux et mesures"],
+    ["psur", "Rapports périodiques (PSUR)"],
   ];
   return rubriques.filter(([k]) => j(avant[k]) !== j(apres[k])).map(([, l]) => l);
 }

@@ -20,6 +20,7 @@ export const DROITS = {
   "vigilance.trier": "Trier les déclarations (validité, doublons, informations demandées) et désigner l'évaluateur ; alerté des délais dépassés",
   "vigilance.evaluer": "Évaluer les cas : codage, gravité, imputabilité, avis, clôture",
   "vigilance.signaux": "Ouvrir et piloter les signaux : validation, analyse, cas rattachés, saisine d'une instance, mesures, clôture",
+  "vigilance.psur": "Recevoir et évaluer les rapports périodiques de sécurité (PSUR) des titulaires : compléments, conclusion, réponse à l'homologation",
   "administration.instances": "Instances (commissions, comités) : secrétariat, quorum et mandats de leurs membres",
   "journal.lire": "Consulter le journal d'audit et vérifier sa chaîne",
   "referentiels.lire": "Consulter produits, établissements, organisations et autorisations",

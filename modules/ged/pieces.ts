@@ -1,24 +1,17 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
-import {
-  peutDeposerSurDossier,
-  peutLireDossier,
-  peutTelechargerVersion,
-  peutVersionnerPiece,
-  peutVoirPiece,
-  type Compte,
-  type PorteePiece,
-} from "@/lib/autorisation";
+import type { Compte, PorteePiece } from "@/lib/autorisation";
 import type { Sql } from "@/lib/base";
 import { ErreurMetier, Introuvable } from "@/lib/erreurs";
 import { journaliser } from "@/lib/journal";
 import type { Stockage } from "@/lib/stockage";
-import { destinataires } from "@/modules/dossiers/echanges";
 import { chargerFiche, type Fiche } from "@/modules/dossiers/fiche";
 import { cleMorceau, effacerMorceaux } from "@/modules/ged/analyse";
+import { objetDossier, type ObjetPieces, type TypeObjet } from "@/modules/ged/objets";
 import { controlerAnnonce, controlerDebut, DUREE_ENVOI_HEURES, nomDeCle, TAILLE_MORCEAU, TAILLE_PARTIE } from "@/modules/ged/regles";
+import { objetRapport, type LigneRapport } from "@/modules/vigilance/psur-objet";
 
-// Pièces d'un dossier. Le navigateur envoie le fichier par morceaux de 4 Mio à
+// Pièces d'un dossier ou d'un rapport périodique (objets.ts). Le navigateur envoie le fichier par morceaux de 4 Mio à
 // SIRI (jamais directement au stockage), chacun avec son empreinte ; un envoi
 // coupé se reprend là où il s'est arrêté. À la fin, SIRI relit les morceaux,
 // recalcule l'empreinte du fichier entier, l'assemble dans le stockage et crée
@@ -27,38 +20,63 @@ import { controlerAnnonce, controlerDebut, DUREE_ENVOI_HEURES, nomDeCle, TAILLE_
 export type Contexte = { sql: Sql; stockage: Stockage; compte: Compte; jour: string; adresseIp?: string | null };
 
 const HEX64 = /^[0-9a-f]{64}$/;
-const CLOS = "Ce dossier est clos : on n'y dépose plus de pièce.";
 
 type LignePiece = { id: string; objet_id: string; origine: PorteePiece["origine"]; visibilite: PorteePiece["visibilite"]; retiree_le: Date | null };
 const porteePiece = (p: LignePiece): PorteePiece => ({ origine: p.origine, visibilite: p.visibilite, retiree: p.retiree_le !== null });
 
-async function ficheDuDossier(sql: Sql, dossierId: string): Promise<Fiche | null> {
-  const [d] = await sql<{ numero: string }[]>`select numero from dossier where id = ${dossierId}`;
-  return d ? chargerFiche(sql, d.numero) : null;
+const LIGNE_RAPPORT = "id, numero, etat, organisation_id, produit_id, evaluateur_id";
+
+/** L'objet d'un numéro (dossier ou rapport), tel que ce compte le voit ; null s'il n'existe pas. */
+export async function objetParNumero(sql: Sql, c: Compte, type: TypeObjet, numero: string): Promise<ObjetPieces | null> {
+  if (type === "dossier") {
+    const f = await chargerFiche(sql, numero);
+    return f ? objetDossier(f) : null;
+  }
+  const [r] = await sql<LigneRapport[]>`select ${sql.unsafe(LIGNE_RAPPORT)} from rapport_periodique where numero = ${numero}`;
+  return r ? objetRapport(sql, c, r) : null;
 }
 
-/** Vérifie qu'un dépôt est permis ; lève Introuvable si le dossier ou la pièce n'existent pas pour lui. */
-function controlerDepot(c: Compte, f: Fiche, piece: LignePiece | null): void {
+async function objetParId(sql: Sql, c: Compte, type: TypeObjet, id: string): Promise<ObjetPieces | null> {
+  if (type === "dossier") {
+    const [d] = await sql<{ numero: string }[]>`select numero from dossier where id = ${id}`;
+    const f = d ? await chargerFiche(sql, d.numero) : null;
+    return f ? objetDossier(f) : null;
+  }
+  const [r] = await sql<LigneRapport[]>`select ${sql.unsafe(LIGNE_RAPPORT)} from rapport_periodique where id = ${id}`;
+  return r ? objetRapport(sql, c, r) : null;
+}
+
+/** Vérifie qu'un dépôt est permis ; lève Introuvable si l'objet ou la pièce n'existent pas pour lui. */
+function controlerDepot(c: Compte, o: ObjetPieces, piece: LignePiece | null): void {
   if (piece) {
-    if (!peutVoirPiece(c, f.portee, porteePiece(piece))) throw new Introuvable();
-    if (f.statut !== "en_cours") throw new ErreurMetier(CLOS);
+    if (!o.voit(c, porteePiece(piece))) throw new Introuvable();
+    if (!o.ouvert) throw new ErreurMetier(o.clos);
     if (piece.retiree_le) throw new ErreurMetier("Cette pièce a été retirée : déposez-la comme une nouvelle pièce.");
-    if (!peutVersionnerPiece(c, f.portee, porteePiece(piece))) {
+    if (!o.versionne(c, porteePiece(piece))) {
       throw new ErreurMetier(
         piece.origine === "agents"
           ? "Cette pièce vient de l'agence : seule l'agence en dépose une nouvelle version."
-          : "Cette pièce vient du demandeur : seul le demandeur en dépose une nouvelle version.",
+          : `Cette pièce vient du ${o.partie.replace(/^le /, "")} : seul ${o.partie} en dépose une nouvelle version.`,
       );
     }
     return;
   }
-  if (!peutDeposerSurDossier(c, f.portee)) {
-    if (f.statut !== "en_cours" && (c.espace === "agents" || peutLireDossier(c, f.portee))) throw new ErreurMetier(CLOS);
+  if (!o.depose(c)) {
+    if (!o.ouvert && o.connu(c)) throw new ErreurMetier(o.clos);
     throw new Introuvable();
   }
 }
 
-export type Ouverture = { numero: string; pieceId?: string; libelle?: string; visibilite?: "dossier" | "interne"; nom: string; taille: number };
+export type Ouverture = {
+  /** Dossier par défaut. */
+  objet?: TypeObjet;
+  numero: string;
+  pieceId?: string;
+  libelle?: string;
+  visibilite?: "dossier" | "interne";
+  nom: string;
+  taille: number;
+};
 export type EtatEnvoi = {
   id: string;
   statut: "en_cours" | "termine" | "abandonne";
@@ -72,17 +90,18 @@ export type EtatEnvoi = {
 
 /** Ouvre un envoi : contrôle des droits, du nom et de la taille annoncés. */
 export async function ouvrirEnvoi(ctx: Contexte, o: Ouverture): Promise<EtatEnvoi> {
-  const f = await chargerFiche(ctx.sql, o.numero);
-  if (!f) throw new Introuvable();
+  const type = o.objet ?? "dossier";
+  const objet = await objetParNumero(ctx.sql, ctx.compte, type, o.numero);
+  if (!objet) throw new Introuvable();
   let piece: LignePiece | null = null;
   if (o.pieceId) {
     const [p] = await ctx.sql<LignePiece[]>`
       select id, objet_id, origine, visibilite, retiree_le from piece
-      where id = ${o.pieceId} and objet_type = 'dossier' and objet_id = ${f.id}`;
+      where id = ${o.pieceId} and objet_type = ${type} and objet_id = ${objet.id}`;
     if (!p) throw new Introuvable();
     piece = p;
   }
-  controlerDepot(ctx.compte, f, piece);
+  controlerDepot(ctx.compte, objet, piece);
   const a = controlerAnnonce(o.nom, o.taille);
   if (!a.ok) throw new ErreurMetier(a.message);
   let libelle: string | null = null;
@@ -96,7 +115,7 @@ export async function ouvrirEnvoi(ctx: Contexte, o: Ouverture): Promise<EtatEnvo
   const [e] = await ctx.sql<{ id: string; expire_le: Date }[]>`
     insert into envoi (compte_id, objet_type, objet_id, piece_id, libelle, visibilite, nom_fichier, type_mime, taille,
                        taille_morceau, nb_morceaux, expire_le)
-    values (${ctx.compte.id}, 'dossier', ${f.id}, ${piece?.id ?? null}, ${libelle}, ${visibilite}, ${a.nom}, ${a.mime}, ${o.taille},
+    values (${ctx.compte.id}, ${type}, ${objet.id}, ${piece?.id ?? null}, ${libelle}, ${visibilite}, ${a.nom}, ${a.mime}, ${o.taille},
             ${TAILLE_MORCEAU}, ${a.nbMorceaux}, now() + make_interval(hours => ${DUREE_ENVOI_HEURES}))
     returning id, expire_le`;
   return {
@@ -112,7 +131,7 @@ export async function ouvrirEnvoi(ctx: Contexte, o: Ouverture): Promise<EtatEnvo
 }
 
 type LigneEnvoi = {
-  id: string; objet_id: string; piece_id: string | null; libelle: string | null; visibilite: "dossier" | "interne" | null;
+  id: string; objet_type: TypeObjet; objet_id: string; piece_id: string | null; libelle: string | null; visibilite: "dossier" | "interne" | null;
   nom_fichier: string; type_mime: string; taille: string; taille_morceau: number; nb_morceaux: number;
   statut: EtatEnvoi["statut"]; expire_le: Date; version_id: string | null;
 };
@@ -195,8 +214,8 @@ class MorceauPerdu extends Error {
  */
 export async function finaliserEnvoi(ctx: Contexte, id: string): Promise<VersionDeposee> {
   const e0 = await envoiDe(ctx.sql, ctx.compte, id);
-  const f = await ficheDuDossier(ctx.sql, e0.objet_id);
-  if (!f) throw new Introuvable();
+  const objet = await objetParId(ctx.sql, ctx.compte, e0.objet_type, e0.objet_id);
+  if (!objet) throw new Introuvable();
   let cle: string | null = null;
   let resultat: VersionDeposee;
   try {
@@ -218,7 +237,7 @@ export async function finaliserEnvoi(ctx: Contexte, id: string): Promise<Version
         const [p] = await tx<LignePiece[]>`select id, objet_id, origine, visibilite, retiree_le from piece where id = ${e.piece_id} for update`;
         piece = p ?? null;
       }
-      controlerDepot(ctx.compte, f, piece);
+      controlerDepot(ctx.compte, objet, piece);
       let pieceId: string;
       let numero = 1;
       if (piece) {
@@ -228,13 +247,13 @@ export async function finaliserEnvoi(ctx: Contexte, id: string): Promise<Version
       } else {
         const [p] = await tx<{ id: string }[]>`
           insert into piece (objet_type, objet_id, libelle, origine, visibilite, cree_par)
-          values ('dossier', ${e.objet_id}, ${e.libelle!}, ${ctx.compte.espace}, ${e.visibilite!}, ${ctx.compte.id})
+          values (${e.objet_type}, ${e.objet_id}, ${e.libelle!}, ${ctx.compte.espace}, ${e.visibilite!}, ${ctx.compte.id})
           returning id`;
         pieceId = p!.id;
       }
 
       const versionId = randomUUID();
-      cle = `pieces/dossier/${e.objet_id}/${pieceId}/${versionId}/${nomDeCle(e.nom_fichier)}`;
+      cle = `pieces/${e.objet_type}/${e.objet_id}/${pieceId}/${versionId}/${nomDeCle(e.nom_fichier)}`;
       const sha256 = await assembler(ctx.stockage, e, morceaux, cle);
 
       await tx`
@@ -243,19 +262,20 @@ export async function finaliserEnvoi(ctx: Contexte, id: string): Promise<Version
       await tx`update envoi set statut = 'termine', version_id = ${versionId} where id = ${e.id}`;
 
       const visible = (piece?.visibilite ?? e.visibilite) === "dossier";
-      const pour = visible ? (await destinataires(ctx.sql, f, ctx.compte, ctx.jour)).filter((x) => x !== ctx.compte.id) : [];
-      for (const compte of pour) {
+      const pour = visible ? (await objet.aPrevenir(ctx.sql, ctx.compte, ctx.jour)).filter((x) => x !== ctx.compte.id) : [];
+      const n = objet.notification;
+      for (const compte of new Set(pour)) {
         await tx`
-          insert into notification (compte_id, dossier_id, type, titre)
-          values (${compte}, ${f.id}, 'piece', ${`Nouvelle pièce · ${f.numero}`})`;
+          insert into notification (compte_id, dossier_id, type, titre, lien)
+          values (${compte}, ${n.dossierId}, 'piece', ${n.titre}, ${n.lien(ctx.compte)})`;
       }
       await journaliser(tx, {
         action: "depot_fichier",
         compteId: ctx.compte.id,
-        entite: "dossier",
-        entiteId: f.id,
+        entite: objet.type,
+        entiteId: objet.id,
         adresseIp: ctx.adresseIp,
-        details: { numero: f.numero, piece: pieceId, version: versionId, version_numero: numero, nom: e.nom_fichier, taille: Number(e.taille), sha256 },
+        details: { numero: objet.numero, piece: pieceId, version: versionId, version_numero: numero, nom: e.nom_fichier, taille: Number(e.taille), sha256 },
       });
       return { pieceId, versionId, numero };
     });
@@ -344,12 +364,17 @@ export type Piece = {
 };
 
 /** Les pièces d'un dossier que ce compte voit, versions les plus récentes d'abord. */
-export async function piecesDuDossier(sql: Sql, c: Compte, f: Fiche): Promise<Piece[]> {
+export function piecesDuDossier(sql: Sql, c: Compte, f: Fiche): Promise<Piece[]> {
+  return piecesDe(sql, c, objetDossier(f));
+}
+
+/** Les pièces d'un objet que ce compte voit, versions les plus récentes d'abord. */
+export async function piecesDe(sql: Sql, c: Compte, o: ObjetPieces): Promise<Piece[]> {
   const pieces = await sql<(LignePiece & { libelle: string; cree_le: Date })[]>`
     select id, objet_id, origine, visibilite, retiree_le, libelle, cree_le from piece
-    where objet_type = 'dossier' and objet_id = ${f.id} and retiree_le is null
+    where objet_type = ${o.type} and objet_id = ${o.id} and retiree_le is null
     order by cree_le, id`;
-  const visibles = pieces.filter((p) => peutVoirPiece(c, f.portee, porteePiece(p)));
+  const visibles = pieces.filter((p) => o.voit(c, porteePiece(p)));
   if (!visibles.length) return [];
   const versions = await sql<{
     id: string; piece_id: string; numero: number; nom_fichier: string; taille: string; sha256: string; deposee_le: Date;
@@ -366,7 +391,7 @@ export async function piecesDuDossier(sql: Sql, c: Compte, f: Fiche): Promise<Pi
       origine: p.origine,
       visibilite: p.visibilite,
       creeLe: p.cree_le,
-      versionnable: peutVersionnerPiece(c, f.portee, porteePiece(p)),
+      versionnable: o.versionne(c, porteePiece(p)),
       versions: versions
         .filter((v) => v.piece_id === p.id)
         .map((v) => ({
@@ -379,7 +404,7 @@ export async function piecesDuDossier(sql: Sql, c: Compte, f: Fiche): Promise<Pi
           deposeePar: [v.prenom, v.nom].filter(Boolean).join(" "),
           deposeeParEspace: v.espace,
           analyse: v.analyse,
-          telechargeable: peutTelechargerVersion(c, f.portee, porteePiece(p), v.analyse),
+          telechargeable: o.telecharge(c, porteePiece(p), v.analyse),
         })),
     }))
     .filter((p) => p.versions.length > 0);
@@ -387,26 +412,26 @@ export async function piecesDuDossier(sql: Sql, c: Compte, f: Fiche): Promise<Pi
 
 /** Téléchargement : droits, verdict de l'antivirus, journal, puis URL signée de 60 s. */
 export async function preparerTelechargement(ctx: Contexte, versionId: string): Promise<{ url: string; numero: string }> {
-  const [v] = await ctx.sql<(LignePiece & { version_id: string; nom_fichier: string; type_mime: string; cle_stockage: string; analyse: VersionPiece["analyse"]; numero: number })[]>`
-    select p.id, p.objet_id, p.origine, p.visibilite, p.retiree_le,
+  const [v] = await ctx.sql<(LignePiece & { objet_type: TypeObjet; version_id: string; nom_fichier: string; type_mime: string; cle_stockage: string; analyse: VersionPiece["analyse"]; numero: number })[]>`
+    select p.id, p.objet_type, p.objet_id, p.origine, p.visibilite, p.retiree_le,
            v.id as version_id, v.nom_fichier, v.type_mime, v.cle_stockage, v.etat_analyse as analyse, v.numero
     from piece_version v join piece p on p.id = v.piece_id
-    where v.id = ${versionId} and p.objet_type = 'dossier'`;
+    where v.id = ${versionId}`;
   if (!v) throw new Introuvable();
-  const f = await ficheDuDossier(ctx.sql, v.objet_id);
-  if (!f || !peutVoirPiece(ctx.compte, f.portee, porteePiece(v))) throw new Introuvable();
+  const o = await objetParId(ctx.sql, ctx.compte, v.objet_type, v.objet_id);
+  if (!o || !o.voit(ctx.compte, porteePiece(v))) throw new Introuvable();
   if (v.analyse === "en_attente") throw new ErreurMetier("Ce fichier est en cours d'analyse antivirus : réessayez dans une minute.");
   if (v.analyse === "infectee") {
     throw new ErreurMetier("L'antivirus a bloqué ce fichier : il ne peut pas être téléchargé. Demandez à son auteur d'en déposer une version saine.");
   }
-  if (!peutTelechargerVersion(ctx.compte, f.portee, porteePiece(v), v.analyse)) throw new Introuvable();
+  if (!o.telecharge(ctx.compte, porteePiece(v), v.analyse)) throw new Introuvable();
   await journaliser(ctx.sql, {
     action: "telechargement",
     compteId: ctx.compte.id,
-    entite: "dossier",
-    entiteId: f.id,
+    entite: o.type,
+    entiteId: o.id,
     adresseIp: ctx.adresseIp,
-    details: { numero: f.numero, piece: v.id, version: v.version_id, version_numero: v.numero, nom: v.nom_fichier },
+    details: { numero: o.numero, piece: v.id, version: v.version_id, version_numero: v.numero, nom: v.nom_fichier },
   });
-  return { url: await ctx.stockage.urlLecture(v.cle_stockage, { nom: v.nom_fichier, type: v.type_mime, duree: 60 }), numero: f.numero };
+  return { url: await ctx.stockage.urlLecture(v.cle_stockage, { nom: v.nom_fichier, type: v.type_mime, duree: 60 }), numero: o.numero };
 }

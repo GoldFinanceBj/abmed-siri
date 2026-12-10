@@ -4,6 +4,7 @@ import { Coquille } from "@/composants/coquille";
 import { FicheDossier, type Vue } from "@/composants/dossier/fiche";
 import { EncartDemande } from "@/composants/homologation/encart";
 import { Instruction } from "@/composants/homologation/instruction";
+import { EncartPsur } from "@/composants/vigilance/encart-psur";
 import { accesParDesignation, exigerCompte, peutDeposerSurDossier, peutEnregistrerQuittance } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { Introuvable } from "@/lib/erreurs";
@@ -18,13 +19,14 @@ import { etatDemande } from "@/modules/homologation/depot";
 import { etatActes } from "@/modules/homologation/actes";
 import { etatCommission } from "@/modules/homologation/commission";
 import { etatInstruction } from "@/modules/homologation/instruction";
+import { psurDuDossier } from "@/modules/vigilance/psur";
 
 // La page d'un dossier, pour un agent (/dossiers/…) ou pour son demandeur
 // (/mon-espace/…). Hors de ses droits, le dossier n'existe pas : 404.
 
 const NUMERO = /^[A-Z]{2,10}-\d{4}-\d{5,}$/;
 
-export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: string; onglet?: string }) {
+export async function PageDossier({ vue, numero, onglet, fait }: { vue: Vue; numero: string; onglet?: string; fait?: string }) {
   const compte = await exigerCompte(vue === "agent" ? "agents" : "usagers");
   const { pays, infos } = await paysCourant();
   if (!NUMERO.test(numero)) notFound();
@@ -39,7 +41,7 @@ export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: s
     if (x instanceof Introuvable) return null;
     throw x;
   };
-  const [feries, messages, journal, porteurs, pieces, documents, modeles, libelles, demande, instruction, commission, actes] = await Promise.all([
+  const [feries, messages, journal, porteurs, pieces, documents, modeles, libelles, demande, instruction, commission, actes, psur] = await Promise.all([
     feriesDuPays(sql),
     messagesDuDossier(sql, fiche.id),
     vue === "agent" && !designation ? journalDuDossier(sql, fiche.id) : Promise.resolve([]),
@@ -53,6 +55,8 @@ export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: s
     fiche.fonction === "rs" ? etatInstruction(sql, compte, fiche.numero, jour).catch(sansDemande) : Promise.resolve(null),
     fiche.fonction === "rs" ? etatCommission(sql, compte, fiche, designation) : Promise.resolve(null),
     vue === "agent" && fiche.fonction === "rs" ? etatActes(sql, compte, fiche, jour) : Promise.resolve(null),
+    // Renouvellement : le rapport demandé à la vigilance sur le dernier PSUR.
+    vue === "agent" && fiche.fonction === "rs" && !designation ? psurDuDossier(sql, compte, fiche, jour) : Promise.resolve(null),
   ]);
   const adresse = vue === "agent" ? `/dossiers/${fiche.numero}` : `/mon-espace/${fiche.numero}`;
   return (
@@ -84,6 +88,7 @@ export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: s
         encart={
           <>
             {demande ? <EncartDemande e={demande} fuseau={infos.fuseau} quittance={peutEnregistrerQuittance(compte, fiche.portee)} /> : null}
+            {psur ? <EncartPsur e={psur} numero={fiche.numero} jour={jour} fuseau={infos.fuseau} fait={fait === "psur"} /> : null}
             {instruction ? (
               <Instruction
                 e={instruction}

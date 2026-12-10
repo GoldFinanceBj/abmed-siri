@@ -1500,3 +1500,48 @@ qu'appeler les server actions).
     17/12 ; second signal : lettre aux professionnels constatée, suspension
     d'AMM transmise, dossier RS-2026-00019 ouvert depuis le signal ; aucune
     erreur.
+- **10/12/2026** (lot 4, #76d, VIG-09, EX-RS-P3.2, EX-RS-E3.10) :
+  **rapports périodiques de sécurité (PSUR)** (migration 0033,
+  `modules/vigilance/psur.ts`, `psur-regles.ts`, `psur-objet.ts`, droit
+  `vigilance.psur`). Hypothèses de travail à revoir avec l'ABMed, toutes en
+  réglages (`psur` : évaluation 60 j, compléments 30 j, réponse à
+  l'homologation proposée 15 j, jours calendaires) :
+  - **Rapport** (`rapport_periodique`, « PSUR AAAA-NNN ») : une AMM du
+    référentiel (produit et titulaire en découlent), une période, une date
+    de réception, un résumé (exposition, sécurité, conclusion du
+    titulaire). Trois sources : **déposé au portail** par un représentant
+    du titulaire (menu « Rapports périodiques », sous une représentation
+    en cours), **reçu hors plateforme** (date et canal, saisi par
+    `vigilance.psur` ou `vigilance.saisir`), ou **transmis par
+    l'homologation** au renouvellement.
+  - **GED élargie** : `piece` et `envoi` portent désormais
+    `objet_type` dossier | rapport_periodique ; les droits d'un objet
+    passent par `ObjetPieces` (`modules/ged/objets.ts`) — dossier :
+    inchangé ; rapport : la vigilance voit tout, le titulaire ses pièces
+    partagées, dépôt tant que le rapport n'est pas évalué. Un rapport ne
+    se conclut pas sans fichier.
+  - **Évaluation** : l'évaluateur désigné (ou, sans désignation, tout agent
+    du droit) conclut — bénéfice/risque inchangé, mise à jour du RCP
+    (commentaire exigé ; le titulaire est invité à déposer une variation,
+    aucune lettre générée en V1), ou **ouverture d'un signal** (origine
+    « rapport périodique », pilote du droit des signaux) — ou demande des
+    **compléments** : l'horloge s'arrête jusqu'à la réponse (portail, ou
+    enregistrée par l'évaluateur), l'échéance recule du temps d'attente.
+    Une évaluation ne se modifie plus (trigger). L'échéancier prévient une
+    fois d'une évaluation en retard et relance une fois un titulaire
+    silencieux.
+  - **Renouvellement** : sur le dossier, l'encart « Rapport sur le dernier
+    PSUR » ; l'agent qui y intervient choisit la pièce du dossier, la
+    période et l'**échéance** de la réponse, pose sa question ; la
+    dernière version est **copiée** (même empreinte, même analyse) sur un
+    rapport ouvert pour l'occasion — pas d'accès croisé entre objets.
+    Demande et réponse au journal du dossier et du rapport ; l'agent est
+    prévenu de la réponse et la lit sur l'encart. Une seule demande
+    ouverte par dossier.
+  - **Portail** : le titulaire ne lit ni la question de l'homologation, ni
+    le nom de l'évaluateur, ni les gestes internes (désignation, retard).
+  - **Parcours navigateur** joué le 10/12/2026 sur la base de
+    développement : droit donné, dépôt au portail avec fichier,
+    compléments, réponse, mise à jour du RCP lue au portail ; rapport reçu
+    par courrier puis signal ouvert ; PSUR transmis depuis le
+    renouvellement RS-2026-00007 ; aucune erreur.

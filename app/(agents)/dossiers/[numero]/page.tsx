@@ -9,8 +9,8 @@ export default async function Dossier({
   searchParams,
 }: {
   params: Promise<{ numero: string }>;
-  searchParams: Promise<{ o?: string }>;
+  searchParams: Promise<{ o?: string; fait?: string }>;
 }) {
-  const [{ numero }, { o }] = await Promise.all([params, searchParams]);
-  return <PageDossier vue="agent" numero={numero} onglet={o} />;
+  const [{ numero }, { o, fait }] = await Promise.all([params, searchParams]);
+  return <PageDossier vue="agent" numero={numero} onglet={o} fait={fait} />;
 }
