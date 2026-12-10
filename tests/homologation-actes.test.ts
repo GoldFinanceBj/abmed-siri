@@ -25,6 +25,7 @@ import { ouvrirDemande, payerEtDeposer } from "@/modules/homologation/depot";
 import { PARAMETRE_EXEMPLE } from "@/modules/homologation/exemple";
 import { gesteDeLEtape } from "@/modules/homologation/instruction-regles";
 import { enregistrerBrouillon, ouvrirBrouillon, publierBrouillon } from "@/modules/homologation/parametrage";
+import { chercherMedicaments, medicamentDuCode, medicamentPublic } from "@/modules/homologation/repertoire";
 import { histoires } from "@/modules/homologation/vie";
 import { baseEssai, ESSAI_PG_URL } from "@/tests/base-essai";
 
@@ -364,6 +365,30 @@ describe.skipIf(!ESSAI_PG_URL)("actes en base", () => {
     expect(peutVoirDocument(respRelu, f.portee, { visibilite: doc!.visibilite, etat: "pret", annule: false, acte: "publie" })).toBe(true);
     // Le dossier clos ne reçoit plus d'acte.
     await expect(preparerActe(ctx(collab, "2027-03-08"), amm, "edition", {})).rejects.toThrow();
+  });
+
+  it("le répertoire public trouve l'AMM publiée, sans accent ni casse ; la décision vérifiée dit l'état du jour", async () => {
+    const [{ produit_id }] = await sql<{ produit_id: string }[]>`select produit_id from autorisation where id = ${autorisationId}`;
+    // Une AMM inscrite sans publication ne sort jamais du répertoire.
+    await sql`insert into autorisation (type, numero, produit_id, statut, delivree_le, expire_le) values ('amm', 'AMM-BJ-2027-9999', ${produit_id}, 'valide', '2027-01-01', '2031-12-31')`;
+    const trouve = await chercherMedicaments(sql, "ARTESUNATE actes", "courants", "2027-03-08");
+    expect(trouve.map((x) => [x.numero, x.etat])).toEqual([["BJ-AMM-2027-0001", "valide"]]);
+    expect(trouve[0]).toMatchObject({ produit: PRODUIT.nom, titulaire: "Laboratoire des actes", forme: expect.any(String), substances: expect.stringContaining("100") });
+    expect(await chercherMedicaments(sql, "BJ-AMM-2027", "retires", "2027-03-08")).toEqual([]);
+    expect(await chercherMedicaments(sql, "%", "courants", "2027-03-08")).toEqual([]);
+    // Après l'échéance, l'AMM passe aux « retirés ou expirés ».
+    expect((await chercherMedicaments(sql, "BJ-AMM-2027", "retires", "2032-03-05")).map((x) => [x.numero, x.etat])).toEqual([["BJ-AMM-2027-0001", "expiree"]]);
+    expect(await chercherMedicaments(sql, "BJ-AMM-2027", "courants", "2032-03-05")).toEqual([]);
+
+    expect(await medicamentPublic(sql, "BJ-AMM-2027-0001", "2027-03-08")).toMatchObject({ numero: "BJ-AMM-2027-0001", etat: "valide", publiee_le: "2027-03-08" });
+    expect(await medicamentPublic(sql, "AMM-BJ-2027-9999", "2027-03-08")).toBeNull();
+    expect(await medicamentPublic(sql, "bj-amm'; --", "2027-03-08")).toBeNull();
+
+    const [{ code }] = await sql<{ code: string }[]>`
+      select d.code_verification as code from document d join acte_homologation a on a.document_id = d.id
+      where a.autorisation_id = ${autorisationId} and a.nature = 'delivrance'`;
+    expect(await medicamentDuCode(sql, code, "2027-03-08")).toMatchObject({ numero: "BJ-AMM-2027-0001", etat: "valide" });
+    expect(await medicamentDuCode(sql, "AAAA-BBBB-CCCC", "2027-03-08")).toBeNull();
   });
 
   it("l'acte signé ne se réécrit pas ; l'histoire de l'autorisation ne s'efface pas", async () => {

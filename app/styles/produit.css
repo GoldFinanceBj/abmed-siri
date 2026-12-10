@@ -788,6 +788,10 @@ a.cherche{text-decoration:none}
 /* signalements (IP-POS-0001) : guichet public, suivi, fiche */
 .cnx-pub{padding-top:14px;border-top:1px solid var(--line-2)}
 .sgn-pub .v-card{width:min(100%,680px)}
+.pub-rep .v-card{width:min(100%,1040px)}
+.pub-rep .verif-d{max-width:640px}
+.verif-etat{display:grid;gap:8px;padding-top:14px;border-top:1px solid var(--line-2)}
+.verif-etat p{margin:0}
 .sgn-f{display:grid;gap:14px}
 .sgn-f .v-field{display:grid;gap:6px}
 .sgn-f .v-field>span,.sgn-o legend,.sgn-c legend{font-size:13.5px;font-weight:500;color:var(--ink-2)}

@@ -7,8 +7,10 @@ import { aujourdhui, formatDate, formatHorodatage } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { verifierDocument } from "@/modules/documents/documents";
 import { normaliserCode } from "@/modules/documents/gabarit";
+import { medicamentDuCode } from "@/modules/homologation/repertoire";
 import { verifierDecisionImport, type VerificationImport } from "@/modules/inspection/importations";
 import { LIBELLES_DECISION_IMPORT } from "@/modules/inspection/importations-regles";
+import { LIBELLES_ETAT, TEINTE_ETAT } from "@/modules/referentiels/referentiels";
 
 // Résultat public d'une vérification : ce que le document porte lui-même
 // (numéro, titre, date), son état (valable ou annulé) et son empreinte, pour
@@ -25,6 +27,9 @@ export default async function Resultat({ params }: { params: Promise<{ code: str
   // Pas de document : le code peut être celui d'une décision de contrôle à l'importation (la douane le vérifie avant l'enlèvement).
   const imp = v ? null : await verifierDecisionImport(base(pays), code);
   if (imp) return <DecisionImport imp={imp} code={code} agence={infos.agence} nomAgence={infos.nomAgence} nom={infos.nom} fuseau={infos.fuseau} />;
+  // Une décision de l'homologation : l'autorisation qu'elle fonde ou modifie, telle que le répertoire public la montre aujourd'hui.
+  const jour = aujourdhui(new Date(), infos.fuseau);
+  const amm = v && v.etat !== "en_preparation" ? await medicamentDuCode(base(pays), code, jour) : null;
   return (
     <main className="connexion verif">
       <div className="v-card">
@@ -89,8 +94,25 @@ export default async function Resultat({ params }: { params: Promise<{ code: str
           </dl>
         ) : null}
         {v?.sha256 ? <ComparaisonEmpreinte attendue={v.sha256} /> : null}
+        {amm ? (
+          <section className="verif-etat" aria-label="État de l'autorisation aujourd'hui">
+            <div className="v-kicker">État de l&apos;autorisation aujourd&apos;hui</div>
+            <p>
+              <span className={`v-tag ${TEINTE_ETAT[amm.etat]}`}>{LIBELLES_ETAT[amm.etat]}</span>{" "}
+              <Link href={`/medicaments/${amm.numero}`}>
+                {amm.produit} · {amm.numero}
+              </Link>
+              {amm.etat === "valide" && amm.expire_le ? `, valable jusqu'au ${formatDate(amm.expire_le)}` : ""}
+              {amm.etat === "suspendue" && amm.suspension_fin ? `, suspendue jusqu'au ${formatDate(amm.suspension_fin)}` : ""}
+              {amm.etat === "expiree" && amm.expire_le ? `, échue le ${formatDate(amm.expire_le)}` : ""}.
+            </p>
+            {amm.etat !== "valide" ? (
+              <p className="v-help">La décision est authentique, mais l&apos;autorisation n&apos;est plus en vigueur : le médicament ne doit pas être dispensé.</p>
+            ) : null}
+          </section>
+        ) : null}
         <p className="v-help">
-          Consulté le {formatDate(aujourdhui(new Date(), infos.fuseau))}. <Link href="/verifier">Vérifier un autre document</Link>
+          Consulté le {formatDate(jour)}. <Link href="/verifier">Vérifier un autre document</Link>
         </p>
       </div>
     </main>
