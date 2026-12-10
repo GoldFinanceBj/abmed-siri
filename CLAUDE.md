@@ -1646,3 +1646,16 @@ qu'appeler les server actions).
     motif affiché, « Corriger et renvoyer »), lot d'un titulaire importé
     (un cas créé, un rapport refusé, accusé à renvoyer) ; bureau et
     téléphone ; aucune erreur.
+- **10/12/2026** (lot 4, #76g) : **critère de sortie du lot 4**.
+  **Parcours** (`tests/vigilance-parcours.test.ts`, base réelle, rejoué
+  en CI) : déclaration publique sans compte (hospitalisation) et suivi par
+  numéro et code ; tri (valide, grave, évaluatrice désignée) ; évaluation
+  codée MedDRA avec imputabilité ; signal ouvert sur le cas, validé,
+  mesure « Modification du RCP et de la notice » décidée puis constatée,
+  signal clos (confirmé), cas clos ; envoi à VigiFlow : le lot écrit se
+  relit, sans la base, en un contenu identique à la version envoyée
+  (`memeContenu`), codage compris, sans l'identité de la déclarante ;
+  accusé AA inscrit ; le même lot réimporté ne crée ni ne complète rien ;
+  journal intact. Chaque étape a aussi son parcours navigateur (guichet
+  public, fiche du cas, signaux, échanges E2B), joués sur la base de
+  développement sans erreur ; pas de parcours navigateur d'un seul tenant.
