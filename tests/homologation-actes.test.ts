@@ -368,9 +368,9 @@ describe.skipIf(!ESSAI_PG_URL)("actes en base", () => {
   });
 
   it("le répertoire public trouve l'AMM publiée, sans accent ni casse ; la décision vérifiée dit l'état du jour", async () => {
-    const [{ produit_id }] = await sql<{ produit_id: string }[]>`select produit_id from autorisation where id = ${autorisationId}`;
+    const [a] = await sql<{ produit_id: string }[]>`select produit_id from autorisation where id = ${autorisationId}`;
     // Une AMM inscrite sans publication ne sort jamais du répertoire.
-    await sql`insert into autorisation (type, numero, produit_id, statut, delivree_le, expire_le) values ('amm', 'AMM-BJ-2027-9999', ${produit_id}, 'valide', '2027-01-01', '2031-12-31')`;
+    await sql`insert into autorisation (type, numero, produit_id, statut, delivree_le, expire_le) values ('amm', 'AMM-BJ-2027-9999', ${a!.produit_id}, 'valide', '2027-01-01', '2031-12-31')`;
     const trouve = await chercherMedicaments(sql, "ARTESUNATE actes", "courants", "2027-03-08");
     expect(trouve.map((x) => [x.numero, x.etat])).toEqual([["BJ-AMM-2027-0001", "valide"]]);
     expect(trouve[0]).toMatchObject({ produit: PRODUIT.nom, titulaire: "Laboratoire des actes", forme: expect.any(String), substances: expect.stringContaining("100") });
@@ -384,10 +384,10 @@ describe.skipIf(!ESSAI_PG_URL)("actes en base", () => {
     expect(await medicamentPublic(sql, "AMM-BJ-2027-9999", "2027-03-08")).toBeNull();
     expect(await medicamentPublic(sql, "bj-amm'; --", "2027-03-08")).toBeNull();
 
-    const [{ code }] = await sql<{ code: string }[]>`
+    const [doc] = await sql<{ code: string }[]>`
       select d.code_verification as code from document d join acte_homologation a on a.document_id = d.id
       where a.autorisation_id = ${autorisationId} and a.nature = 'delivrance'`;
-    expect(await medicamentDuCode(sql, code, "2027-03-08")).toMatchObject({ numero: "BJ-AMM-2027-0001", etat: "valide" });
+    expect(await medicamentDuCode(sql, doc!.code, "2027-03-08")).toMatchObject({ numero: "BJ-AMM-2027-0001", etat: "valide" });
     expect(await medicamentDuCode(sql, "AAAA-BBBB-CCCC", "2027-03-08")).toBeNull();
   });
 
