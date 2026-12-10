@@ -11,6 +11,7 @@ import { aujourdhui } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { adresseIp } from "@/lib/requete";
 import { deposerDemarche, enregistrerDemarche, ouvrirDemarche, type Contexte } from "@/modules/demarches/demarches";
+import { ajouterLigne, deciderDemarche, retirerLigne } from "@/modules/demarches/decisions";
 import { abandonnerBrouillon, enregistrerBrouillon, ouvrirBrouillon, publierBrouillon } from "@/modules/demarches/parametrage";
 import { lireFormulaire } from "@/modules/homologation/saisie";
 import type { Auteur } from "@/modules/referentiels/saisie";
@@ -83,6 +84,52 @@ export async function deposerDemarcheAction(_: EtatForm, fd: FormData): Promise<
     return refus(e, fd);
   }
   redirect(`${pageDossier(c, numero)}?fait=deposee`);
+}
+
+// ── Produits à importer, puis décision (lot 6, #6b) ─────────────────────
+
+/** Ajoute un produit à importer, tant que la démarche n'est pas déposée. */
+export async function ajouterLigneAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  const c = await contexte();
+  if (!c) return { erreur: HORS_SESSION, n: Date.now(), valeurs: valeursSaisies(fd) };
+  const numero = texte(fd, "numero");
+  try {
+    await ajouterLigne(c, numero, { designation: texte(fd, "designation"), amm: texte(fd, "amm"), quantite: texte(fd, "quantite") });
+  } catch (e) {
+    return refus(e, fd);
+  }
+  revalidatePath(pageDossier(c, numero));
+  return { ok: "Produit ajouté.", n: Date.now() };
+}
+
+export async function retirerLigneAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  const c = await contexte();
+  if (!c) return { erreur: HORS_SESSION, n: Date.now() };
+  const numero = texte(fd, "numero");
+  try {
+    await retirerLigne(c, numero, texte(fd, "ligne"));
+  } catch (e) {
+    return refus(e, fd);
+  }
+  revalidatePath(pageDossier(c, numero));
+  return { n: Date.now() };
+}
+
+/** Délivrer : la décision s'applique au référentiel et le circuit avance. */
+export async function deciderDemarcheAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  const c = await contexte();
+  if (!c) return { erreur: HORS_SESSION, n: Date.now(), valeurs: valeursSaisies(fd) };
+  const numero = texte(fd, "numero");
+  const brut: Record<string, unknown> = { retenues: fd.getAll("retenues").map(String) };
+  for (const k of ["le", "nom", "categorie", "adresse", "commune", "departement", "responsable", "qualite", "conditions", "motif", "motif_ecart"]) {
+    if (fd.has(k)) brut[k] = texte(fd, k);
+  }
+  try {
+    await deciderDemarche(c, numero, brut, texte(fd, "etape") || undefined);
+  } catch (e) {
+    return refus(e, fd);
+  }
+  redirect(`${pageDossier(c, numero)}?fait=decidee`);
 }
 
 // ── Réglages (Paramétrage → Démarches) ──────────────────────────────────

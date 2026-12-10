@@ -333,6 +333,8 @@ export type FicheImport = LigneImport & {
   saisiPar: string | null;
   etablissementId: string;
   autorisation: { numero: string; rattachee: boolean; statut: string | null; expireLe: string | null } | null;
+  /** Produits retenus par l'autorisation d'importation, quand SIRI l'a délivrée (démarche LI). */
+  produitsAutorises: { designation: string; quantite: string; amm: string | null }[];
   provenance: string;
   pointEntree: PointEntree;
   lieuControle: string;
@@ -421,6 +423,16 @@ export async function ficheImport(sql: Sql, compte: Compte, slug: string): Promi
     left join lateral (select numero, statut, expire_le from autorisation where produit_id = l.produit_id and type = 'amm'
                        order by (statut = 'valide') desc, delivree_le desc nulls last limit 1) a on l.produit_id is not null
     where l.controle_id = ${c.id} order by l.rang`;
+  // Une autorisation délivrée par une démarche porte la liste des produits retenus : l'inspecteur la
+  // rapproche des lots présentés.
+  const produitsAutorises = c.autorisation_id
+    ? await sql<{ designation: string; quantite: string; amm: string | null }[]>`
+        select l.designation, l.quantite, coalesce(am.numero, l.amm_numero) as amm
+        from autorisation a
+        join ligne_importation l on l.dossier_id = a.dossier_id and l.retenue
+        left join autorisation am on am.id = l.amm_id
+        where a.id = ${c.autorisation_id} order by l.rang`
+    : [];
   const historique = agent
     ? await sql<{ survenu_le: Date; qui: string | null; details: Record<string, unknown> }[]>`
         select ev.survenu_le, nullif(concat_ws(' ', k.prenom, k.nom), '') as qui, ev.details
@@ -435,6 +447,7 @@ export async function ficheImport(sql: Sql, compte: Compte, slug: string): Promi
     autorisation: c.autorisation_numero
       ? { numero: c.autorisation_numero, rattachee: c.autorisation_id !== null, statut: c.autorisation_statut, expireLe: c.autorisation_expire_le }
       : null,
+    produitsAutorises: [...produitsAutorises],
     provenance: c.provenance,
     pointEntree: c.point_entree,
     lieuControle: c.lieu_controle,

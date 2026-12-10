@@ -11,6 +11,13 @@ export type Declencheur = { code: string; libelle: string };
 const DEPOT_DEMARCHE: readonly Declencheur[] = [
   { code: "demarche_deposee", libelle: "Démarche déposée : formulaire complet, pièces obligatoires jointes" },
 ];
+// Décision favorable appliquée au référentiel depuis le dossier (« Délivrer »,
+// modules/demarches/decisions.ts) : établissement inscrit, transféré ou fermé,
+// licence, agrément ou autorisation d'importation délivrés.
+const DECISION_DEMARCHE: Declencheur = {
+  code: "decision_accordee",
+  libelle: "Décision accordée : autorisation délivrée, référentiel mis à jour",
+};
 
 export const DECLENCHEURS: Partial<Record<Fonction, readonly Declencheur[]>> = {
   // Une mission couvre un ou plusieurs établissements : sauf le premier, un
@@ -59,7 +66,7 @@ export const DECLENCHEURS: Partial<Record<Fonction, readonly Declencheur[]>> = {
   // Démarches des six autres fonctions (lot 6, modules/demarches) : le dépôt
   // fait franchir l'étape initiale ; une démarche ouverte d'office par
   // l'agence part aussitôt, sans déclencheur.
-  li: DEPOT_DEMARCHE,
+  li: [...DEPOT_DEMARCHE, DECISION_DEMARCHE],
   mc: DEPOT_DEMARCHE,
   lt: DEPOT_DEMARCHE,
   ct: DEPOT_DEMARCHE,

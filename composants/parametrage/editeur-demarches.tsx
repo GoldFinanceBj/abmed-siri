@@ -6,6 +6,7 @@ import { enregistrerBrouillonDemarchesAction } from "@/app/actions/demarches";
 import { Icone } from "@/composants/icones";
 import { Carte, Case, ListeChamps, ListePieces, type Option } from "@/composants/parametrage/elements";
 import {
+  DELIVRE_PAR_EFFET,
   ECRANS,
   EFFETS,
   FONCTIONS_DEMARCHES,
@@ -105,6 +106,7 @@ export function EditeurDemarches({
         pieces: [{ code: "demande", libelle: "Demande", obligatoire: true, aide: "" }],
         champs: [],
         effet: null,
+        acte: null,
         aide: "",
       }),
     );
@@ -190,7 +192,18 @@ export function EditeurDemarches({
                 </label>
                 <label className="v-field">
                   <span>Ce que produit la décision</span>
-                  <select className="v-input" value={t.effet ?? ""} disabled={off} onChange={(e) => majT((x) => void (x.effet = (e.target.value || null) as Effet | null))}>
+                  <select
+                    className="v-input"
+                    value={t.effet ?? ""}
+                    disabled={off}
+                    onChange={(e) =>
+                      majT((x) => {
+                        x.effet = (e.target.value || null) as Effet | null;
+                        // Un effet qui ne délivre rien n'a pas d'acte à régler.
+                        if (!(x.effet && DELIVRE_PAR_EFFET[x.effet])) x.acte = null;
+                      })
+                    }
+                  >
                     <option value="">Rien d&apos;autre que la décision</option>
                     {effets.map((e) => (
                       <option key={e} value={e}>
@@ -200,6 +213,7 @@ export function EditeurDemarches({
                   </select>
                 </label>
               </div>
+              {t.effet && DELIVRE_PAR_EFFET[t.effet] ? <ActeDelivre t={t} off={off} majT={majT} /> : null}
               <div className="ins-su-o">
                 <Case coche={t.en_ligne} off={off} changer={(b) => majT((x) => void (x.en_ligne = b))}>
                   Déposable en ligne par le demandeur
@@ -263,5 +277,51 @@ export function EditeurDemarches({
         </div>
       )}
     </div>
+  );
+}
+
+/** Ce que délivre la décision (licence, agrément, autorisation d'importation) : la valeur par défaut de l'effet, ou celle de l'agence. */
+function ActeDelivre({ t, off, majT }: { t: TypeDemarche; off: boolean; majT: (f: (x: TypeDemarche) => void) => void }) {
+  const defaut = DELIVRE_PAR_EFFET[t.effet!]!;
+  const a = t.acte ?? { libelle: defaut.libelle, sigle: defaut.sigle, validite_mois: defaut.validite_mois };
+  const fixer = (f: (x: NonNullable<TypeDemarche["acte"]>) => void) =>
+    majT((x) => {
+      const n = { ...(x.acte ?? { libelle: defaut.libelle, sigle: defaut.sigle, validite_mois: defaut.validite_mois }) };
+      f(n);
+      x.acte = n;
+    });
+  return (
+    <fieldset className="ins-sv">
+      <legend>Ce que délivre la décision</legend>
+      <label className="v-field">
+        <span>Libellé de l&apos;acte</span>
+        <input className="v-input" value={a.libelle} maxLength={120} disabled={off} onChange={(e) => fixer((n) => void (n.libelle = e.target.value))} />
+      </label>
+      <div className="ins-2">
+        <label className="v-field">
+          <span>Sigle</span>
+          <input className="v-input" value={a.sigle} maxLength={12} disabled={off} onChange={(e) => fixer((n) => void (n.sigle = e.target.value.toUpperCase()))} aria-describedby="aide-sigle" />
+          <small id="aide-sigle" className="v-help">
+            Repris dans le numéro de l&apos;acte : …-{a.sigle || "…"}-AAAA-0001.
+          </small>
+        </label>
+        <label className="v-field">
+          <span>Validité (mois)</span>
+          <input
+            className="v-input"
+            type="number"
+            min={1}
+            max={240}
+            value={a.validite_mois ?? ""}
+            disabled={off}
+            onChange={(e) => fixer((n) => void (n.validite_mois = e.target.value ? Number(e.target.value) : null))}
+            aria-describedby="aide-validite"
+          />
+          <small id="aide-validite" className="v-help">
+            Laissée vide : sans terme.
+          </small>
+        </label>
+      </div>
+    </fieldset>
   );
 }

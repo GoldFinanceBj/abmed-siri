@@ -873,6 +873,11 @@ a.cherche{text-decoration:none}
 .enc-d-h>div{display:grid;gap:2px;min-width:0}
 .enc-d-h b{font:500 18px/1.25 var(--serif);letter-spacing:-.01em}
 .enc-d-h small,.enc-d dd small{color:var(--ink-3);font-size:13px}
+/* Démarches : produits à importer, décision (composants/demarches/decision.tsx) */
+.enc-d-s{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--line-2);min-width:0}
+.enc-d-s table.t td{padding:10px 12px}
+.enc-d-s table.t td small{color:var(--ink-3);font-size:12.5px}
+.nw{white-space:nowrap}
 
 /* Instruction d'une demande d'homologation (composants/homologation/instruction*.tsx) */
 .hm{display:grid;gap:14px;padding:16px 18px}

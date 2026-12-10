@@ -355,7 +355,7 @@ pnpm dev                                 # http://localhost:3000
 pnpm echeancier -- --pays bj             # relances, analyses en attente, envois abandonnés, documents à produire
 pnpm modele:publier -- --pays bj --code decision_amm --fonction rs --libelle "…" --fichier infra/modeles/decision_amm.html
 pnpm homologation:exemple -- --pays bj --par admin.essai@siri.invalid [--reglages]   # rôles et circuit d'AMM d'exemple
-pnpm demarches:exemple -- --pays bj --par admin.essai@siri.invalid [--reglages]      # rôles, circuits et types des autres fonctions
+pnpm demarches:exemple -- --pays bj --par admin.essai@siri.invalid [--reglages] [--mettre-a-jour]  # rôles, circuits et types des autres fonctions
 pnpm journal:verifier -- --pays bj       # chaîne du journal intacte ?
 pnpm lint && pnpm typecheck && pnpm test && pnpm build
 ```
@@ -1942,3 +1942,46 @@ qu'appeler les server actions).
   - **Parcours navigateur** joué le 10/12/2026 : transfert reçu sur papier
     (organisation déduite), campagne de prélèvement d'office, ouverture d'un
     établissement en ligne (5 pièces jointes, dépôt) ; sans erreur.
+- **10/12/2026** (lot 6, #6b) : **la décision des démarches LI s'applique
+  au référentiel** (migration 0041, `modules/demarches/decisions.ts` et
+  `decision-regles.ts`, encart du dossier `composants/demarches/decision.tsx`).
+  - **Qui délivre** : qui tient l'étape où le circuit attend la décision,
+    c'est-à-dire l'étape dont une suite suit le nouveau déclencheur
+    `decision_accordee` (« Décision accordée »). Personne d'autre (404).
+    Un type dont l'effet s'applique exige cette suite dans son circuit
+    (`circuitPret`) ; les circuits d'exemple v2 la portent (« Signer
+    l'autorisation », « Viser l'autorisation »). Un dossier ouvert sur la v1
+    reste sur la v1 : sa signature ferme le circuit sans rien appliquer.
+  - **Ce qui change**, dans la même transaction, effet par effet :
+    ouverture → établissement inscrit et licence d'exploitation ; transfert →
+    nouvelle adresse, licence en vigueur retirée et remplacée ; fermeture →
+    établissement fermé, licences, agréments et autorisations d'importation
+    de l'établissement retirés ; licence du pharmacien responsable →
+    responsable inscrit, agrément remplacé ; autorisation d'importation →
+    produits retenus ou écartés (motif obligatoire si un produit est écarté),
+    autorisation délivrée à l'organisation.
+  - **Valeurs proposées** depuis le formulaire du demandeur, corrigées au
+    besoin par l'agent ; date d'effet jamais dans le futur. La décision
+    s'inscrit une fois (`decision_demarche`, ni modifiée ni effacée) ;
+    chaque délivrance ou retrait s'écrit dans `vie_autorisation` avec la
+    décision (`decision_id`).
+  - **Acte délivré** réglable par type (Paramétrage → Démarches : libellé,
+    sigle, validité en mois, vide = sans terme), par défaut : licence
+    d'exploitation `LE` sans terme, agrément `AGR` sans terme, autorisation
+    d'importation `AI` 6 mois (hypothèses de travail, à confirmer avec
+    l'ABMed). Numéro `BJ-{sigle}-AAAA-NNNN` ; un numéro déjà pris (référentiel
+    repris) est sauté.
+  - **Produits à importer** (`ligne_importation`) : déclarés avant le dépôt
+    (cent au plus), chacun rapproché d'une AMM du référentiel (en vigueur,
+    suspendue, retirée, expirée, inconnue, sans AMM) ; seule une AMM en
+    vigueur est cochée d'office. Figés au dépôt, même en base ; la retenue
+    s'inscrit une fois.
+  - **Inspection** : un contrôle à l'importation qui cite une autorisation
+    délivrée par SIRI affiche les produits qu'elle a retenus, à rapprocher
+    des lots présentés.
+  - Journal : `demarche` (`decision`, `ligne_ajoutee`, `ligne_retiree`).
+  - **Parcours navigateur** joué le 10/12/2026 : demande en ligne de
+    l'importateur (trois produits : AMM en vigueur, suspendue, sans AMM),
+    dépôt, examen, visa (BJ-AI-2026-0001, deux produits écartés), puis
+    demande de contrôle citant l'autorisation, vue de l'inspection ; sans
+    erreur.

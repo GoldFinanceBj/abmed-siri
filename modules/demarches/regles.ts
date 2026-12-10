@@ -104,6 +104,34 @@ export const EFFETS = {
 export type Effet = keyof typeof EFFETS;
 export const CODES_EFFETS = Object.keys(EFFETS) as [Effet, ...Effet[]];
 
+/**
+ * Effets que SIRI applique au référentiel par la décision (« Délivrer »,
+ * modules/demarches/decisions.ts) ; les autres s'appliqueront fonction par
+ * fonction. Le circuit d'un type qui porte l'un d'eux doit avoir une suite
+ * qui suit le déclencheur « decision_accordee ».
+ */
+export const EFFETS_APPLIQUES = [
+  "ouverture_etablissement",
+  "transfert_etablissement",
+  "fermeture_etablissement",
+  "licence_responsable",
+  "autorisation_importation",
+] as const satisfies readonly Effet[];
+export type EffetApplique = (typeof EFFETS_APPLIQUES)[number];
+export function effetApplique(e: Effet | null): e is EffetApplique {
+  return e !== null && (EFFETS_APPLIQUES as readonly string[]).includes(e);
+}
+
+/** Nature de l'autorisation qu'un effet délivre (autorisation.type), et ce qu'elle est par défaut. */
+export type NatureAutorisation = "licence" | "agrement" | "autorisation_importation";
+export type Acte = { libelle: string; sigle: string; validite_mois: number | null };
+export const DELIVRE_PAR_EFFET: Partial<Record<Effet, { nature: NatureAutorisation } & Acte>> = {
+  ouverture_etablissement: { nature: "licence", libelle: "Licence d'exploitation", sigle: "LE", validite_mois: null },
+  transfert_etablissement: { nature: "licence", libelle: "Licence d'exploitation", sigle: "LE", validite_mois: null },
+  licence_responsable: { nature: "agrement", libelle: "Agrément du pharmacien responsable", sigle: "AGR", validite_mois: null },
+  autorisation_importation: { nature: "autorisation_importation", libelle: "Autorisation d'importation", sigle: "AI", validite_mois: 6 },
+};
+
 export function effetsDe(f: FonctionDemarche): Effet[] {
   return CODES_EFFETS.filter((e) => EFFETS[e].fonction === f);
 }
@@ -134,6 +162,19 @@ const typeDemarche = z.object({
   pieces: z.array(schemaPieceAttendue).max(60).default([]),
   champs: z.array(schemaChamp).max(60).default([]),
   effet: z.enum(CODES_EFFETS).nullable().default(null),
+  /**
+   * Ce que délivre la décision, quand l'effet délivre une autorisation
+   * (licence, agrément, autorisation d'importation) : libellé, sigle repris
+   * dans le numéro, validité (nulle : sans terme). Nul : la valeur par défaut de l'effet.
+   */
+  acte: z
+    .object({
+      libelle: texte(2, 120),
+      sigle: z.string().trim().regex(/^[A-Z][A-Z0-9-]{1,11}$/, "Sigle : majuscules, chiffres et tiret (12 caractères au plus)."),
+      validite_mois: z.number().int().min(1, "Validité : 1 mois au moins.").max(240, "Validité : 240 mois au plus.").nullable().default(null),
+    })
+    .nullable()
+    .default(null),
   /** Ce que l'usager doit savoir avant de commencer (portail). */
   aide: z.string().trim().max(600).default(""),
 });
@@ -158,6 +199,7 @@ export function controlerParametre(brut: unknown): { ok: true; parametre: Parame
   for (const t of p.types) {
     const quoi = `Type « ${t.libelle} »`;
     if (t.effet && EFFETS[t.effet].fonction !== t.fonction) erreurs.push(`${quoi} : l'effet choisi n'est pas un effet de cette fonction.`);
+    if (t.acte && !(t.effet && DELIVRE_PAR_EFFET[t.effet])) erreurs.push(`${quoi} : l'effet choisi ne délivre pas d'autorisation, le libellé de l'acte est sans objet.`);
     for (const c of doublons(t.champs.map((x) => x.code))) erreurs.push(`${quoi} : champ « ${c} » en double.`);
     for (const c of doublons(t.pieces.map((x) => x.code))) erreurs.push(`${quoi} : pièce « ${c} » en double.`);
     for (const c of doublons(t.pieces.map((x) => x.libelle))) erreurs.push(`${quoi} : deux pièces portent l'intitulé « ${c} ».`);
@@ -210,6 +252,15 @@ export function rubriquesModifiees(avant: Parametre | null, apres: Parametre): s
 
 /** Déclencheur qui fait franchir l'étape initiale au dépôt (modules/circuits/declencheurs.ts). */
 export const DECLENCHEUR_DEPOT = "demarche_deposee";
+/** Déclencheur de la décision favorable appliquée au référentiel (« Délivrer »). */
+export const DECLENCHEUR_DECISION = "decision_accordee";
+
+/** Ce que délivre la décision d'un type : ses réglages, sinon la valeur par défaut de l'effet ; null : rien. */
+export function acteDuType(t: Pick<TypeDemarche, "effet" | "acte">): ({ nature: NatureAutorisation } & Acte) | null {
+  const d = t.effet ? DELIVRE_PAR_EFFET[t.effet] : undefined;
+  if (!d) return null;
+  return t.acte ? { nature: d.nature, ...t.acte } : d;
+}
 
 /**
  * Comment s'ouvre une démarche selon son circuit : « depot » quand l'étape
@@ -221,8 +272,11 @@ export function modeOuverture(def: Definition): "depot" | "office" {
 }
 
 /** Le circuit d'un type se prête-t-il à ses démarches ? Rend la raison du refus, ou null. */
-export function circuitPret(def: Definition, fonction: string, t: Pick<TypeDemarche, "fonction" | "en_ligne">): string | null {
+export function circuitPret(def: Definition, fonction: string, t: Pick<TypeDemarche, "fonction" | "en_ligne" | "effet">): string | null {
   if (fonction !== t.fonction) return "son circuit n'est pas un circuit de cette fonction";
+  if (effetApplique(t.effet) && !def.transitions.some((x) => x.declencheur === DECLENCHEUR_DECISION)) {
+    return "aucune suite de son circuit ne suit le déclencheur « Décision accordée » : la décision ne s'appliquerait pas";
+  }
   if (modeOuverture(def) === "office") {
     return t.en_ligne ? "l'étape initiale de son circuit n'est pas à la main du demandeur, il ne se dépose pas en ligne" : null;
   }
@@ -242,8 +296,11 @@ export function objetDeLaDemarche(t: Pick<TypeDemarche, "libelle">, precision: s
 export function manquesAuDepot(e: {
   erreursFormulaire: Record<string, string>;
   pieces: readonly { libelle: string; obligatoire: boolean; deposee: boolean; infectee: boolean }[];
+  /** Produits déclarés (autorisation d'importation) ; null : sans objet. */
+  lignes?: number | null;
 }): string[] {
   const m = Object.values(e.erreursFormulaire);
+  if (e.lignes === 0) m.push("Déclarer au moins un produit à importer.");
   for (const p of e.pieces) {
     if (p.obligatoire && !p.deposee) m.push(p.infectee ? `« ${p.libelle} » : le fichier a été refusé par l'antivirus, en déposer un autre.` : `Joindre « ${p.libelle} ».`);
   }

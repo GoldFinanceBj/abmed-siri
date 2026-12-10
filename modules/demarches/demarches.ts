@@ -369,13 +369,17 @@ async function lireDemarche(sql: Executeur, f: Fiche, c: Compte | null): Promise
   if (!reglages) throw new Error("Démarche sans version de réglages lisible.");
   const t = reglages.parametre.types.find((x) => x.code === m.type_code);
   if (!t) throw new Error(`Type ${m.type_code} absent de la version ${reglages.numero} des réglages des démarches.`);
-  const [lignes, listes] = await Promise.all([
+  const [lignes, listes, produits] = await Promise.all([
     sql<{ libelle: string; etat: string }[]>`
       select p.libelle, v.etat_analyse as etat
       from piece p
       join lateral (select etat_analyse from piece_version where piece_id = p.id order by numero desc limit 1) v on true
       where p.objet_type = 'dossier' and p.objet_id = ${f.id} and p.retiree_le is null and p.visibilite = 'dossier'`,
     listesDuType(sql, t),
+    // Autorisation d'importation : les produits déclarés (modules/demarches/decisions.ts).
+    t.effet === "autorisation_importation"
+      ? sql<{ n: number }[]>`select count(*)::int as n from ligne_importation where dossier_id = ${f.id}`.then((r) => r[0]?.n ?? 0)
+      : Promise.resolve(null),
   ]);
   const pieces = piecesAttendues(t, lignes.map((l) => ({ libelle: l.libelle, saine_ou_en_attente: l.etat !== "infectee", infectee: l.etat === "infectee" })));
   const form = controlerFormulaire(t, m.formulaire, listes, true);
@@ -395,7 +399,7 @@ async function lireDemarche(sql: Executeur, f: Fiche, c: Compte | null): Promise
     erreursFormulaire: form.erreurs,
     deposeeLe: m.deposee_le,
     pieces,
-    manques: manquesAuDepot({ erreursFormulaire: form.erreurs, pieces }),
+    manques: manquesAuDepot({ erreursFormulaire: form.erreurs, pieces, lignes: produits }),
     modifiable: ouverte && c !== null && peutPreparerDemarche(c, f.portee, m.canal, m.fonction),
   };
 }

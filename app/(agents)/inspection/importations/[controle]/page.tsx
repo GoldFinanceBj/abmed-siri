@@ -172,6 +172,19 @@ export default async function ControleImport({ params, searchParams }: { params:
                 "non indiquée"
               )}
             </dd>
+            {f.produitsAutorises.length > 0 ? (
+              <>
+                <dt>Produits autorisés</dt>
+                <dd>
+                  {f.produitsAutorises.map((p, i) => (
+                    <div key={i}>
+                      {p.designation} · {p.quantite}
+                      {p.amm ? <span className="v-muted"> · {p.amm}</span> : null}
+                    </div>
+                  ))}
+                </dd>
+              </>
+            ) : null}
             <dt>Provenance</dt>
             <dd>{f.provenance}</dd>
             <dt>Point d&apos;entrée</dt>

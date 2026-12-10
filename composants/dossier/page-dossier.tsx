@@ -13,6 +13,7 @@ import { Introuvable } from "@/lib/erreurs";
 import { aujourdhui } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { feriesDuPays } from "@/modules/circuits/corbeille";
+import { decisionDeLaDemarche } from "@/modules/demarches/decisions";
 import { demarcheDeLaFiche } from "@/modules/demarches/demarches";
 import { ECRANS } from "@/modules/demarches/regles";
 import { libellesModeles } from "@/modules/documents/documents";
@@ -66,6 +67,12 @@ export async function PageDossier({ vue, numero, onglet, fait }: { vue: Vue; num
     demarcheDeLaFiche(sql, compte, fiche),
   ]);
   const champsDemarche = demarche?.modifiable && demarche.type.champs.length ? champsDuType(demarche.type, await nomenclatures(sql, listesDuType(demarche.type))) : [];
+  // Décision d'une démarche dont l'effet s'applique par SIRI (licences : établissement, autorisations).
+  const decision = demarche ? await decisionDeLaDemarche(sql, compte, demarche, jour) : null;
+  const categories =
+    decision?.possible && decision.effet === "ouverture_etablissement"
+      ? ((await nomenclatures(sql, ["categorie_etablissement"])).categorie_etablissement ?? []).filter((x) => x.actif).map((x) => ({ code: x.code, libelle: x.libelle }))
+      : [];
   const ecran = demarche ? ECRANS[demarche.fonction] : null;
   const adresse = vue === "agent" ? `/dossiers/${fiche.numero}` : `/mon-espace/${fiche.numero}`;
   return (
@@ -96,7 +103,15 @@ export async function PageDossier({ vue, numero, onglet, fait }: { vue: Vue; num
         sansJournal={designation}
         encart={
           <>
-            {demarche ? <EncartDemarche e={demarche} agent={vue === "agent"} champs={champsDemarche} fuseau={infos.fuseau} fait={fait} /> : null}
+            {demarche ? <EncartDemarche
+                e={demarche}
+                agent={vue === "agent"}
+                champs={champsDemarche}
+                fuseau={infos.fuseau}
+                fait={fait}
+                decision={decision}
+                categories={categories}
+              /> : null}
             {demande ? <EncartDemande e={demande} fuseau={infos.fuseau} quittance={peutEnregistrerQuittance(compte, fiche.portee)} /> : null}
             {psur ? <EncartPsur e={psur} numero={fiche.numero} jour={jour} fuseau={infos.fuseau} fait={fait === "psur"} /> : null}
             {instruction ? (

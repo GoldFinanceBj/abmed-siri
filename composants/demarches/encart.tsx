@@ -1,10 +1,15 @@
 import { deposerDemarcheAction, enregistrerDemarcheAction } from "@/app/actions/demarches";
+import { EncartDecision, ProduitsImport } from "@/composants/demarches/decision";
 import { DepotPiece } from "@/composants/dossier/depot";
-import { BoutonAction, Formulaire, type Champ } from "@/composants/formulaire";
+import { BoutonAction, Formulaire, type Champ, type Option } from "@/composants/formulaire";
 import { formatDate, formatHorodatage } from "@/lib/format";
+import type { EtatDecision } from "@/modules/demarches/decisions";
 import type { EtatDemarche } from "@/modules/demarches/demarches";
 import { ECRANS, EFFETS } from "@/modules/demarches/regles";
 import { valeursFormulaire } from "@/modules/homologation/saisie";
+
+/** « Autorisation d'importation : … AMM » → « autorisation d'importation : … AMM » : seule l'initiale change (sigles intacts). */
+const minusculeInitiale = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
 
 // Sur la fiche d'un dossier de démarche (six autres fonctions) : le type, ce
 // sur quoi elle porte et, tant qu'elle n'est pas déposée, son formulaire, ses
@@ -21,6 +26,7 @@ const MESSAGES: Record<string, string> = {
   ouverte: "Démarche ouverte : joignez les pièces attendues puis déposez-la.",
   ouverte_office: "Démarche ouverte d'office : elle est entrée dans son circuit.",
   deposee: "Démarche déposée : l'instruction commence.",
+  decidee: "Décision inscrite : le référentiel est à jour et le dossier a avancé.",
 };
 
 function lisible(v: unknown): string {
@@ -30,7 +36,23 @@ function lisible(v: unknown): string {
   return /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? formatDate(String(v)) : String(v);
 }
 
-export function EncartDemarche({ e, agent, champs, fuseau, fait }: { e: EtatDemarche; agent: boolean; champs: Champ[]; fuseau: string; fait?: string }) {
+export function EncartDemarche({
+  e,
+  agent,
+  champs,
+  fuseau,
+  fait,
+  decision,
+  categories = [],
+}: {
+  e: EtatDemarche;
+  agent: boolean;
+  champs: Champ[];
+  fuseau: string;
+  fait?: string;
+  decision?: EtatDecision | null;
+  categories?: Option[];
+}) {
   const t = e.type;
   const message = fait ? MESSAGES[fait] : undefined;
   const parties = [
@@ -51,7 +73,7 @@ export function EncartDemarche({ e, agent, champs, fuseau, fait }: { e: EtatDema
             {ECRANS[e.fonction].titre} · {CANAUX[e.canal]}
           </div>
           <b>{t.libelle}</b>
-          {t.effet ? <small>Si la décision est favorable : {EFFETS[t.effet].libelle.toLowerCase()}.</small> : null}
+          {t.effet ? <small>Si la décision est favorable : {minusculeInitiale(EFFETS[t.effet].libelle)}.</small> : null}
         </div>
         <span className={`v-tag ${e.deposeeLe ? "t-fait" : "t-warn"}`}>{e.deposeeLe ? `Déposée le ${formatHorodatage(e.deposeeLe, fuseau)}` : "Pas encore déposée"}</span>
       </div>
@@ -134,6 +156,8 @@ export function EncartDemarche({ e, agent, champs, fuseau, fait }: { e: EtatDema
           Le demandeur la prépare au portail ; elle entre dans le circuit à son dépôt.
         </p>
       ) : null}
+      {decision?.lignes ? <ProduitsImport numero={e.numero} lignes={decision.lignes} modifiable={e.modifiable} /> : null}
+      {decision ? <EncartDecision numero={e.numero} d={decision} agent={agent} categories={categories} /> : null}
     </section>
   );
 }

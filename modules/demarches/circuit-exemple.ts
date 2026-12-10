@@ -59,7 +59,7 @@ const LICENCE: Definition = {
     suite("avis_ordre", "conformite", "avis_recu", "Avis reçu", "facultatif"),
     suite("conformite", "arrete", "conforme", "Locaux conformes", "facultatif"),
     suite("conformite", "refusee", "non_conforme", "Locaux non conformes", "obligatoire"),
-    suite("arrete", "accordee", "signer", "Signer l'autorisation"),
+    suite("arrete", "accordee", "signer", "Signer l'autorisation", "interdit", "decision_accordee"),
     suite("arrete", "refusee", "refuser", "Refuser", "obligatoire"),
   ],
 };
@@ -85,7 +85,7 @@ const IMPORTATION: Definition = {
     suite("examen", "refusee", "refuser", "Refuser", "obligatoire"),
     suite("complements", "examen", "complements_deposes", "Compléments déposés"),
     abandonner("complements"),
-    suite("visa", "accordee", "viser", "Viser l'autorisation"),
+    suite("visa", "accordee", "viser", "Viser l'autorisation", "interdit", "decision_accordee"),
     suite("visa", "examen", "renvoyer", "Renvoyer à l'examen", "obligatoire"),
   ],
 };

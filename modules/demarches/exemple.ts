@@ -10,8 +10,8 @@ const p = (code: string, libelle: string, obligatoire = true, aide = "") => ({ c
 const c = (code: string, libelle: string, nature: TypeDemarche["champs"][number]["nature"], obligatoire = true, aide = "", liste: string | null = null) =>
   ({ code, libelle, nature, liste, obligatoire, aide });
 
-type Base = Omit<TypeDemarche, "pieces" | "champs" | "aide" | "etablissement" | "produit" | "organisation"> &
-  Partial<Pick<TypeDemarche, "pieces" | "champs" | "aide" | "etablissement" | "produit" | "organisation">>;
+type Base = Omit<TypeDemarche, "pieces" | "champs" | "aide" | "etablissement" | "produit" | "organisation" | "acte"> &
+  Partial<Pick<TypeDemarche, "pieces" | "champs" | "aide" | "etablissement" | "produit" | "organisation" | "acte">>;
 const t = (x: Base): TypeDemarche => ({
   organisation: "requise",
   etablissement: "aucune",
@@ -19,6 +19,7 @@ const t = (x: Base): TypeDemarche => ({
   pieces: [],
   champs: [],
   aide: "",
+  acte: null,
   ...x,
 });
 
