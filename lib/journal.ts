@@ -34,6 +34,7 @@ export type Action =
   | "paiement"
   | "representation"
   | "vigilance"
+  | "interface"
   | "export";
 
 export const LIBELLES_ACTION: Record<string, string> = {
@@ -68,6 +69,7 @@ export const LIBELLES_ACTION: Record<string, string> = {
   paiement: "Paiement",
   representation: "Représentation d'un titulaire",
   vigilance: "Vigilance (cas)",
+  interface: "Interfaces (connecteurs, jetons)",
   export: "Export",
 };
 

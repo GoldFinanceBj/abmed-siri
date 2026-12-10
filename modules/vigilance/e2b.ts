@@ -8,6 +8,7 @@ import { journaliser, type Evenement } from "@/lib/journal";
 import { PAYS } from "@/lib/pays";
 import { lireXml, XmlIllisible, type Noeud } from "@/lib/xml";
 import { comptesAyantDroit } from "@/modules/inspection/mesures";
+import { exigerConnecteurOuvert } from "@/modules/interfaces/interfaces";
 import { numeroDeSaisie, resumeCas, schemaContenu, type Declarant, type EtatCas, type NatureCas } from "@/modules/vigilance/cas-regles";
 import { completerParE2B, gesteE2B, lienCas, recevoirParE2B, type ContexteVigilance } from "@/modules/vigilance/cas";
 import {
@@ -241,6 +242,7 @@ export async function preparerEnvoi(ctx: ContexteVigilance, saisis: string[]): P
   const numeros = [...new Set(saisis.map((s) => numeroDeSaisie(s)))];
   if (numeros.some((n) => n === null)) throw new Introuvable();
   if (!numeros.length) throw new ErreurMetier("Cochez au moins un cas à transmettre.");
+  await exigerConnecteurOuvert(ctx.sql, "vigiflow");
   if (numeros.length > RAPPORTS_PAR_LOT) throw new ErreurMetier(`Un lot porte ${RAPPORTS_PAR_LOT} cas au plus : transmettez-les en plusieurs fois.`);
   return ctx.sql.begin(async (tx) => {
     const verrous = await tx<{ id: string; numero: string }[]>`
@@ -317,6 +319,7 @@ export type ResultatImportFichier =
 /** Un fichier E2B déposé : un lot de rapports, ou l'accusé de réception d'un lot envoyé (reconnu à sa racine). */
 export async function importerFichierE2B(ctx: ContexteVigilance, nom: string, texte: string): Promise<ResultatImportFichier> {
   if (!peutEchangerE2B(ctx.compte)) throw new Introuvable();
+  await exigerConnecteurOuvert(ctx.sql, "vigiflow");
   if (!texte.trim()) throw new ErreurMetier("Ce fichier est vide.");
   if (Buffer.byteLength(texte, "utf8") > TAILLE_MAX_E2B) throw new ErreurMetier("Ce fichier dépasse 4 Mo : demandez à l'expéditeur de scinder le lot.");
   let racine: Noeud;

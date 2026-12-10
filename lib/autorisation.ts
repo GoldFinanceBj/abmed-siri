@@ -342,6 +342,11 @@ export function peutEchangerE2B(c: Compte): boolean {
   return c.espace === "agents" && peut(c, "vigilance.echanges");
 }
 
+/** Console des interfaces : connecteurs, jetons des partenaires, suivi des appels. */
+export function peutGererInterfaces(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "administration.interfaces");
+}
+
 /**
  * Contrôle technique à l'importation (IP-POS-0002) : l'inspection voit les
  * demandes et saisit celles reçues hors ligne ; la direction de l'inspection

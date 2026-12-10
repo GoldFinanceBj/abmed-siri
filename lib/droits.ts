@@ -25,6 +25,7 @@ export const DROITS = {
   "vigilance.alertes.diffuser": "Diffuser une alerte qualité (public, établissements visés), la compléter et la lever",
   "vigilance.echanges": "Échanger les cas au format E2B(R3) avec VigiFlow : préparer les envois, importer les lots reçus et les accusés de réception",
   "administration.instances": "Instances (commissions, comités) : secrétariat, quorum et mandats de leurs membres",
+  "administration.interfaces": "Interfaces avec les systèmes tiers : ouvrir, régler et couper les connecteurs ; jetons des partenaires ; suivi des appels",
   "journal.lire": "Consulter le journal d'audit et vérifier sa chaîne",
   "referentiels.lire": "Consulter produits, établissements, organisations et autorisations",
   "referentiels.modifier": "Saisir et corriger les référentiels",

@@ -122,7 +122,8 @@ app/
                                familles, titulaires, circuits, retrait, ?vue=reglages), comptes des agents
                                (liste ?q=&etat=, ?vue=nouveau ; fiche /administration/comptes/[id] :
                                affectations, suppléances, connexion, désactivation, panneaux
-                               ?vue=identite|affectation|terminer&a=|suppleance), journal d'audit (chaîne vérifiée)
+                               ?vue=identite|affectation|terminer&a=|suppleance), journal d'audit (chaîne vérifiée),
+                               interfaces (/administration/interfaces : connecteurs, jetons, appels ?appels=refus)
   (agents)/inspection/         programme annuel (/inspection/programme ?annee=&mois=&jour= : version et jalons,
                                prévus par trimestre, calendrier du mois avec fériés, volet du jour ou « À programmer »),
                                missions (liste ?f=a_valider|toutes ; fiche /inspection/missions/2027-T1-04 : validation,
@@ -172,6 +173,9 @@ app/
   api/recherche                recherche globale de la palette (?q=), selon les droits ; 404 hors agents
   api/terrain/                 tablette : moi, missions (à précharger), missions/[mission] (paquet),
                                missions/[mission]/fichiers (photo ou signature), missions/[mission]/synchroniser
+  api/v1/                      API ouverte aux partenaires (jeton) : repertoire, produits, autorisations,
+                               organisations, etablissements (liste et /[id]), nomenclatures, alertes ;
+                               index et openapi.json sans jeton
   api/taches                   cron (secret BJ_CRON_SECRET) : échéancier, antivirus, envois, documents, courriels
   styles/                      feuilles de la maquette (à l'identique) + produit.css
 lib/
@@ -263,6 +267,9 @@ modules/
                                e2b-xml.ts (pur : lots ICSR et accusés E2B(R3), écriture et lecture),
                                e2b-regles.ts (pur : cas → rapport, rapport → cas, contrôles, accusé
                                d'un lot reçu), e2b.ts (envoi, import d'un lot ou d'un accusé, lectures)
+  interfaces/                  regles.ts (pur : portées, jetons, refus, adresses), interfaces.ts (connecteurs,
+                               jetons, test, suivi des appels), api-v1.ts (points, schémas zod, OpenAPI),
+                               passerelle.ts (jeton → portée → limite → lecture → appel inscrit)
   <fonction>/                  un module par fonction GBT (rs, ri, vl, li, mc, lt, ct, lr, nrs)
 composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « / »), cloche, barre du bas, tiroir (panneau ?id=), formulaire décrit
                                par ses champs (saisie refusée rendue telle quelle), référentiels/,
@@ -1659,3 +1666,43 @@ qu'appeler les server actions).
   journal intact. Chaque étape a aussi son parcours navigateur (guichet
   public, fiche du cas, signaux, échanges E2B), joués sur la base de
   développement sans erreur ; pas de parcours navigateur d'un seul tenant.
+- **10/12/2026** (lot 5, #5a ; TEC-06, TEC-07, PAR-06, REF-09) :
+  **passerelle d'interfaces et API v1** (migration 0036,
+  `modules/interfaces/`, `app/api/v1/`, droit `administration.interfaces`,
+  écran Administration → Interfaces).
+  - **Connecteurs** : un par système tiers (PNSP, VigiFlow, ANCQ, douanes,
+    traçabilité, AMA), avec son sens, son mode (API, fichiers, service),
+    son environnement (recette, production) et son état (prévu, ouvert,
+    coupé). L'interrupteur coupe un connecteur seul, aussitôt, avec un
+    motif ; un connecteur ne s'efface pas. **Écart à la maquette** : elle
+    rangeait les changements dans le brouillon du paramétrage ; ici,
+    réglages, ouverture et coupure prennent effet tout de suite et
+    s'inscrivent au journal (action `interface`), car une coupure ne peut
+    pas attendre une publication.
+  - **VigiFlow** : seul connecteur ouvert d'office (en recette) ; coupé,
+    il bloque la préparation d'un lot E2B et l'import d'un fichier.
+  - **Jetons** : `siri_<pays>_<8>_<32>` ; seule l'empreinte SHA-256 est
+    gardée, le jeton n'est montré qu'une fois et le journal n'en porte
+    que le préfixe. Portées `repertoire.lire`, `referentiels.lire`,
+    `alertes.lire`, à la fois sur le jeton et sur le connecteur.
+    90, 180 ou 365 jours ; le renouvellement laisse l'ancien valable
+    24 h ; la révocation exige un motif. Rien ne se repousse ni ne
+    s'efface (triggers).
+  - **API v1** : lecture seule, paginée (200 au plus), décrite en OpenAPI
+    3.1 depuis les schémas zod (aucune dépendance). Ne sort que ce qui est
+    publiable : AMM publiées, produits dont une AMM l'est, alertes
+    diffusées ; ni courriel ni téléphone des organisations, ni responsable
+    des établissements, ni conditions ni dossier des autorisations, aucune
+    donnée de personne physique. Refus : 401 (jeton), 403 (connecteur
+    coupé ou prévu, portée), 429 (limite par minute, réglable), 400
+    (paramètre). **Chaque appel est inscrit** (`appel_api`, refus compris),
+    sans modification possible ; l'adresse IP s'efface à douze mois
+    (`purger_adresses_ip()`, désormais appelée par l'échéancier).
+  - **Service sortant** (PNSP) : le test de connexion refuse les adresses
+    internes ; le secret vit dans une variable d'environnement
+    (`BJ_CONNECTEUR_<CODE>_SECRET`), jamais affiché ni exporté.
+  - **Parcours navigateur** joué le 10/12/2026 sur la base de
+    développement : droit donné au rôle, « Douanes » ouvert, jeton créé
+    (affiché une fois), appels 200, 401 et 403 (hors portée), suivi des
+    appels, coupure (403), réouverture ; bureau et téléphone ; aucune
+    erreur.

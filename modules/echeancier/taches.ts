@@ -28,8 +28,8 @@ import { envoyerCourriels, type BilanCourriels } from "@/modules/notifications/n
 // antivirus restées en attente (pièces, photos et signatures du relevé de
 // terrain), envois abandonnés, documents restés en
 // préparation (Gotenberg arrêté ou trop lent au moment du geste), courriels des
-// notifications non lues (en dernier : ils reprennent celles des tâches
-// précédentes). Rejouables sans effet de bord : chaque tâche ne traite que ce
+// notifications non lues (ils reprennent celles des tâches précédentes),
+// puis l'effacement des adresses IP de plus de douze mois. Rejouables sans effet de bord : chaque tâche ne traite que ce
 // qui reste à faire.
 
 export type Bilan = {
@@ -50,6 +50,8 @@ export type Bilan = {
   envoisNettoyes: number;
   documents: { prets: number; echecs: number; restants: number };
   courriels: BilanCourriels;
+  /** Adresses IP de plus de douze mois effacées (journal, suivi des appels de l'API). */
+  adressesIp: number;
 };
 
 export async function executerTaches(pays: CodePays, maintenant = new Date()): Promise<Bilan> {
@@ -72,5 +74,7 @@ export async function executerTaches(pays: CodePays, maintenant = new Date()): P
     origine: originePublique(pays),
     fuseau: PAYS[pays].fuseau,
   });
-  return { pays, jour, echeancier, signalements, importations, vigilance, autorisations, antivirus, releve, envoisNettoyes, documents, courriels };
+  const [purge] = await sql<{ n: number }[]>`select purger_adresses_ip() as n`;
+  const adressesIp = purge?.n ?? 0;
+  return { pays, jour, echeancier, signalements, importations, vigilance, autorisations, antivirus, releve, envoisNettoyes, documents, courriels, adressesIp };
 }
