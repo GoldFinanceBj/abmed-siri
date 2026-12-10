@@ -3,6 +3,7 @@ import {
   ajouterPrelevementAction,
   confierAnalyseAction,
   confierPrelevementAction,
+  demanderAnalyseLotAction,
   inscrireResultatAction,
   rangerEchantillonsAction,
   rendreResultatAction,
@@ -13,7 +14,7 @@ import { PiecesDossier } from "@/composants/dossier/pieces";
 import { BoutonAction, Formulaire, type Option } from "@/composants/formulaire";
 import { formatDate, formatHorodatage } from "@/lib/format";
 import type { Pays } from "@/lib/pays";
-import type { EtatAnalyseDossier, EtatCampagne } from "@/modules/demarches/laboratoire";
+import type { EtatAnalyseDossier, EtatCampagne, EtatLotDossier } from "@/modules/demarches/laboratoire";
 import { LIBELLES_ETAT_ANALYSE, LIBELLES_RESULTAT, RESULTATS, type EtatAnalyse, type Resultat } from "@/modules/demarches/laboratoire-regles";
 
 // Surveillance du marché et laboratoire (lot 6, #6c) : les prélèvements d'une
@@ -313,6 +314,56 @@ export function EncartAnalyse({ numero, a, pays }: { numero: string; a: EtatAnal
         partie={x.laboratoire ? "le laboratoire partenaire" : null}
         vide={x.laboratoire ? "Le certificat du laboratoire partenaire apparaîtra ici." : "Aucune pièce."}
       />
+    </div>
+  );
+}
+
+// ── Libération d'un lot (#6e) : l'analyse demandée au laboratoire ──────
+
+export function EncartLot({ numero, l }: { numero: string; l: EtatLotDossier }) {
+  return (
+    <div className="enc-d-s">
+      <div className="v-kicker">Analyse du lot</div>
+      {l.analyses.length ? (
+        <ul className="hm-v">
+          {l.analyses.map((a) => (
+            <li key={a.numero}>
+              {a.resultat && a.rendue ? (
+                <span className={`v-tag ${TAG_RESULTAT[a.resultat]}`}>{LIBELLES_RESULTAT[a.resultat]}</span>
+              ) : (
+                <span className={`v-tag ${TAG_ETAT_ANALYSE[a.etat]}`}>{LIBELLES_ETAT_ANALYSE[a.etat]}</span>
+              )}
+              <span>
+                <Link className="lien nw" href={`/dossiers/${a.numero}`}>
+                  {a.numero}
+                </Link>
+                {a.rendue ? " · résultat rendu" : " · au laboratoire"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="v-help">
+          Aucune analyse demandée : le lot peut être libéré sur revue du protocole résumé, ou analysé au laboratoire avant sa libération.
+        </p>
+      )}
+      {l.attendue ? <p className="v-help">Le résultat rendu par le laboratoire fera avancer ce dossier : certificat si conforme, refus sinon.</p> : null}
+      {l.demander ? (
+        <details className="ref-d">
+          <summary>Demander l&apos;analyse du lot</summary>
+          <Formulaire
+            action={demanderAnalyseLotAction}
+            champs={[
+              { nom: "echantillons", libelle: "Échantillons", requis: true, max: 4 },
+              { nom: "essais", libelle: "Essais demandés", type: "zone", requis: true, max: 2000, large: true, exemple: "Identification, teneur, stérilité, endotoxines." },
+            ]}
+            valeurs={{ echantillons: "1" }}
+            cache={{ numero }}
+            envoyer="Demander l'analyse"
+            compact
+          />
+        </details>
+      ) : null}
     </div>
   );
 }

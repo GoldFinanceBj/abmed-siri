@@ -78,9 +78,14 @@ export const DECLENCHEURS: Partial<Record<Fonction, readonly Declencheur[]>> = {
     { code: "analyse_impossible", libelle: "Analyse déclarée impossible par le laboratoire" },
     { code: "resultat_rendu", libelle: "Résultat validé et rendu au dossier d'origine" },
   ],
-  ct: DEPOT_DEMARCHE,
-  lr: DEPOT_DEMARCHE,
-  nrs: DEPOT_DEMARCHE,
+  ct: [...DEPOT_DEMARCHE, DECISION_DEMARCHE],
+  lr: [
+    ...DEPOT_DEMARCHE,
+    DECISION_DEMARCHE,
+    { code: "analyse_conforme", libelle: "Analyse du lot rendue conforme par le laboratoire" },
+    { code: "analyse_non_conforme", libelle: "Analyse du lot rendue non conforme par le laboratoire" },
+  ],
+  nrs: [...DEPOT_DEMARCHE, DECISION_DEMARCHE],
 };
 
 export function declencheursDe(f: Fonction | string): readonly Declencheur[] {

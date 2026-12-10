@@ -105,10 +105,13 @@ export type Effet = keyof typeof EFFETS;
 export const CODES_EFFETS = Object.keys(EFFETS) as [Effet, ...Effet[]];
 
 /**
- * Effets que SIRI applique au référentiel par la décision (« Délivrer »,
- * modules/demarches/decisions.ts) ; les autres s'appliqueront fonction par
- * fonction. Le circuit d'un type qui porte l'un d'eux doit avoir une suite
- * qui suit le déclencheur « decision_accordee ».
+ * Effets que SIRI applique par la décision (« Délivrer »,
+ * modules/demarches/decisions.ts) : référentiel des établissements et des
+ * autorisations (LI), registre des essais (CT), lots libérés (LR),
+ * répertoire des textes (NRS). Les autres suivent les gestes de leur
+ * fonction (prélèvements, analyses) ou se closent par la réponse (motif de
+ * la suite : réclamation). Le circuit d'un type qui porte l'un d'eux doit
+ * avoir une suite qui suit le déclencheur « decision_accordee ».
  */
 export const EFFETS_APPLIQUES = [
   "ouverture_etablissement",
@@ -116,6 +119,12 @@ export const EFFETS_APPLIQUES = [
   "fermeture_etablissement",
   "licence_responsable",
   "autorisation_importation",
+  "autorisation_essai",
+  "essai_urgence",
+  "modification_essai",
+  "rapport_final_essai",
+  "liberation_lot",
+  "texte_reglementaire",
 ] as const satisfies readonly Effet[];
 export type EffetApplique = (typeof EFFETS_APPLIQUES)[number];
 export function effetApplique(e: Effet | null): e is EffetApplique {
@@ -228,6 +237,8 @@ export function partiesExigees(e: Effet | null): Partial<Record<Partie, true>> {
     case "autorisation_importation":
     case "autorisation_essai":
     case "essai_urgence":
+    case "modification_essai":
+    case "rapport_final_essai":
       return { organisation: true };
     case "liberation_lot":
       return { organisation: true, produit: true };

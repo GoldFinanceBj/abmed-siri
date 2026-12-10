@@ -116,12 +116,21 @@ export async function retirerLigneAction(_: EtatForm, fd: FormData): Promise<Eta
 }
 
 /** Délivrer : la décision s'applique au référentiel et le circuit avance. */
+// Champs des formulaires « Délivrer » (licences, essais, lots, textes).
+const CHAMPS_DECISION = [
+  "le", "nom", "categorie", "adresse", "commune", "departement", "responsable", "qualite", "conditions", "motif", "motif_ecart",
+  "titre", "titre_public", "phase", "produit", "pathologie", "participants", "sites", "investigateur", "fin_prevue",
+  "essai", "objet", "termine_le", "resultats",
+  "lot", "fabrique_le", "perime_le", "doses",
+  "nature", "reference", "resume", "domaine", "signe_le", "diffusion", "abroge",
+] as const;
+
 export async function deciderDemarcheAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
   const c = await contexte();
   if (!c) return { erreur: HORS_SESSION, n: Date.now(), valeurs: valeursSaisies(fd) };
   const numero = texte(fd, "numero");
   const brut: Record<string, unknown> = { retenues: fd.getAll("retenues").map(String) };
-  for (const k of ["le", "nom", "categorie", "adresse", "commune", "departement", "responsable", "qualite", "conditions", "motif", "motif_ecart"]) {
+  for (const k of CHAMPS_DECISION) {
     if (fd.has(k)) brut[k] = texte(fd, k);
   }
   try {

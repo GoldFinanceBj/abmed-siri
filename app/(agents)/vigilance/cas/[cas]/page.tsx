@@ -17,7 +17,7 @@ import { Icone } from "@/composants/icones";
 import { Geste } from "@/composants/inspection/suites";
 import { ComiteCas } from "@/composants/vigilance/comite-cas";
 import { EvaluationCas } from "@/composants/vigilance/evaluation-cas";
-import { exigerCompte, peutOuvrirSignal, peutRattacherCas, peutTrierCas } from "@/lib/autorisation";
+import { exigerCompte, peutOuvrirSignal, peutRattacherCas, peutTrierCas, peutVoirFonction } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { Introuvable } from "@/lib/erreurs";
 import { aujourdhui, formatDate, formatHorodatage } from "@/lib/format";
@@ -46,6 +46,8 @@ import {
 import { articles } from "@/modules/homologation/commission-regles";
 import { comiteDuCas } from "@/modules/vigilance/comites";
 import { e2bDuCas, LIBELLES_RESULTAT, lienMessage } from "@/modules/vigilance/e2b";
+import { essaiDuCas } from "@/modules/demarches/essais";
+import { LIBELLES_STATUT_ESSAI } from "@/modules/demarches/essais-regles";
 import { signauxDuCas } from "@/modules/vigilance/signaux";
 import { LIBELLES_ETAT_SIGNAL, slugSignal, TAG_ETAT_SIGNAL } from "@/modules/vigilance/signaux-regles";
 import { empecheClore, LIBELLES_ATTENTE, LIBELLES_HYPOTHESE, type Hypothese } from "@/modules/vigilance/comites-regles";
@@ -257,6 +259,8 @@ export default async function Cas({ params, searchParams }: { params: Promise<{ 
   const k = await comiteDuCas(sql, compte, f, jour);
   const signaux = await signauxDuCas(sql, compte, f.id);
   const e2b = await e2bDuCas(sql, compte, f.id);
+  // Événement indésirable grave survenu dans un essai clinique (rattaché depuis le registre des essais).
+  const essai = await essaiDuCas(sql, f.id);
   const rattachable = Boolean(f.validele) && peutRattacherCas(compte, f.evaluateurId);
   const ouvrirSignal = Boolean(f.validele) && peutOuvrirSignal(compte);
   const empeche = empecheClore({ investigation: Boolean(k.etat.investigation), saisine: Boolean(k.etat.saisine) });
@@ -280,6 +284,19 @@ export default async function Cas({ params, searchParams }: { params: Promise<{ 
             {f.effet} · {LIBELLES_DECLARANT[f.declarant]}
             {f.organisation ? ` (${f.organisation})` : ""} · reçu le {quand(f.recuLe)}, {LIBELLES_CANAL_CAS[f.canal].toLowerCase()}
           </p>
+          {essai ? (
+            <p className="v-help">
+              Survenu dans l&apos;essai{" "}
+              {peutVoirFonction(compte, "ct") ? (
+                <Link className="lien nw" href={`/dossiers/${essai.dossier}`}>
+                  {essai.numero}
+                </Link>
+              ) : (
+                <span className="nw">{essai.numero}</span>
+              )}{" "}
+              · {essai.titre} ({LIBELLES_STATUT_ESSAI[essai.statut].toLowerCase()})
+            </p>
+          ) : null}
         </div>
         <div className="mis-etat">
           <span className={`v-tag ${grave ? "t-alerte" : "t-neutre"}`}>{grave ? "Grave" : "Non grave"}{f.grave === null ? " (déclaré)" : ""}</span>

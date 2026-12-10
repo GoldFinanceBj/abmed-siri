@@ -582,6 +582,7 @@ td.t-fin{width:36px;text-align:right}
 .deux>.g{flex:3 1 520px}.deux>.d{flex:2 1 300px;display:grid;gap:18px}
 .sec{margin-bottom:24px}
 .sec-h{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.fn-sec{margin-top:32px}
 .sec-h h2{display:flex;align-items:center;gap:8px;font:500 21px/1.2 var(--serif);letter-spacing:-.015em;margin:0}
 .sec-h h2 .ic{color:var(--brass)}
 .boite{padding:18px}

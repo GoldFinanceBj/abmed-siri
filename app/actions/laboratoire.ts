@@ -14,6 +14,7 @@ import {
   ajouterPrelevement,
   confierAnalyse,
   confierPrelevement,
+  demanderAnalyseLot,
   inscrireResultat,
   rangerEchantillons,
   rendreResultat,
@@ -149,6 +150,22 @@ export async function rendreResultatAction(_: EtatForm, fd: FormData): Promise<E
     return refus(e, fd);
   }
   redirect(`${page(numero)}?fait=resultat_rendu`);
+}
+
+// ── Libération d'un lot : l'analyse demandée au laboratoire ────────────
+
+export async function demanderAnalyseLotAction(_: EtatForm, fd: FormData): Promise<EtatForm> {
+  const c = await contexte();
+  if (!c) return { erreur: HORS_SESSION, n: Date.now(), valeurs: valeursSaisies(fd) };
+  const numero = texte(fd, "numero");
+  let analyse: string;
+  try {
+    analyse = await demanderAnalyseLot(c, numero, lire(fd, ["essais", "echantillons"]));
+  } catch (e) {
+    return refus(e, fd);
+  }
+  revalidatePath(page(numero));
+  return { ok: `Analyse du lot demandée au laboratoire : ${analyse}. Son résultat rendu fera avancer ce dossier.`, n: Date.now() };
 }
 
 // ── Portail du laboratoire partenaire ──────────────────────────────────

@@ -656,6 +656,15 @@ export function peutOuvrirDemarche(c: Compte, f: FonctionDemarche): boolean {
   return c.espace === "agents" && peut(c, droitDeFonction(f, "ouvrir"));
 }
 
+/**
+ * Tenir le registre des essais cliniques (lot 6, #6d) : suspendre, reprendre
+ * ou retirer un essai, rattacher ses événements indésirables graves (cas de
+ * vigilance) ou les détacher. La lecture du registre suit celle de la fonction.
+ */
+export function peutTenirRegistreEssais(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "essais.registre");
+}
+
 /** Régler les types de démarches des six fonctions (Paramétrage → Démarches). */
 export function peutParametrerDemarches(c: Compte): boolean {
   return c.espace === "agents" && peut(c, "parametrage.demarches");

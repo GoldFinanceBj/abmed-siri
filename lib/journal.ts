@@ -38,6 +38,7 @@ export type Action =
   | "reprise"
   | "support"
   | "demarche"
+  | "essai"
   | "adoption"
   | "registre"
   | "export";
@@ -77,6 +78,8 @@ export const LIBELLES_ACTION: Record<string, string> = {
   interface: "Interfaces (connecteurs, jetons)",
   reprise: "Reprise des données (stock d'AMM, établissements)",
   support: "Support (demandes, engagements de service, campagnes de satisfaction)",
+  demarche: "Démarches des autres fonctions (licences, marché, laboratoire, essais, lots, textes)",
+  essai: "Essais cliniques (registre, événements indésirables graves)",
   adoption: "Adoption (fin du papier, volumes traités hors SIRI)",
   registre: "Registre des traitements de données personnelles",
   export: "Export",

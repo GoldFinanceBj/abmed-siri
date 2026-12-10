@@ -1,7 +1,8 @@
 import "server-only";
 import { notFound } from "next/navigation";
 import { Coquille } from "@/composants/coquille";
-import { EncartAnalyse, EncartCampagne } from "@/composants/demarches/laboratoire";
+import { EncartEssai } from "@/composants/demarches/essai";
+import { EncartAnalyse, EncartCampagne, EncartLot } from "@/composants/demarches/laboratoire";
 import { EncartDemarche } from "@/composants/demarches/encart";
 import { FicheDossier, type Vue } from "@/composants/dossier/fiche";
 import { champsDuType, listesDuType } from "@/composants/homologation/champs";
@@ -15,7 +16,8 @@ import { aujourdhui } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { feriesDuPays } from "@/modules/circuits/corbeille";
 import { decisionDeLaDemarche } from "@/modules/demarches/decisions";
-import { analyseDeLaDemarche, campagneDeLaDemarche } from "@/modules/demarches/laboratoire";
+import { essaiDeLaDemarche } from "@/modules/demarches/essais";
+import { analyseDeLaDemarche, campagneDeLaDemarche, lotDeLaDemarche } from "@/modules/demarches/laboratoire";
 import { demarcheDeLaFiche } from "@/modules/demarches/demarches";
 import { ECRANS } from "@/modules/demarches/regles";
 import { libellesModeles } from "@/modules/documents/documents";
@@ -80,6 +82,10 @@ export async function PageDossier({ vue, numero, onglet, fait }: { vue: Vue; num
     demarche && vue === "agent"
       ? await Promise.all([campagneDeLaDemarche(sql, compte, demarche), analyseDeLaDemarche(sql, compte, demarche, jour)])
       : [null, null];
+  // Essais cliniques et libération des lots : l'essai du dossier (registre), l'analyse du lot.
+  const [essai, lot] = demarche
+    ? await Promise.all([essaiDeLaDemarche(sql, compte, demarche), vue === "agent" ? lotDeLaDemarche(sql, compte, demarche, jour) : null])
+    : [null, null];
   const etablissements = campagne?.saisie
     ? (await sql<{ id: string; nom: string; commune: string | null }[]>`
         select id, nom, commune from etablissement where statut <> 'ferme' order by nom limit 2000`).map((x) => ({
@@ -128,6 +134,8 @@ export async function PageDossier({ vue, numero, onglet, fait }: { vue: Vue; num
               /> : null}
             {campagne ? <EncartCampagne numero={fiche.numero} c={campagne} etablissements={etablissements} /> : null}
             {analyse ? <EncartAnalyse numero={fiche.numero} a={analyse} pays={infos} /> : null}
+            {essai ? <EncartEssai numero={fiche.numero} e={essai} agent={vue === "agent"} pays={infos} /> : null}
+            {lot ? <EncartLot numero={fiche.numero} l={lot} /> : null}
             {demande ? <EncartDemande e={demande} fuseau={infos.fuseau} quittance={peutEnregistrerQuittance(compte, fiche.portee)} /> : null}
             {psur ? <EncartPsur e={psur} numero={fiche.numero} jour={jour} fuseau={infos.fuseau} fait={fait === "psur"} /> : null}
             {instruction ? (

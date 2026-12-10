@@ -8,15 +8,21 @@ import { base } from "@/lib/base";
 import { aujourdhui, formatDate } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { feriesDuPays } from "@/modules/circuits/corbeille";
+import { NATURES_TEXTE } from "@/modules/demarches/decision-regles";
 import { resumeFonction } from "@/modules/demarches/demarches";
+import { registreEssais } from "@/modules/demarches/essais";
+import { LIBELLES_STATUT_ESSAI, TONS_STATUT_ESSAI } from "@/modules/demarches/essais-regles";
 import { echantillotheque, type LigneEchantillotheque } from "@/modules/demarches/laboratoire";
+import { lotsLiberes, repertoireTextes } from "@/modules/demarches/registres";
 import { ECRANS, fonctionDuSlug } from "@/modules/demarches/regles";
 import { dossiersVisibles, type FiltreDossiers } from "@/modules/dossiers/liste";
 
 // Écran d'une des six autres fonctions (licences, marché, laboratoire,
 // essais, lots, système réglementaire) : compteurs, dossiers de la fonction,
 // ouverture d'une démarche pour qui en tient le droit. Hors de ses droits,
-// la fonction n'existe pas (404). Le laboratoire y ajoute l'échantillothèque.
+// la fonction n'existe pas (404). Le laboratoire y ajoute l'échantillothèque ;
+// les essais, leur registre ; les lots, les lots libérés ; le système
+// réglementaire, le répertoire des textes.
 
 const TONS: Record<LigneEchantillotheque["ton"], string> = { ok: "t-fait", crit: "t-alerte", warn: "t-warn", info: "t-cours", neutre: "t-neutre" };
 
@@ -35,12 +41,16 @@ export default async function Fonction({ params, searchParams }: { params: Promi
   const sql = base(pays);
   const filtre: FiltreDossiers = (await searchParams).f === "termines" ? "termines" : "en_cours";
   const jour = aujourdhui(new Date(), infos.fuseau);
-  const [resume, liste, feries, echantillons] = await Promise.all([
+  const [resume, liste, feries, echantillons, essais, lots, textes] = await Promise.all([
     resumeFonction(sql, compte, f),
     dossiersVisibles(sql, compte, filtre, 300, f),
     feriesDuPays(sql),
     f === "lt" ? echantillotheque(sql, compte) : null,
+    f === "ct" ? registreEssais(sql, compte) : null,
+    f === "lr" ? lotsLiberes(sql, compte) : null,
+    f === "nrs" ? repertoireTextes(sql, compte) : null,
   ]);
+  const pluriel = (n: number, un: string, plusieurs: string) => `${n} ${n > 1 ? plusieurs : un}`;
   const r = resume ?? { enCours: 0, aDeposer: 0, terminees30j: 0 };
   const kpis: [string, number, string, NomIcone][] = [
     ["En cours", r.enCours, "dossiers dans leur circuit", "flux"],
@@ -100,7 +110,7 @@ export default async function Fonction({ params, searchParams }: { params: Promi
         </div>
       )}
       {echantillons ? (
-        <section className="sec" id="echantillotheque">
+        <section className="sec fn-sec" id="echantillotheque">
           <div className="sec-h">
             <h2>Échantillothèque</h2>
             <span className="v-help">{echantillons.length ? `${echantillons.length} échantillon${echantillons.length > 1 ? "s" : ""} tenu${echantillons.length > 1 ? "s" : ""} par l'agence` : ""}</span>
@@ -146,6 +156,187 @@ export default async function Fonction({ params, searchParams }: { params: Promi
               <Icone n="echantillons" s={28} w={2} />
               <b>Aucun échantillon</b>
               <span className="v-help">Les échantillons des demandes d&apos;analyse et ceux reçus à l&apos;homologation apparaîtront ici, avec leur emplacement.</span>
+            </div>
+          )}
+        </section>
+      ) : null}
+      {essais ? (
+        <section className="sec fn-sec" id="registre">
+          <div className="sec-h">
+            <h2>Registre des essais</h2>
+            <span className="v-help">
+              {essais.length ? `${pluriel(essais.length, "essai inscrit", "essais inscrits")} · ` : ""}
+              <Link className="lien" href="/essais">
+                Registre public
+              </Link>
+            </span>
+          </div>
+          {essais.length ? (
+            <div className="v-card tab-w">
+              <table className="t">
+                <thead>
+                  <tr>
+                    <th scope="col">Essai</th>
+                    <th scope="col">Promoteur</th>
+                    <th scope="col">Phase</th>
+                    <th scope="col">Autorisé le</th>
+                    <th scope="col">EIG</th>
+                    <th scope="col">État</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {essais.map((x) => (
+                    <tr key={x.id}>
+                      <td>
+                        <Link className="t-lien" href={`/dossiers/${x.dossier}`}>
+                          <b>{x.titre}</b>
+                        </Link>
+                        <div className="v-help">
+                          {x.numero}
+                          {x.urgence ? " · autorisation en urgence" : ""}
+                          {x.finPrevue ? ` · fin prévue le ${formatDate(x.finPrevue)}` : ""}
+                        </div>
+                      </td>
+                      <td data-l="Promoteur">{x.promoteur}</td>
+                      <td className="nw" data-l="Phase">
+                        {x.phase}
+                      </td>
+                      <td className="nw" data-l="Autorisé le">
+                        {formatDate(x.autoriseLe)}
+                      </td>
+                      <td data-l="EIG">{x.eig ? <span className="v-tag t-alerte">{x.eig}</span> : "—"}</td>
+                      <td data-l="État">
+                        <span className={`v-tag ${TONS_STATUT_ESSAI[x.statut]}`}>{LIBELLES_STATUT_ESSAI[x.statut]}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="vide-c">
+              <Icone n={e.icone} s={28} w={2} />
+              <b>Aucun essai au registre</b>
+              <span className="v-help">Un essai s&apos;inscrit au registre quand son autorisation est délivrée.</span>
+            </div>
+          )}
+        </section>
+      ) : null}
+      {lots ? (
+        <section className="sec fn-sec" id="lots">
+          <div className="sec-h">
+            <h2>Lots libérés</h2>
+            <span className="v-help">{lots.length ? pluriel(lots.length, "certificat", "certificats") : ""}</span>
+          </div>
+          {lots.length ? (
+            <div className="v-card tab-w">
+              <table className="t">
+                <thead>
+                  <tr>
+                    <th scope="col">Lot</th>
+                    <th scope="col">Demandeur</th>
+                    <th scope="col">Libéré le</th>
+                    <th scope="col">Péremption</th>
+                    <th scope="col">Fondement</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lots.map((x) => (
+                    <tr key={x.certificat}>
+                      <td>
+                        <Link className="t-lien" href={`/dossiers/${x.dossier}`}>
+                          <b>{x.produit}</b>
+                        </Link>
+                        <div className="v-help">
+                          Lot {x.lot} · {x.certificat}
+                          {x.doses ? ` · ${x.doses.toLocaleString("fr-FR")} doses` : ""}
+                        </div>
+                      </td>
+                      <td data-l="Demandeur">{x.demandeur ?? "—"}</td>
+                      <td className="nw" data-l="Libéré le">
+                        {formatDate(x.libereLe)}
+                      </td>
+                      <td className="nw" data-l="Péremption">
+                        {formatDate(x.perimeLe)}
+                      </td>
+                      <td data-l="Fondement">
+                        <span className={`v-tag ${x.apresAnalyse ? "t-fait" : "t-neutre"}`}>{x.apresAnalyse ? "Analyse au laboratoire" : "Protocole résumé"}</span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="vide-c">
+              <Icone n={e.icone} s={28} w={2} />
+              <b>Aucun lot libéré</b>
+              <span className="v-help">Chaque certificat de libération délivré s&apos;inscrit ici, avec le lot et son fondement.</span>
+            </div>
+          )}
+        </section>
+      ) : null}
+      {textes ? (
+        <section className="sec fn-sec" id="textes">
+          <div className="sec-h">
+            <h2>Textes et décisions publiés</h2>
+            <span className="v-help">
+              {textes.length ? `${pluriel(textes.length, "texte", "textes")} · ` : ""}
+              <Link className="lien" href="/textes">
+                Répertoire public
+              </Link>
+            </span>
+          </div>
+          {textes.length ? (
+            <div className="v-card tab-w">
+              <table className="t">
+                <thead>
+                  <tr>
+                    <th scope="col">Texte</th>
+                    <th scope="col">Nature</th>
+                    <th scope="col">Publié le</th>
+                    <th scope="col">Diffusion</th>
+                    <th scope="col">État</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {textes.map((x) => (
+                    <tr key={x.reference}>
+                      <td>
+                        <Link className="t-lien" href={`/dossiers/${x.dossier}`}>
+                          <b>{x.titre}</b>
+                        </Link>
+                        <div className="v-help">
+                          {x.reference}
+                          {x.abroge ? ` · abroge ${x.abroge}` : ""}
+                        </div>
+                      </td>
+                      <td data-l="Nature">{NATURES_TEXTE[x.nature]}</td>
+                      <td className="nw" data-l="Publié le">
+                        {formatDate(x.publieLe)}
+                      </td>
+                      <td data-l="Diffusion">
+                        <span className={`v-tag ${x.diffusion === "publique" ? "t-cours" : "t-reserve"}`}>{x.diffusion === "publique" ? "Publique" : "Interne"}</span>
+                      </td>
+                      <td data-l="État">
+                        {x.abrogeLe ? (
+                          <span className="v-tag t-neutre" title={x.abrogePar ? `Abrogé par ${x.abrogePar}` : undefined}>
+                            Abrogé le {formatDate(x.abrogeLe)}
+                          </span>
+                        ) : (
+                          <span className="v-tag t-fait">En vigueur</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="vide-c">
+              <Icone n={e.icone} s={28} w={2} />
+              <b>Aucun texte publié</b>
+              <span className="v-help">Chaque texte publié par une démarche du système réglementaire s&apos;inscrit ici, en vigueur ou abrogé.</span>
             </div>
           )}
         </section>

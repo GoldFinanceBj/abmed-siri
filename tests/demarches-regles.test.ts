@@ -186,7 +186,7 @@ describe("Décision favorable (LI)", () => {
 
   it("importation : au moins un produit retenu, tous de la démarche, motif si et seulement si un produit est écarté", () => {
     const lignes = [id(1), id(2)];
-    const r = (retenues: string[], motif_ecart = "") => controlerDecision("autorisation_importation", { le: AUJ, retenues, motif_ecart }, AUJ, lignes);
+    const r = (retenues: string[], motif_ecart = "") => controlerDecision("autorisation_importation", { le: AUJ, retenues, motif_ecart }, AUJ, { lignes });
     expect(r([])).toMatchObject({ ok: false, erreurs: { retenues: expect.stringMatching(/au moins un/) } });
     expect(r([id(3)])).toMatchObject({ ok: false, erreurs: { retenues: expect.stringMatching(/n'appartient pas/) } });
     expect(r([id(1)])).toMatchObject({ ok: false, erreurs: { motif_ecart: expect.stringMatching(/pourquoi/) } });
@@ -202,7 +202,7 @@ describe("Décision favorable (LI)", () => {
     // Une date de fermeture future ne peut pas être la date d'effet : aujourd'hui.
     expect(valeursProposees("fermeture_etablissement", f, AUJ).le).toBe(AUJ);
     expect(valeursProposees("fermeture_etablissement", { date: "2026-12-01" }, AUJ).le).toBe("2026-12-01");
-    expect(valeursProposees("autorisation_importation", {}, AUJ, [{ id: id(1), conforme: true }, { id: id(2), conforme: false }]).retenues).toEqual([id(1)]);
+    expect(valeursProposees("autorisation_importation", {}, AUJ, { lignes: [{ id: id(1), conforme: true }, { id: id(2), conforme: false }] }).retenues).toEqual([id(1)]);
   });
 
   it("terme : veille de la date anniversaire, ou aucun", () => {

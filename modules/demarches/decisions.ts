@@ -8,6 +8,7 @@ import { franchirTx } from "@/modules/circuits/moteur";
 import {
   controlerDecision,
   etatLigne,
+  NATURES_TEXTE,
   schemaLigne,
   terme,
   valeursProposees,
@@ -16,7 +17,7 @@ import {
   type ValeursDecision,
 } from "@/modules/demarches/decision-regles";
 import { etatDemarche, type Contexte, type EtatDemarche } from "@/modules/demarches/demarches";
-import { acteDuType, DECLENCHEUR_DECISION, effetApplique, type EffetApplique } from "@/modules/demarches/regles";
+import { acteDuType, DECLENCHEUR_DECISION, effetApplique, LIBELLES_PARTIE, partiesExigees, type EffetApplique, type Partie } from "@/modules/demarches/regles";
 import { chargerFiche, ouverteDe, type Fiche } from "@/modules/dossiers/fiche";
 import { numeroAutorisation } from "@/modules/homologation/actes-regles";
 
@@ -32,6 +33,13 @@ import { numeroAutorisation } from "@/modules/homologation/actes-regles";
 // Autorisation d'importation : le demandeur déclare ses produits avant le
 // dépôt ; chaque ligne est rapprochée d'une AMM du référentiel, et l'agent
 // retient ou écarte chaque ligne en délivrant.
+//
+// Essais cliniques (#6d) : l'autorisation, ordinaire ou en urgence, inscrit
+// l'essai au registre ; une modification substantielle ou le rapport final
+// (essai terminé et archivé) s'inscrivent dans son histoire. Libération de
+// lots (#6e) : le certificat s'inscrit, une fois par lot, et pas contre une
+// analyse non conforme ou attendue. Système réglementaire (#6f) : le texte
+// s'inscrit au répertoire, et abroge au besoin un texte en vigueur.
 
 type Tx = postgres.TransactionSql<{ dateSeule: string }>;
 type Executeur = Sql | Tx;
@@ -59,6 +67,10 @@ export type DecisionPrise = {
   details: Record<string, unknown>;
 };
 
+export type Choix = { code: string; libelle: string };
+
+export type AnalyseDuLot = { numero: string; resultat: "conforme" | "non_conforme" | "impossible" | null; rendue: boolean };
+
 export type EtatDecision = {
   effet: EffetApplique;
   acte: ReturnType<typeof acteDuType>;
@@ -67,6 +79,10 @@ export type EtatDecision = {
   possible: { action: string; libelle: string; etape: string; valeurs: ValeursDecision } | null;
   /** Produits à importer (autorisation d'importation), sinon null. */
   lignes: LigneImport[] | null;
+  /** Ce que l'agent choisit : essai en cours du promoteur (modification, rapport final), texte abrogé. */
+  choix: { essais: Choix[]; textes: Choix[] };
+  /** Analyses demandées au laboratoire pour ce lot (libération), sinon null. */
+  analyses: AnalyseDuLot[] | null;
 };
 
 // ── Lecture ─────────────────────────────────────────────────────────────
@@ -125,6 +141,42 @@ async function lirePrise(sql: Executeur, dossierId: string): Promise<DecisionPri
   };
 }
 
+const EFFETS_ESSAI_EXISTANT = new Set<EffetApplique>(["modification_essai", "rapport_final_essai"]);
+
+/** Les essais en cours (ou suspendus) d'un promoteur : ceux qu'une modification ou un rapport final peut viser. */
+async function essaisDuPromoteur(sql: Executeur, organisationId: string | null): Promise<{ id: string; numero: string; titre: string }[]> {
+  if (!organisationId) return [];
+  return sql<{ id: string; numero: string; titre: string }[]>`
+    select id, numero, titre from essai_clinique
+    where promoteur_id = ${organisationId} and statut in ('en_cours', 'suspendu')
+    order by numero`;
+}
+
+/** Les textes en vigueur (non abrogés) : ceux qu'un nouveau texte peut abroger. */
+async function textesEnVigueur(sql: Executeur): Promise<{ id: string; nature: string; reference: string; titre: string }[]> {
+  return sql<{ id: string; nature: string; reference: string; titre: string }[]>`
+    select id, nature, reference, titre from texte_reglementaire
+    where abroge_par_id is null
+    order by publie_le desc, reference
+    limit 500`;
+}
+
+/** Les analyses demandées au laboratoire pour un dossier (libération d'un lot), hors demandes abandonnées. */
+async function analysesDuLot(sql: Executeur, dossierId: string): Promise<AnalyseDuLot[]> {
+  const l = await sql<{ numero: string; resultat: AnalyseDuLot["resultat"]; rendu_le: Date | null }[]>`
+    select d.numero, a.resultat, a.rendu_le
+    from analyse_laboratoire a join dossier d on d.id = a.dossier_id
+    where a.origine_id = ${dossierId} and d.statut <> 'abandonne'
+    order by a.cree_le`;
+  return l.map((a) => ({ numero: a.numero, resultat: a.resultat, rendue: a.rendu_le !== null }));
+}
+
+/** Ce que l'ouverture a précisé : l'objet du dossier, sans le libellé du type (« Libellé — précision »). */
+function precisionDe(e: EtatDemarche): string | null {
+  const prefixe = `${e.type.libelle} — `;
+  return e.fiche.objet.startsWith(prefixe) ? e.fiche.objet.slice(prefixe.length) : null;
+}
+
 /** La suite que la décision fait franchir depuis l'étape ouverte, si le compte tient cette étape. */
 function suiteDecision(c: Compte, f: Fiche): { action: string; libelle: string; etape: string } | null {
   if (f.statut !== "en_cours" || !f.ouverte || c.espace !== "agents") return null;
@@ -137,17 +189,29 @@ function suiteDecision(c: Compte, f: Fiche): { action: string; libelle: string; 
 export async function decisionDeLaDemarche(sql: Sql, c: Compte, e: EtatDemarche, jour: string): Promise<EtatDecision | null> {
   const effet = e.type.effet;
   if (!effetApplique(effet)) return null;
-  const [prise, lignes] = await Promise.all([
+  const [prise, lignes, analyses] = await Promise.all([
     lirePrise(sql, e.dossierId),
     effet === "autorisation_importation" ? lireLignes(sql, e.dossierId, jour) : Promise.resolve(null),
+    effet === "liberation_lot" ? analysesDuLot(sql, e.dossierId) : Promise.resolve(null),
   ]);
   const suite = prise ? null : suiteDecision(c, e.fiche);
+  const [essais, textes] = await Promise.all([
+    suite && EFFETS_ESSAI_EXISTANT.has(effet) ? essaisDuPromoteur(sql, e.organisation?.id ?? null) : Promise.resolve([]),
+    suite && effet === "texte_reglementaire" ? textesEnVigueur(sql) : Promise.resolve([]),
+  ]);
   return {
     effet,
     acte: acteDuType(e.type),
     prise,
-    possible: suite ? { ...suite, valeurs: valeursProposees(effet, e.formulaire, jour, lignes ?? []) } : null,
+    possible: suite
+      ? { ...suite, valeurs: valeursProposees(effet, e.formulaire, jour, { lignes: lignes ?? [], essais, precision: precisionDe(e) }) }
+      : null,
     lignes,
+    choix: {
+      essais: essais.map((x) => ({ code: x.id, libelle: `${x.numero} — ${x.titre}`.slice(0, 160) })),
+      textes: textes.map((x) => ({ code: x.id, libelle: `${NATURES_TEXTE[x.nature as keyof typeof NATURES_TEXTE] ?? x.nature} ${x.reference} — ${x.titre}`.slice(0, 160) })),
+    },
+    analyses,
   };
 }
 
@@ -216,8 +280,12 @@ export async function retirerLigne(ctx: Contexte, numero: string, ligneId: strin
 type Delivrance = { autorisationId: string | null; etablissementId: string | null; details: Record<string, unknown>; vies: Vie[] };
 type Vie = { autorisationId: string; nature: "delivrance" | "retrait"; statut: "valide" | "retiree"; expireLe: string | null; details: Record<string, unknown>; motif?: string | null };
 
-/** Le numéro suivant d'une autorisation délivrée par SIRI, pour ce sigle et cette année. */
-async function numeroSuivant(tx: Tx, pays: string, nature: string, sigle: string, le: string): Promise<string> {
+/**
+ * Le numéro suivant de ce que délivre SIRI (autorisation, essai, certificat
+ * de libération), pour ce sigle et cette année : PAYS-SIGLE-AAAA-NNNN.
+ * `pris` dit si un numéro est déjà porté (repris d'un stock, par exemple).
+ */
+async function numeroSuivant(tx: Tx, pays: string, sigle: string, le: string, pris: (n: string) => Promise<boolean>): Promise<string> {
   const annee = Number(le.slice(0, 4));
   for (let i = 0; i < 50; i++) {
     const [c] = await tx<{ dernier: number }[]>`
@@ -225,10 +293,9 @@ async function numeroSuivant(tx: Tx, pays: string, nature: string, sigle: string
       on conflict (sigle, annee) do update set dernier = compteur_autorisation.dernier + 1
       returning dernier`;
     const n = numeroAutorisation(pays, sigle, annee, c!.dernier);
-    const [pris] = await tx`select 1 from autorisation where type = ${nature} and numero = ${n}`;
-    if (!pris) return n;
+    if (!(await pris(n))) return n;
   }
-  throw new Error("Numérotation des autorisations : cinquante numéros déjà pris d'affilée.");
+  throw new Error("Numérotation : cinquante numéros déjà pris d'affilée.");
 }
 
 /** Retire les autorisations en vigueur d'un établissement, d'une nature (remplacées ou établissement fermé). */
@@ -250,7 +317,7 @@ async function appliquer(
   const acte = acteDuType(e.type);
   const delivrer = async (o: { organisationId: string | null; etablissementId: string | null; conditions: string | null }) => {
     if (!acte) throw new Error(`L'effet ${effet} ne dit pas ce qu'il délivre.`);
-    const numero = await numeroSuivant(tx, ctx.compte.pays, acte.nature, acte.sigle, d.le);
+    const numero = await numeroSuivant(tx, ctx.compte.pays, acte.sigle, d.le, async (n) => (await tx`select 1 from autorisation where type = ${acte.nature} and numero = ${n}`).length > 0);
     const expire = terme(d.le, acte.validite_mois);
     const [a] = await tx<{ id: string }[]>`
       insert into autorisation (type, numero, organisation_id, etablissement_id, statut, delivree_le, expire_le, conditions,
@@ -358,7 +425,122 @@ async function appliquer(
         vies: [ai.vie],
       };
     }
+    case "autorisation_essai":
+    case "essai_urgence": {
+      const x = d as DecisionArretee<"autorisation_essai">;
+      const urgence = effet === "essai_urgence";
+      const numero = await numeroSuivant(tx, ctx.compte.pays, SIGLE_ESSAI, x.le, async (n) => (await tx`select 1 from essai_clinique where numero = ${n}`).length > 0);
+      const [essai] = await tx<{ id: string }[]>`
+        insert into essai_clinique (numero, dossier_id, urgence, promoteur_id, titre, titre_public, phase, produit, pathologie,
+                                    participants, sites, investigateur, autorise_le, fin_prevue, conditions, cree_par)
+        values (${numero}, ${e.dossierId}, ${urgence}, ${organisationId}, ${x.titre}, ${x.titre_public}, ${x.phase}, ${x.produit},
+                ${x.pathologie}, ${x.participants}, ${x.sites}, ${x.investigateur}, ${x.le}, ${x.fin_prevue}, ${x.conditions}, ${ctx.compte.id})
+        returning id`;
+      await tx`
+        insert into evenement_essai (essai_id, nature, le, dossier_id, details, cree_par)
+        values (${essai!.id}, 'autorisation', ${x.le}, ${e.dossierId}, ${tx.json({ urgence, phase: x.phase })}, ${ctx.compte.id})`;
+      return { autorisationId: null, etablissementId: null, details: { essai: numero, titre: x.titre, phase: x.phase, urgence }, vies: [] };
+    }
+    case "modification_essai": {
+      const x = d as DecisionArretee<"modification_essai">;
+      const avant = await essaiEnCours(tx, x.essai, organisationId);
+      const apres = {
+        sites: x.sites ?? avant.sites,
+        participants: x.participants ?? avant.participants,
+        fin_prevue: x.fin_prevue ?? avant.fin_prevue,
+      };
+      if (avant.urgence && !apres.fin_prevue) throw new ErreurMetier("Un essai autorisé en urgence garde un terme.");
+      const change = (k: keyof typeof apres) => apres[k] !== avant[k];
+      const champs = (["sites", "participants", "fin_prevue"] as const).filter(change);
+      await tx`update essai_clinique set sites = ${apres.sites}, participants = ${apres.participants}, fin_prevue = ${apres.fin_prevue} where id = ${avant.id}`;
+      const details = {
+        objet: x.objet,
+        ...(champs.length
+          ? { avant: Object.fromEntries(champs.map((k) => [k, avant[k]])), apres: Object.fromEntries(champs.map((k) => [k, apres[k]])) }
+          : {}),
+      };
+      await tx`
+        insert into evenement_essai (essai_id, nature, le, dossier_id, details, cree_par)
+        values (${avant.id}, 'modification', ${x.le}, ${e.dossierId}, ${tx.json(details as postgres.JSONValue)}, ${ctx.compte.id})`;
+      return { autorisationId: null, etablissementId: null, details: { essai: avant.numero, ...details }, vies: [] };
+    }
+    case "rapport_final_essai": {
+      const x = d as DecisionArretee<"rapport_final_essai">;
+      const avant = await essaiEnCours(tx, x.essai, organisationId);
+      if (x.termine_le < avant.autorise_le) throw new ErreurMetier("La fin de l'essai ne peut pas précéder son autorisation.");
+      await tx`
+        update essai_clinique set statut = 'termine', termine_le = ${x.termine_le}, resultats = ${x.resultats}, archive_le = ${x.le}
+        where id = ${avant.id}`;
+      await tx`
+        insert into evenement_essai (essai_id, nature, le, dossier_id, details, cree_par)
+        values (${avant.id}, 'rapport_final', ${x.le}, ${e.dossierId}, ${tx.json({ termine_le: x.termine_le, avant: avant.statut })}, ${ctx.compte.id})`;
+      return { autorisationId: null, etablissementId: null, details: { essai: avant.numero, termine_le: x.termine_le }, vies: [] };
+    }
+    case "liberation_lot": {
+      const x = d as DecisionArretee<"liberation_lot">;
+      const produitId = e.produit!.id;
+      const analyses = await analysesDuLot(tx, e.dossierId);
+      if (analyses.some((a) => a.resultat === "non_conforme")) throw new ErreurMetier("L'analyse de ce lot est non conforme : il ne se libère pas.");
+      if (analyses.some((a) => !a.rendue && a.resultat !== "impossible")) {
+        throw new ErreurMetier("Une analyse de ce lot est attendue du laboratoire : la libération attend son résultat.");
+      }
+      const [deja] = await tx<{ certificat: string }[]>`
+        select certificat from lot_libere where produit_id = ${produitId} and upper(btrim(lot)) = upper(btrim(${x.lot}))`;
+      if (deja) throw new ErreurMetier(`Ce lot est déjà libéré (certificat ${deja.certificat}).`);
+      const certificat = await numeroSuivant(tx, ctx.compte.pays, SIGLE_LIBERATION, x.le, async (n) => (await tx`select 1 from lot_libere where certificat = ${n}`).length > 0);
+      const apresAnalyse = analyses.some((a) => a.resultat === "conforme" && a.rendue);
+      await tx`
+        insert into lot_libere (certificat, dossier_id, produit_id, organisation_id, lot, fabrique_le, perime_le, doses, apres_analyse,
+                                libere_le, conditions, cree_par)
+        values (${certificat}, ${e.dossierId}, ${produitId}, ${organisationId}, ${x.lot}, ${x.fabrique_le}, ${x.perime_le}, ${x.doses},
+                ${apresAnalyse}, ${x.le}, ${x.conditions}, ${ctx.compte.id})`;
+      return {
+        autorisationId: null,
+        etablissementId: null,
+        details: { certificat, lot: x.lot, perime_le: x.perime_le, apres_analyse: apresAnalyse, ...(x.doses ? { doses: x.doses } : {}) },
+        vies: [],
+      };
+    }
+    case "texte_reglementaire": {
+      const x = d as DecisionArretee<"texte_reglementaire">;
+      const [deja] = await tx`select 1 from texte_reglementaire where nature = ${x.nature} and upper(btrim(reference)) = upper(btrim(${x.reference}))`;
+      if (deja) throw new ErreurMetier("Un texte de même nature porte déjà cette référence : la corriger.");
+      const abroge = x.abroge
+        ? (await tx<{ id: string; reference: string; abroge_par_id: string | null }[]>`
+            select id, reference, abroge_par_id from texte_reglementaire where id = ${x.abroge} for update`)[0]
+        : null;
+      if (x.abroge && (!abroge || abroge.abroge_par_id)) throw new ErreurMetier("Le texte abrogé n'est plus en vigueur : rechargez la page.");
+      const [t] = await tx<{ id: string }[]>`
+        insert into texte_reglementaire (dossier_id, nature, reference, titre, resume, domaine, signe_le, publie_le, diffusion, abroge_id, cree_par)
+        values (${e.dossierId}, ${x.nature}, ${x.reference}, ${x.titre}, ${x.resume}, ${x.domaine}, ${x.signe_le}, ${x.le}, ${x.diffusion},
+                ${abroge?.id ?? null}, ${ctx.compte.id})
+        returning id`;
+      if (abroge) await tx`update texte_reglementaire set abroge_par_id = ${t!.id}, abroge_le = ${x.le} where id = ${abroge.id}`;
+      return {
+        autorisationId: null,
+        etablissementId: null,
+        details: { reference: x.reference, nature: x.nature, diffusion: x.diffusion, ...(abroge ? { abroge: abroge.reference } : {}) },
+        vies: [],
+      };
+    }
   }
+}
+
+/** Sigles des numéros du registre des essais et des certificats de libération. */
+const SIGLE_ESSAI = "EC";
+const SIGLE_LIBERATION = "CL";
+
+/** L'essai visé, verrouillé : en cours ou suspendu, et du promoteur de la démarche. */
+async function essaiEnCours(tx: Tx, id: string, promoteurId: string | null) {
+  const [x] = await tx<{
+    id: string; numero: string; statut: string; urgence: boolean; promoteur_id: string; autorise_le: string;
+    sites: string; participants: number; fin_prevue: string | null;
+  }[]>`
+    select id, numero, statut, urgence, promoteur_id, autorise_le, sites, participants, fin_prevue
+    from essai_clinique where id = ${id} for update`;
+  if (!x || x.promoteur_id !== promoteurId) throw new ErreurMetier("Cet essai n'est pas un essai du promoteur : rechargez la page.");
+  if (!["en_cours", "suspendu"].includes(x.statut)) throw new ErreurMetier(`L'essai ${x.numero} est ${x.statut === "termine" ? "terminé" : "retiré"} : il ne change plus.`);
+  return x;
 }
 
 /**
@@ -380,16 +562,17 @@ export async function deciderDemarche(ctx: Contexte, numero: string, brut: Recor
     const [deja] = await tx`select 1 from decision_demarche where dossier_id = ${e.dossierId}`;
     if (deja) throw new ErreurMetier("La décision est déjà inscrite : rechargez la page.");
     if (!e.deposeeLe) throw new ErreurMetier("La démarche n'est pas déposée : elle ne se décide pas encore.");
-    if (["transfert_etablissement", "fermeture_etablissement", "licence_responsable"].includes(effet) && !e.etablissement) {
-      throw new ErreurMetier("La démarche ne désigne aucun établissement : la décision ne peut pas s'appliquer.");
+    for (const partie of Object.keys(partiesExigees(effet)) as Partie[]) {
+      if (!e[partie]) throw new ErreurMetier(`La démarche ne désigne pas ${LIBELLES_PARTIE[partie]} : la décision ne peut pas s'appliquer.`);
     }
-    if (["ouverture_etablissement", "autorisation_importation"].includes(effet) && !e.organisation) {
-      throw new ErreurMetier("La démarche ne désigne aucune organisation demanderesse : la décision ne peut pas s'appliquer.");
-    }
-    const lignes = effet === "autorisation_importation"
-      ? (await tx<{ id: string }[]>`select id from ligne_importation where dossier_id = ${e.dossierId}`).map((l) => l.id)
-      : [];
-    const r = controlerDecision(effet, brut, ctx.jour, lignes);
+    const [lignes, essais, textes] = await Promise.all([
+      effet === "autorisation_importation"
+        ? tx<{ id: string }[]>`select id from ligne_importation where dossier_id = ${e.dossierId}`.then((l) => l.map((x) => x.id))
+        : [],
+      EFFETS_ESSAI_EXISTANT.has(effet) ? essaisDuPromoteur(tx as Tx, e.organisation?.id ?? null).then((l) => l.map((x) => x.id)) : [],
+      effet === "texte_reglementaire" && brut.abroge ? textesEnVigueur(tx as Tx).then((l) => l.map((x) => x.id)) : [],
+    ]);
+    const r = controlerDecision(effet, brut, ctx.jour, { lignes, essais, textes });
     if (!r.ok) throw new ErreurMetier(Object.values(r.erreurs)[0]!);
 
     const a = await appliquer(tx as Tx, ctx, e, effet, r.decision);
@@ -423,6 +606,7 @@ export async function deciderDemarche(ctx: Contexte, numero: string, brut: Recor
       ...t.evenements,
     ];
     await journaliser(tx, evenements);
-    return { autorisation: typeof a.details.autorisation === "string" ? a.details.autorisation : null };
+    const ref = a.details.autorisation ?? a.details.essai ?? a.details.certificat ?? a.details.reference;
+    return { autorisation: typeof ref === "string" ? ref : null };
   });
 }

@@ -1020,6 +1020,8 @@ section.alq-levee{margin:0 0 14px}
 .alq-pub{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .alq-pub li{display:grid;gap:6px;padding:14px 16px;border:1px solid var(--line-2);border-left:4px solid var(--crit);border-radius:14px;min-width:0}
 .alq-pub li.levee{border-left-color:var(--ok)}
+.txt-pub li{border-left-color:var(--accent)}
+.txt-pub li.levee{border-left-color:var(--line)}
 .alq-pub b{font-size:16px}
 .alq-pub-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:2px}
 .alq-pub-h small{color:var(--ink-3)}

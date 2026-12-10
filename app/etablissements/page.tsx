@@ -116,7 +116,8 @@ export default async function Etablissements({ searchParams }: { searchParams: P
         {liste.length >= LIMITE ? <p className="v-help">Seuls les {LIMITE} premiers sont affichés : précisez la recherche.</p> : null}
         <p className="v-help">
           Consulté le {formatDate(jour)}. <Link href="/medicaments">Médicaments autorisés</Link> · <Link href="/alertes">Alertes produits</Link> ·{" "}
-          <Link href="/signaler">Signaler un problème</Link> · <Link href="/verifier">Vérifier une décision</Link>
+          <Link href="/essais">Essais cliniques</Link> · <Link href="/textes">Textes publiés</Link> · <Link href="/signaler">Signaler un problème</Link> ·{" "}
+          <Link href="/verifier">Vérifier une décision</Link>
         </p>
       </div>
     </main>

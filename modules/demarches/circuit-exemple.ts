@@ -6,7 +6,10 @@ import type { FonctionDemarche } from "@/modules/demarches/regles";
 // (ref:li, ref:mc, ref:ct) : point de départ d'un premier paramétrage
 // (Paramétrage → Circuits), à relire avec l'agence. Rôles génériques, délais
 // en hypothèse de travail. NRS, LT et LR restent à cartographier avec
-// l'ABMed : leurs circuits sont les plus simples qui tiennent.
+// l'ABMed : leurs circuits sont les plus simples qui tiennent. La décision
+// favorable (« Délivrer ») suit le déclencheur « decision_accordee » ; le
+// résultat rendu de l'analyse d'un lot, « analyse_conforme » ou
+// « analyse_non_conforme ».
 
 export const ROLES_DEMARCHES_EXEMPLE = [
   { code: "agent_licences", libelle: "Agent des licences et autorisations", profil: "agent" },
@@ -181,7 +184,33 @@ const ESSAI: Definition = {
     suite("evaluation", "autorisation", "evaluation_favorable", "Évaluation favorable", "facultatif"),
     suite("evaluation", "complements", "questions", "Questions au promoteur", "obligatoire"),
     suite("evaluation", "refuse", "evaluation_defavorable", "Évaluation défavorable", "obligatoire"),
-    suite("autorisation", "autorise", "autoriser", "Signer l'autorisation"),
+    suite("autorisation", "autorise", "autoriser", "Signer l'autorisation", "interdit", "decision_accordee"),
+    suite("autorisation", "refuse", "refuser", "Refuser", "obligatoire"),
+  ],
+};
+
+/** Autorisation d'essai en urgence (épidémie, urgence de santé publique) : instruction resserrée (CT). */
+const URGENCE: Definition = {
+  initiale: "soumission",
+  delai_global: jo(10),
+  etapes: [
+    demandeur("soumission", "Dépôt de la demande"),
+    agence("evaluation", "Évaluation accélérée (scientifique et éthique)", "agent_essais", jo(5), [2]),
+    demandeur("complements", "Réponses du promoteur", jc(5), [2]),
+    agence("autorisation", "Autorisation en urgence", "signataire", jo(2), [1]),
+    fin("autorise", "Essai autorisé en urgence"),
+    fin("refuse", "Demande refusée"),
+    ABANDONNEE,
+  ],
+  transitions: [
+    deposer("evaluation"),
+    abandonner("soumission"),
+    suite("evaluation", "autorisation", "evaluation_favorable", "Évaluation favorable", "facultatif"),
+    suite("evaluation", "complements", "questions", "Questions au promoteur", "obligatoire"),
+    suite("evaluation", "refuse", "evaluation_defavorable", "Évaluation défavorable", "obligatoire"),
+    suite("complements", "evaluation", "complements_deposes", "Réponses déposées"),
+    abandonner("complements"),
+    suite("autorisation", "autorise", "autoriser", "Signer l'autorisation en urgence", "interdit", "decision_accordee"),
     suite("autorisation", "refuse", "refuser", "Refuser", "obligatoire"),
   ],
 };
@@ -200,7 +229,7 @@ const RAPPORT_ESSAI: Definition = {
   transitions: [
     deposer("examen"),
     abandonner("soumission"),
-    suite("examen", "archive", "accepter", "Accepter le rapport"),
+    suite("examen", "archive", "accepter", "Accepter le rapport", "interdit", "decision_accordee"),
     suite("examen", "complements", "demander_complements", "Demander des compléments", "obligatoire"),
     suite("complements", "examen", "complements_deposes", "Compléments déposés"),
   ],
@@ -225,9 +254,11 @@ const LOT: Definition = {
     suite("revue", "certificat", "protocole_conforme", "Protocole conforme, sans analyse"),
     suite("revue", "analyse", "analyse_requise", "Analyse requise", "facultatif"),
     suite("revue", "refuse", "non_conforme", "Protocole non conforme", "obligatoire"),
-    suite("analyse", "certificat", "analyse_conforme", "Analyse conforme"),
-    suite("analyse", "refuse", "analyse_non_conforme", "Analyse non conforme", "obligatoire"),
-    suite("certificat", "libere", "signer", "Signer le certificat"),
+    suite("analyse", "certificat", "analyse_conforme", "Analyse conforme", "interdit", "analyse_conforme"),
+    suite("analyse", "refuse", "analyse_non_conforme", "Analyse non conforme", "interdit", "analyse_non_conforme"),
+    suite("analyse", "refuse", "refuser", "Refuser la libération", "obligatoire"),
+    suite("certificat", "libere", "signer", "Signer le certificat", "interdit", "decision_accordee"),
+    suite("certificat", "refuse", "refuser", "Refuser la libération", "obligatoire"),
   ],
 };
 
@@ -246,7 +277,7 @@ const TEXTE: Definition = {
     suite("redaction", "abandonne", "abandonner", "Abandonner le projet", "obligatoire"),
     suite("signature", "publication", "signer", "Signé"),
     suite("signature", "redaction", "renvoyer", "Renvoyer au rédacteur", "obligatoire"),
-    suite("publication", "publie", "publier", "Publier"),
+    suite("publication", "publie", "publier", "Publier", "interdit", "decision_accordee"),
   ],
 };
 
@@ -276,6 +307,7 @@ export const CIRCUITS_DEMARCHES_EXEMPLE: { code: string; fonction: FonctionDemar
   { code: "demarche-plainte", fonction: "mc", libelle: "Marché : plainte qualité (exemple)", definition: PLAINTE },
   { code: "demarche-analyse", fonction: "lt", libelle: "Laboratoire : demande d'analyse (exemple)", definition: ANALYSE },
   { code: "demarche-essai", fonction: "ct", libelle: "Essais : autorisation et modification (exemple)", definition: ESSAI },
+  { code: "demarche-essai-urgence", fonction: "ct", libelle: "Essais : autorisation en urgence (exemple)", definition: URGENCE },
   { code: "demarche-rapport-essai", fonction: "ct", libelle: "Essais : rapport final (exemple)", definition: RAPPORT_ESSAI },
   { code: "demarche-lot", fonction: "lr", libelle: "Lots : libération d'un lot (exemple)", definition: LOT },
   { code: "demarche-texte", fonction: "nrs", libelle: "Système : texte réglementaire ou décision (exemple)", definition: TEXTE },

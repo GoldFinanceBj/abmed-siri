@@ -52,6 +52,8 @@ const DECL = {
   inscrit: "resultat_inscrit",
   impossible: "analyse_impossible",
   rendu: "resultat_rendu",
+  conforme: "analyse_conforme",
+  nonConforme: "analyse_non_conforme",
 } as const;
 
 /** Le circuit attend-il ce déclencheur à l'étape ouverte ? Un circuit qui ne le connaît pas laisse le geste libre. */
@@ -614,10 +616,85 @@ export async function rendreResultat(ctx: Contexte, numero: string, etapeLue?: s
     await tx`update analyse_laboratoire set rendu_le = now(), rendu_par = ${ctx.compte.id} where id = ${a.id}`;
     const franchi = await franchirSiAttendu(tx as Tx, ctx, e.dossierId, DECL.rendu, ({ etape, ouverte }) => peutAgirSurEtape(ctx.compte, e.fiche.portee, etape, ouverte), etapeLue);
     const campagne = await avancerCampagne(tx as Tx, ctx, x.origine_id);
+    // Libération d'un lot (#6e) : le dossier d'origine suit le résultat, si son circuit l'attend.
+    const origine =
+      x.origine_id && (x.resultat === "conforme" || x.resultat === "non_conforme")
+        ? await franchirSiAttendu(tx as Tx, ctx, x.origine_id, x.resultat === "conforme" ? DECL.conforme : DECL.nonConforme, () => true)
+        : [];
     if (x.origine_id) {
       await prevenir(tx as Tx, [x.cree_par], ctx.compte.id, x.origine_id, null, `Résultat d'analyse rendu (${e.numero}) : ${x.designation}`);
     }
-    await journaliser(tx, [trace(ctx, e.dossierId, { operation: "resultat_rendu", numero: e.numero, resultat: x.resultat }), ...franchi, ...campagne]);
+    await journaliser(tx, [trace(ctx, e.dossierId, { operation: "resultat_rendu", numero: e.numero, resultat: x.resultat }), ...franchi, ...campagne, ...origine]);
+  });
+}
+
+// ── Libération d'un lot : l'analyse demandée au laboratoire (#6e) ──────
+
+export type AnalyseLot = { numero: string; etat: EtatAnalyse; resultat: Resultat | null; rendue: boolean };
+export type EtatLotDossier = {
+  analyses: AnalyseLot[];
+  /** Le compte peut demander l'analyse du lot maintenant (il tient l'étape, aucune analyse n'est attendue). */
+  demander: boolean;
+  /** Une analyse est attendue : le résultat rendu fera avancer le dossier. */
+  attendue: boolean;
+};
+
+const attendueDe = (l: readonly AnalyseLot[]) => l.some((a) => !a.rendue && a.resultat !== "impossible");
+
+async function analysesDuLot(sql: Executeur, dossierId: string, jour: string): Promise<AnalyseLot[]> {
+  const l = await sql<LigneAnalyse[]>`
+    select ${sql.unsafe(SELECT_ANALYSE)} from ${sql.unsafe(FROM_ANALYSE)}
+    where a.origine_id = ${dossierId} and d.statut <> 'abandonne'
+    order by a.cree_le`;
+  return l.map((a) => ({ numero: a.numero, etat: versAnalyse(a, jour, null, null).etat, resultat: a.resultat, rendue: a.rendu_le !== null }));
+}
+
+/** Les analyses d'un lot à libérer (effet « liberation_lot ») et le geste ouvert au compte ; null sinon. */
+export async function lotDeLaDemarche(sql: Sql, c: Compte, e: EtatDemarche, jour: string): Promise<EtatLotDossier | null> {
+  if (e.type.effet !== "liberation_lot" || c.espace !== "agents") return null;
+  const analyses = await analysesDuLot(sql, e.dossierId, jour);
+  const attendue = attendueDe(analyses);
+  const f = e.fiche;
+  const demander = !attendue && tientEtape(c, f) && f.definition.transitions.some((t) => t.declencheur === DECL.conforme) && etapeAttend(f, DECL.conforme);
+  return { analyses, demander, attendue };
+}
+
+/**
+ * Demande l'analyse d'un lot à libérer : une demande d'analyse s'ouvre
+ * d'office au laboratoire, rattachée au dossier ; son résultat rendu fait
+ * avancer le dossier (« analyse_conforme » ou « analyse_non_conforme »).
+ * Réservé à qui tient l'étape où le circuit attend l'analyse.
+ */
+export async function demanderAnalyseLot(ctx: Contexte, numero: string, brut: Record<string, unknown>): Promise<string> {
+  const e = await etatDemarche(ctx.sql, ctx.compte, numero);
+  const l = await lotDeLaDemarche(ctx.sql, ctx.compte, e, ctx.jour);
+  if (!l) throw new Introuvable();
+  if (l.attendue) throw new ErreurMetier("Une analyse de ce lot est déjà demandée : attendre son résultat.");
+  if (!l.demander) throw new ErreurMetier("Le circuit n'attend pas l'analyse du lot à cette étape, ou vous ne tenez pas l'étape.");
+  const r = schemaEssais.safeParse(brut);
+  if (!r.success) throw new ErreurMetier(r.error.issues[0]?.message ?? "Essais demandés : à préciser.");
+  const n = Number(brut.echantillons ?? 1);
+  if (!Number.isInteger(n) || n < 1 || n > 1000) throw new ErreurMetier("Échantillons : un nombre entier, de 1 à 1 000.");
+  const lot = String(e.formulaire.lot ?? "").trim().slice(0, 60) || null;
+  const designation = e.produit?.nom ?? e.fiche.objet;
+  return ctx.sql.begin(async (tx) => {
+    await tx`select 1 from dossier where id = ${e.dossierId} for update`;
+    if (attendueDe(await analysesDuLot(tx as Tx, e.dossierId, ctx.jour))) throw new ErreurMetier("Une analyse de ce lot vient d'être demandée : rechargez la page.");
+    const type = await typeAnalyseEnVigueur(tx);
+    if (!type) throw new ErreurMetier("Aucun type de démarche « analyse » au laboratoire dans les réglages des démarches : l'administrateur doit en publier un.");
+    const o = await ouvrirDemarcheTx(
+      tx as Tx,
+      ctx,
+      {
+        typeCode: type.code,
+        produitId: e.produit?.id ?? null,
+        precision: `${lot ? `Lot ${lot} · ` : ""}${designation}`.slice(0, 200),
+        formulaire: { origine: e.numero, echantillons: String(n), ...(lot ? { lot } : {}), essais: r.data.essais },
+      },
+      { analyse: { origineId: e.dossierId, designation, lot } },
+    );
+    await journaliser(tx, [...o.evenements, trace(ctx, e.dossierId, { operation: "analyse_demandee", numero: e.numero, analyse: o.numero, lot })]);
+    return o.numero;
   });
 }
 

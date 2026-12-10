@@ -147,10 +147,14 @@ export const PARAMETRE_EXEMPLE: Parametre = {
       effet: "autorisation_essai",
       champs: [
         c("titre", "Titre de l'essai", "texte_long"),
+        c("titre_public", "Titre en langage courant", "texte", false, "Publié au registre des essais."),
         c("phase", "Phase", "texte", true, "I, II, III ou IV."),
+        c("produit", "Produit expérimental", "texte"),
+        c("pathologie", "Pathologie ou indication", "texte", false),
         c("participants", "Nombre de participants prévus", "nombre"),
         c("sites", "Sites de l'essai", "texte_long"),
         c("investigateur", "Investigateur principal", "texte"),
+        c("fin_prevue", "Fin prévue de l'essai", "date", false),
       ],
       pieces: [
         p("protocole", "Protocole de l'essai"),
@@ -159,6 +163,30 @@ export const PARAMETRE_EXEMPLE: Parametre = {
         p("assurance", "Attestation d'assurance"),
         p("ethique", "Avis du comité d'éthique", false, "S'il a déjà été rendu."),
       ],
+    }),
+    t({
+      code: "essai_urgence",
+      libelle: "Autorisation d'essai en urgence",
+      fonction: "ct",
+      circuit: "demarche-essai-urgence",
+      en_ligne: true,
+      effet: "essai_urgence",
+      champs: [
+        c("titre", "Titre de l'essai", "texte_long"),
+        c("phase", "Phase", "texte", true, "I, II, III ou IV."),
+        c("produit", "Produit expérimental", "texte"),
+        c("pathologie", "Urgence de santé publique visée", "texte"),
+        c("participants", "Nombre de participants prévus", "nombre"),
+        c("sites", "Sites de l'essai", "texte_long"),
+        c("investigateur", "Investigateur principal", "texte"),
+        c("fin_prevue", "Terme demandé de l'autorisation", "date"),
+      ],
+      pieces: [
+        p("protocole", "Protocole de l'essai"),
+        p("justification", "Justification de l'urgence"),
+        p("ethique", "Avis du comité d'éthique, même provisoire"),
+      ],
+      aide: "Réservée aux urgences de santé publique : l'instruction est resserrée, l'autorisation porte un terme.",
     }),
     t({
       code: "modification_essai",
@@ -177,7 +205,11 @@ export const PARAMETRE_EXEMPLE: Parametre = {
       circuit: "demarche-rapport-essai",
       en_ligne: true,
       effet: "rapport_final_essai",
-      champs: [c("essai", "Numéro de l'essai autorisé", "texte"), c("fin", "Date de fin de l'essai", "date")],
+      champs: [
+        c("essai", "Numéro de l'essai autorisé", "texte"),
+        c("fin", "Date de fin de l'essai", "date"),
+        c("resultats", "Résumé des résultats", "texte_long", true, "Publié au registre des essais."),
+      ],
       pieces: [p("rapport", "Rapport final")],
     }),
     // ── Libération de lots (LR) ──
@@ -210,7 +242,8 @@ export const PARAMETRE_EXEMPLE: Parametre = {
       organisation: "aucune",
       effet: "texte_reglementaire",
       champs: [
-        c("nature", "Nature du texte", "texte", true, "Loi, décret, arrêté, décision, directive, guide…"),
+        c("nature", "Nature du texte", "texte", true, "Loi, décret, arrêté, décision, directive, ligne directrice, procédure, manuel qualité, plan stratégique…"),
+        c("titre", "Intitulé", "texte_long"),
         c("reference", "Référence", "texte", false),
         c("resume", "Résumé", "texte_long"),
       ],

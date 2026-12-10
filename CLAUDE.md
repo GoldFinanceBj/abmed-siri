@@ -238,7 +238,11 @@ modules/
   demarches/                   autres fonctions (LI, MC, LT, CT, LR, NRS) : regles.ts (pur : forme zod des types,
                                effet, parties, ce qui manque au dépôt, mode d'ouverture), parametrage.ts (contrôle
                                en base, versions), demarches.ts (types ouverts, ouverture agent et usager,
-                               formulaire, dépôt, état, liste par fonction), exemple.ts et circuit-exemple.ts
+                               formulaire, dépôt, état, liste par fonction), decisions.ts et decision-regles.ts
+                               (décision appliquée au référentiel), laboratoire.ts et laboratoire-regles.ts
+                               (prélèvements, analyses, partenaire), essais.ts et essais-regles.ts (registre des
+                               essais, EIG), registres.ts (lots libérés, textes ; vues publiques), exemple.ts et
+                               circuit-exemple.ts
   homologation/                regles.ts (pur : forme zod des réglages, cohérence, durées et montants en clair,
                                session ouverte, pénalités, critères du prix, rubriques modifiées), exemple.ts
                                (valeurs fictives de la maquette), parametrage.ts (contrôle en base : circuits rs,
@@ -2028,3 +2032,57 @@ qu'appeler les server actions).
     portail, l'autre analysée par l'agence (« conforme ») ; résultats rendus,
     campagne aux conclusions, alerte de retrait préremplie, échantillothèque ;
     sans erreur.
+- **10/12/2026** (lot 6, #6d–#6f) : **essais cliniques, libération de lots,
+  textes réglementaires** (migration 0043, `modules/demarches/essais.ts`,
+  `essais-regles.ts`, `registres.ts`, encarts `composants/demarches/essai.tsx`
+  et `EncartLot`, pages publiques `/essais` et `/textes`).
+  - La décision favorable s'applique, comme pour les licences, par le geste
+    « Délivrer » de qui tient l'étape où le circuit attend la décision
+    (`decision_demarche`). Les valeurs proposées viennent du formulaire du
+    demandeur ; l'agent les corrige au besoin (un type publié avant ces
+    réglages n'a pas tous les champs : titre public, produit, pathologie, fin
+    prévue se saisissent alors à la décision).
+  - **Essais (CT)** : l'autorisation (ou l'autorisation **en urgence**, type
+    `essai_urgence`, terme obligatoire) inscrit l'essai au registre
+    (`essai_clinique`, numéro `BJ-EC-AAAA-NNNN`). Une **modification
+    substantielle** (essai choisi parmi ceux du promoteur, avant/après sur
+    sites, participants, fin prévue) et le **rapport final** (fin non
+    antérieure à l'autorisation, résultats publiés, essai archivé)
+    s'inscrivent dans son histoire (`evenement_essai`, ajout seul).
+    Suspendre, lever la suspension, retirer l'autorisation : depuis la fiche,
+    droit `essais.registre` (`peutTenirRegistreEssais`), motif et date
+    obligatoires, promoteur prévenu.
+  - **Événements indésirables graves** : un cas de vigilance grave se
+    rattache à l'essai (`eig_essai`) ; il se détache avec un motif, jamais ne
+    s'efface ; la fiche du cas dit « Survenu dans l'essai … » (lien vers le
+    dossier pour qui lit la fonction CT).
+  - **Lots (LR)** : à l'étape « Analyse », « Demander l'analyse du lot » ouvre
+    d'office une demande d'analyse LT ; son résultat rendu fait avancer le
+    lot (déclencheurs `analyse_conforme` / `analyse_non_conforme`). Le
+    certificat (`lot_libere`, `BJ-CL-AAAA-NNNN`) dit s'il a été délivré
+    après analyse ou sur protocole seul ; un lot ne se libère qu'une fois.
+  - **Textes (NRS)** : ouverts d'office (rédaction → signature →
+    publication), publiés au répertoire (`texte_reglementaire`) avec nature,
+    référence unique, dates de signature et de publication, domaine,
+    diffusion **publique** ou **interne** (documents qualité) ; un texte
+    peut en abroger un autre (marqué abrogé, jamais effacé).
+  - **Public** : `/essais` (recherche, état, fiche avec histoire ; ni
+    investigateur ni conditions) et `/textes` (nature, en vigueur ou avec
+    les abrogés) lisent les seules vues publiées (`essais_publics`,
+    `evenements_essais_publics`, `textes_publics`). Les écrans de fonction
+    affichent le registre des essais, les lots libérés et les textes publiés.
+  - Immuabilité en base (triggers de 0043) : histoire des essais, lots
+    libérés, champs figés des essais et des textes ; TRUNCATE refusé.
+  - Messages de saisie en français même pour un champ absent
+    (`z.string({ message })` dans `decision-regles.ts`).
+  - Circuits d'exemple v3 (essai, urgence, rapport, lot, texte) ;
+    `pnpm demarches:exemple -- --mettre-a-jour --reglages` les publie avec
+    le type `essai_urgence`.
+  - Journal : `essai` (`suspension`, `reprise`, `retrait`, `eig_rattache`,
+    `eig_detache`) et `demarche` (`decision`).
+  - **Parcours navigateur** joué le 10/12/2026 : essai reçu hors plateforme,
+    déposé, instruit et autorisé (BJ-EC-2026-0001), EIG rattaché,
+    suspension puis reprise ; lot de vaccin avec analyse au laboratoire
+    (conforme) puis certificat BJ-CL-2026-0001 ; décision rédigée, signée,
+    publiée ; registre et répertoire publics, téléphone compris ; sans
+    erreur.

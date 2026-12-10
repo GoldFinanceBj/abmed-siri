@@ -40,6 +40,7 @@ export const DROITS = {
   "laboratoire.ouvrir": "Laboratoire : ouvrir une demande d'analyse",
   "essais.lire": "Essais cliniques : consulter les demandes et le registre des essais",
   "essais.ouvrir": "Essais cliniques : ouvrir une démarche reçue hors plateforme",
+  "essais.registre": "Essais cliniques : tenir le registre (suspendre, reprendre ou retirer un essai ; rattacher ses événements indésirables graves)",
   "liberation.lire": "Libération de lots : consulter les demandes et certificats de libération",
   "liberation.ouvrir": "Libération de lots : ouvrir une demande reçue hors plateforme",
   "systeme.lire": "Système réglementaire : consulter les textes, décisions et réclamations",

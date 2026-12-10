@@ -2,14 +2,23 @@ import Link from "next/link";
 import { ajouterLigneAction, deciderDemarcheAction, retirerLigneAction } from "@/app/actions/demarches";
 import { BoutonAction, Formulaire, type Champ, type Option } from "@/composants/formulaire";
 import { formatDate } from "@/lib/format";
+import { LIBELLES_FONCTIONS } from "@/modules/circuits/definition";
+import { DIFFUSIONS_TEXTE, DOMAINES_TEXTE, NATURES_TEXTE, PHASES_ESSAI } from "@/modules/demarches/decision-regles";
 import type { EtatDecision, LigneImport } from "@/modules/demarches/decisions";
 import type { EffetApplique } from "@/modules/demarches/regles";
 import { validiteEnClair } from "@/modules/homologation/actes-regles";
 
-// Décision d'une démarche dont l'effet s'applique par SIRI (lot 6, #6b) :
+// Décision d'une démarche dont l'effet s'applique par SIRI (lot 6) :
 // produits à importer (déclarés avant le dépôt, rapprochés des AMM), puis le
 // formulaire « Délivrer » pour l'agent qui tient l'étape, ou la décision
-// inscrite (autorisation délivrée, établissement inscrit ou modifié).
+// inscrite (autorisation délivrée, établissement inscrit ou modifié ; essai
+// inscrit au registre, modifié ou archivé ; certificat de libération ;
+// texte publié au répertoire).
+
+const OPTIONS_PHASES: Option[] = PHASES_ESSAI.map((p) => ({ code: p, libelle: `Phase ${p}` }));
+const OPTIONS_NATURES: Option[] = Object.entries(NATURES_TEXTE).map(([code, libelle]) => ({ code, libelle }));
+const OPTIONS_DIFFUSIONS: Option[] = Object.entries(DIFFUSIONS_TEXTE).map(([code, libelle]) => ({ code, libelle }));
+const OPTIONS_DOMAINES: Option[] = DOMAINES_TEXTE.map((f) => ({ code: f, libelle: LIBELLES_FONCTIONS[f] }));
 
 const TAG_AMM: Record<LigneImport["etat"], string> = {
   valide: "t-fait",
@@ -136,6 +145,64 @@ function champsDecision(effet: EffetApplique, d: EtatDecision, categories: Optio
         { nom: "motif_ecart", libelle: "Motif des produits écartés", type: "zone", max: 1000 },
         conditions,
       ];
+    case "autorisation_essai":
+    case "essai_urgence":
+      return [
+        le,
+        { nom: "titre", libelle: "Titre de l'essai", type: "zone", requis: true, max: 500, large: true },
+        { nom: "titre_public", libelle: "Titre en langage courant", aide: "Publié au registre ; à défaut, le titre.", max: 300, large: true },
+        { nom: "phase", libelle: "Phase", type: "choix", options: OPTIONS_PHASES, vide: "Choisir", requis: true },
+        { nom: "participants", libelle: "Participants prévus", requis: true, max: 7 },
+        { nom: "produit", libelle: "Produit expérimental", requis: true, max: 300 },
+        { nom: "pathologie", libelle: effet === "essai_urgence" ? "Urgence de santé publique visée" : "Pathologie ou indication", max: 300 },
+        { nom: "sites", libelle: "Sites de l'essai", type: "zone", requis: true, max: 2000, large: true },
+        { nom: "investigateur", libelle: "Investigateur principal", aide: "Non publié.", max: 200 },
+        {
+          nom: "fin_prevue",
+          libelle: effet === "essai_urgence" ? "Terme de l'autorisation" : "Fin prévue",
+          type: "date",
+          requis: effet === "essai_urgence",
+        },
+        { ...conditions, aide: "Inscrites au registre, non publiées ; facultatives." },
+      ];
+    case "modification_essai":
+      return [
+        le,
+        { nom: "essai", libelle: "Essai modifié", type: "choix", options: d.choix.essais, vide: "Choisir l'essai", requis: true, large: true },
+        { nom: "objet", libelle: "Modification autorisée", type: "zone", requis: true, max: 2000, large: true },
+        { titre: "Ce qui change au registre", aide: "Laisser vide ce qui ne change pas." },
+        { nom: "sites", libelle: "Sites de l'essai", type: "zone", max: 2000, large: true },
+        { nom: "participants", libelle: "Participants prévus", max: 7 },
+        { nom: "fin_prevue", libelle: "Fin prévue", type: "date" },
+      ];
+    case "rapport_final_essai":
+      return [
+        le,
+        { nom: "essai", libelle: "Essai terminé", type: "choix", options: d.choix.essais, vide: "Choisir l'essai", requis: true, large: true },
+        { nom: "termine_le", libelle: "Fin de l'essai", type: "date", requis: true },
+        { nom: "resultats", libelle: "Résumé des résultats", type: "zone", requis: true, aide: "Publié au registre des essais.", max: 4000, large: true },
+      ];
+    case "liberation_lot":
+      return [
+        le,
+        { nom: "lot", libelle: "Numéro de lot", requis: true, max: 60 },
+        { nom: "doses", libelle: "Nombre de doses", max: 9 },
+        { nom: "fabrique_le", libelle: "Date de fabrication", type: "date" },
+        { nom: "perime_le", libelle: "Date de péremption", type: "date", requis: true },
+        { ...conditions, aide: "Reprises sur le certificat ; facultatives." },
+      ];
+    case "texte_reglementaire":
+      return [
+        { ...le, libelle: "Publié le" },
+        { nom: "signe_le", libelle: "Signé le", type: "date", requis: true },
+        { nom: "nature", libelle: "Nature", type: "choix", options: OPTIONS_NATURES, vide: "Choisir", requis: true },
+        { nom: "reference", libelle: "Référence", requis: true, exemple: "N° 2026-114/ABMed/DG", max: 120 },
+        { nom: "titre", libelle: "Intitulé", type: "zone", requis: true, max: 500, large: true },
+        { nom: "resume", libelle: "Résumé", type: "zone", max: 4000, large: true },
+        { nom: "diffusion", libelle: "Diffusion", type: "choix", options: OPTIONS_DIFFUSIONS, requis: true },
+        { nom: "domaine", libelle: "Fonction visée", type: "choix", options: OPTIONS_DOMAINES, vide: "Toutes" },
+        { nom: "abroge", libelle: "Texte abrogé", type: "choix", options: d.choix.textes, vide: "Aucun", large: true },
+      ];
   }
 }
 
@@ -153,6 +220,17 @@ function resumePrise(d: EtatDecision): string {
       return "Établissement inscrit au référentiel.";
     case "autorisation_importation":
       return "Produits retenus et écartés ci-dessus.";
+    case "autorisation_essai":
+    case "essai_urgence":
+      return `Essai ${String(p.details.essai)} inscrit au registre${p.details.urgence ? " (autorisation en urgence)" : ""}.`;
+    case "modification_essai":
+      return `Modification inscrite dans l'histoire de l'essai ${String(p.details.essai)} : ${String(p.details.objet)}`;
+    case "rapport_final_essai":
+      return `Essai ${String(p.details.essai)} terminé le ${formatDate(String(p.details.termine_le))} et archivé.`;
+    case "liberation_lot":
+      return `Lot ${String(p.details.lot)} libéré : certificat ${String(p.details.certificat)}${p.details.apres_analyse ? ", après analyse au laboratoire" : ", sur revue du protocole résumé"}.`;
+    case "texte_reglementaire":
+      return `Texte ${String(p.details.reference)} publié au répertoire (${p.details.diffusion === "interne" ? "diffusion interne" : "diffusion publique"})${p.details.abroge ? ` ; il abroge ${String(p.details.abroge)}` : ""}.`;
   }
 }
 
