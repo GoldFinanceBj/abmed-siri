@@ -36,6 +36,9 @@ export type Action =
   | "vigilance"
   | "interface"
   | "reprise"
+  | "support"
+  | "adoption"
+  | "registre"
   | "export";
 
 export const LIBELLES_ACTION: Record<string, string> = {
@@ -72,6 +75,9 @@ export const LIBELLES_ACTION: Record<string, string> = {
   vigilance: "Vigilance (cas)",
   interface: "Interfaces (connecteurs, jetons)",
   reprise: "Reprise des données (stock d'AMM, établissements)",
+  support: "Support (demandes, engagements de service, campagnes de satisfaction)",
+  adoption: "Adoption (fin du papier, volumes traités hors SIRI)",
+  registre: "Registre des traitements de données personnelles",
   export: "Export",
 };
 

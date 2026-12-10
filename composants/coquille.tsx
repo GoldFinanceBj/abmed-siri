@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { BarreBas, type EntreeMenu } from "@/composants/barre-bas";
 import { Cloche } from "@/composants/cloche";
+import { LienAide } from "@/composants/support/lien-aide";
 import { Icone } from "@/composants/icones";
 import { Palette } from "@/composants/palette";
 import type { Compte } from "@/lib/autorisation";
-import { peut, peutGererInstances, peutGererInterfaces, peutPiloter, peutReprendreDonnees, peutSignerActeHomologation, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, peutVoirAlertes, peutVoirInspection, peutVoirTutelle, peutVoirVigilance } from "@/lib/autorisation";
+import { peut, peutGererInstances, peutGererInterfaces, peutGererSupport, peutPiloter, peutReprendreDonnees, peutSignerActeHomologation, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, peutVoirAlertes, peutVoirInspection, peutVoirTutelle, peutVoirVigilance } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import type { Pays } from "@/lib/pays";
 import { actionsEnAttente } from "@/modules/inspection/mesures";
@@ -70,6 +71,7 @@ export function menuDe(
           ...(nombres.alertesPortail?.acces
             ? [{ href: "/mon-espace/alertes", libelle: "Alertes qualité", court: "Alertes", icone: "alerte" as const, nombre: nombres.alertesPortail.aFaire || undefined }]
             : []),
+          { href: "/mon-espace/support", libelle: "Aide et support", court: "Support", icone: "message" },
         ],
       ],
     ];
@@ -86,6 +88,7 @@ export function menuDe(
         ...(nombres.seances?.acces
           ? [{ href: "/seances", libelle: "Séances des instances", court: "Séances", icone: "seance" as const, nombre: nombres.seances.aDeclarer || undefined }]
           : []),
+        { href: "/support", libelle: "Aide et support", court: "Support", icone: "message" },
       ],
     ],
   ];
@@ -181,6 +184,7 @@ export function menuDe(
   if (peutGererInstances(c)) admin.push({ href: "/administration/instances", libelle: "Instances et mandats", court: "Instances", icone: "equipe" });
   if (peutGererInterfaces(c)) admin.push({ href: "/administration/interfaces", libelle: "Interfaces", court: "Interfaces", icone: "prise" });
   if (peutReprendreDonnees(c)) admin.push({ href: "/administration/reprise", libelle: "Reprise des données", court: "Reprise", icone: "base" });
+  if (peutGererSupport(c)) admin.push({ href: "/administration/support", libelle: "Support et usages", court: "Usages", icone: "message" });
   if (peut(c, "journal.lire")) admin.push({ href: "/administration/journal", libelle: "Journal d'audit", court: "Journal", icone: "verrou" });
   if (admin.length) groupes.push(["Administration", admin]);
   return groupes;
@@ -287,6 +291,7 @@ export async function Coquille({
         {compte.espace === "agents" ? (
           <Palette ecrans={groupes.flatMap(([g, l]) => l.map((e) => ({ href: e.href, libelle: e.libelle, groupe: g, icone: e.icone })))} />
         ) : null}
+        <LienAide base={compte.espace === "usagers" ? "/mon-espace/support" : "/support"} />
         <Cloche nonLues={notifications.nonLues} dernieres={notifications.dernieres} />
         <form action="/api/auth/deconnexion" method="post">
           <button type="submit" className="v-btn ghost deconnexion">

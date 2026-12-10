@@ -373,6 +373,11 @@ export function peutReprendreDonnees(c: Compte): boolean {
   return c.espace === "agents" && peut(c, "administration.reprise");
 }
 
+/** Support et usages (EXP-02, OF-11, TEC-16, DON-02) : demandes de tous, adoption, satisfaction, audience, registre. */
+export function peutGererSupport(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "administration.support");
+}
+
 /**
  * Contrôle technique à l'importation (IP-POS-0002) : l'inspection voit les
  * demandes et saisit celles reçues hors ligne ; la direction de l'inspection

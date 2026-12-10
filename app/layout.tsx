@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
+import { MesureAudience } from "@/composants/mesure-audience";
 import "./styles/jetons.css";
 import "./styles/systeme.css";
 import "./styles/ecrans.css";
@@ -26,6 +27,7 @@ export default async function RacineLayout({ children }: { children: React.React
         <div className="app" data-theme={theme}>
           {children}
         </div>
+        <MesureAudience />
       </body>
     </html>
   );

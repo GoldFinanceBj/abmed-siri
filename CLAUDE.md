@@ -125,7 +125,9 @@ app/
                                ?vue=identite|affectation|terminer&a=|suppleance), journal d'audit (chaîne vérifiée),
                                interfaces (/administration/interfaces : connecteurs, jetons, appels ?appels=refus),
                                reprise des données (/administration/reprise : analyse, reprise, à corriger, lots ;
-                               /administration/reprise/modele?nature=, /[lot]/rapport, /[lot]/source)
+                               /administration/reprise/modele?nature=, /[lot]/rapport, /[lot]/source),
+                               support et usages (/administration/support : demandes, ?vue=engagements, adoption,
+                               satisfaction, saisie unique, audience, registre ?t=code ; fiche /administration/support/SUP-0001)
   (agents)/inspection/         programme annuel (/inspection/programme ?annee=&mois=&jour= : version et jalons,
                                prévus par trimestre, calendrier du mois avec fériés, volet du jour ou « À programmer »),
                                missions (liste ?f=a_valider|toutes ; fiche /inspection/missions/2027-T1-04 : validation,
@@ -141,13 +143,16 @@ app/
                                d'agent ni objet) ; export/ (CSV de la vue, journalisé) ; rapport/ et
                                tutelle/rapport/ (PDF mensuel ou trimestriel, ?per=) ; gbt/ (preuves GBT, ?i= en
                                panneau, ?annee=) et gbt/export/ (dossier de preuves en PDF, ?annee=, ?i=)
+  (agents)/support/            « Aide et support » d'un agent : ses demandes, nouvelle (?depuis= l'écran d'où il
+                               signale), fiche /support/SUP-0001, avis (questionnaire SUS d'une campagne ouverte)
   (agents)/parapheur/          parapheur du signataire : lettres et décisions à signer, signées ces 30 jours, programmes visés
   terrain/                     relevé hors connexion sur tablette (/terrain, hors coquille, installable)
   (agents)/recherche/          recherche globale, page complète (?q=) : 20 résultats par groupe
   (usagers)/mon-espace/        portail : « Mes demandes » (à faire, en cours, terminées), fiche d'un dossier
                                (même composant, vue usager) ; demandes/nouvelle et demandes/[numero]
                                (préparation : formulaire, pièces, paiement et dépôt), produits, paiements,
-                               mandats (homologation, sous une représentation)
+                               mandats (homologation, sous une représentation) ; support (mêmes écrans
+                               que /support, sans questionnaire)
   verifier/                    page publique « Vérifier un document » (code ou QR code), sans compte
   etablissements/              page publique des établissements agréés (?q=, ?departement=), vue publiée seule
   notifications/               toutes les notifications du compte (agents et usagers)
@@ -184,6 +189,7 @@ app/
   api/v1/                      API ouverte aux partenaires (jeton) : repertoire, produits, autorisations,
                                organisations, etablissements (liste et /[id]), nomenclatures, alertes ;
                                index et openapi.json sans jeton
+  api/usages                   balise de mesure d'audience (POST public : gabarit d'écran, espace, durée ; rien d'autre)
   api/taches                   cron (secret BJ_CRON_SECRET) : échéancier, antivirus, envois, documents, courriels
   styles/                      feuilles de la maquette (à l'identique) + produit.css
 lib/
@@ -287,6 +293,9 @@ modules/
                                indicateurs.ts (pur : indicateurs de l'offre § 6), rapport-html.ts (pur : mise en
                                page A4 des rapports et du dossier de preuves), rapport.ts (relevé en base,
                                production des PDF journalisée)
+  support/                     regles.ts (pur : heures ouvrées, échéances, suivi, score SUS, gabarit d'écran,
+                               part dans SIRI, doublons), support.ts (demandes et messages, engagements, campagnes,
+                               audience, adoption, saisie unique, registre des traitements)
   interfaces/                  regles.ts (pur : portées, jetons, refus, adresses), interfaces.ts (connecteurs,
                                jetons, test, suivi des appels), api-v1.ts (points, schémas zod, OpenAPI),
                                passerelle.ts (jeton → portée → limite → lecture → appel inscrit)
@@ -310,6 +319,9 @@ composants/                    coquille, palette (recherche Ctrl K / ⌘ K, « /
                                urgences.tsx risque immédiat et mesure conservatoire avec son PV)
                                pilotage/ (tableau.tsx : tableau et panneau d'un trajet ; ecran.tsx ; pastille.tsx :
                                filtre en liste déroulante ; repli.tsx : liste repliée ; gbt.tsx : preuves GBT)
+                               support/ (pages.tsx : écrans partagés agents / usagers ; demandes.tsx : liste, fiche,
+                               engagements ; nouvelle-demande.tsx ; questionnaire.tsx : SUS ; lien-aide.tsx : bouton
+                               de l'en-tête) ; mesure-audience.tsx (balise, sans cookie)
 public/sw.js, app/manifest.ts  service worker (portée /terrain) et manifeste de l'application installable
 migrations/                    NNNN_nom.sql, jamais modifiées une fois appliquées
 scripts/                       migrer.ts, amorcer.ts, echeancier.ts, verifier-journal.ts, publier-modele.ts ;
@@ -1844,3 +1856,49 @@ qu'appeler les server actions).
     créées), établissements (5 reprises, 2 écartées), second passage du même
     stock (9 déjà, sans avertissement parasite), rapports, source, AMM au
     répertoire public, téléphone ; sans erreur.
+- **10/12/2026** (lot 5, #5d ; maquette `adm-support` ; EXP-02, EXP-03,
+  OF-11, OF-14, TEC-16, DON-02, STR-01, STR-04) :
+  **support et usages** (migration 0039, `modules/support/`, droit
+  `administration.support`, écran Administration → Support et usages).
+  - **Demandes de support** : tout compte, agent ou usager, signale un
+    problème ou pose une question depuis l'en-tête (bouton « message »,
+    l'écran d'où il vient est joint sous forme de gabarit, sans
+    identifiant). Numéro `SUP-0001`, priorité choisie par son effet
+    (bloquant, majeur, mineur, question), échanges, prise en charge,
+    résolution, réouverture par l'auteur. Le support (droit
+    `administration.support`) voit toutes les demandes ; l'auteur, les
+    siennes ; les autres : 404. Notifications : au support à chaque
+    demande, message ou réouverture ; à l'auteur à chaque réponse ou
+    changement d'état.
+  - **Engagements** (réglage, journalisé) : heures ouvrées du support,
+    délais de prise en charge et de résolution par priorité, comptés en
+    heures ouvrées sur le calendrier des jours fériés, fin de la garantie.
+    Par défaut : prise en charge sous 4 h ouvrées (bloquant) et 2 jours
+    ouvrés (majeur) ; résolution sous 1 et 5 jours ouvrés jusqu'au
+    30/04/2027 ; après la garantie, plus d'échéance de résolution.
+  - **Adoption par fonction** : part des dossiers tenus dans SIRI, mois par
+    mois ; SIRI compte les siens, le support déclare le volume traité hors
+    SIRI (« hors ? » tant qu'il n'est pas déclaré). **Fin du papier** par
+    fonction : date après laquelle la cible est 100 %.
+  - **Satisfaction (SUS)** : une campagne à la fois, proposée dans « Mes
+    tâches » ; dix affirmations, échelle de 1 à 5. **Écart assumé** : seuls
+    les totaux sont gardés (réponses par affirmation additionnées, nombre
+    de répondants) ; la participation ne retient que le compte, pour ne pas
+    répondre deux fois. Le score ne s'affiche qu'à partir de 5 réponses.
+  - **Mesure d'audience** hébergée dans l'instance : balise `/api/usages`
+    (publique, sans cookie) qui ne transmet que le gabarit de l'écran
+    (`/support/:n`), l'espace et la durée de chargement ; compteurs par
+    jour. **Écart assumé** : publique, elle peut être gonflée ; elle ne
+    compte que des écrans, jamais des personnes.
+  - **Saisie unique** : fiches de référentiel probablement saisies deux
+    fois (même nom, même titulaire, même commune), à ouvrir pour corriger.
+  - **Registre des traitements** (DON-02) : une ligne par traitement
+    (finalité, base légale, données, destinataires, conservation, analyse
+    d'impact), mise à jour journalisée, jamais effacée (trigger).
+    Conservation et bases légales **à préciser avec l'ABMed**.
+  - **Liens des notifications** sous forme de chemin
+    (`/administration/support/SUP-0001`) : le contrôle du lien refuse `?`
+    et `=`.
+  - **Parcours navigateur** joué le 10/12/2026 : engagements, volume
+    déclaré, fin du papier, campagne et réponse, demande d'un usager prise
+    en charge, échangée et résolue, registre, téléphone ; sans erreur.
