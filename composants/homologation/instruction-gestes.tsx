@@ -38,7 +38,7 @@ const PLURIEL = (n: number, un: string, plusieurs = `${un}s`) => `${n} ${n > 1 ?
 // section, qui reste en place.
 const FAIT = "siri:instruction-fait";
 
-function useGeste() {
+export function useGeste() {
   const [envoi, demarrer] = useTransition();
   const [retour, setRetour] = useState<RetourGeste | null>(null);
   const lancer = (f: () => Promise<RetourGeste>) =>
@@ -65,7 +65,7 @@ export function Fait() {
   );
 }
 
-function Retour({ r }: { r: RetourGeste | null }) {
+export function Retour({ r }: { r: RetourGeste | null }) {
   if (!r?.erreurs) return null;
   const general = r.erreurs._ ?? (Object.keys(r.erreurs).length ? "Des points sont à reprendre : ils sont signalés plus haut." : null);
   return general ? (
@@ -75,7 +75,7 @@ function Retour({ r }: { r: RetourGeste | null }) {
   ) : null;
 }
 
-function Erreur({ e }: { e?: string }) {
+export function Erreur({ e }: { e?: string }) {
   return e ? (
     <span className="hm-err" role="alert">
       {e}

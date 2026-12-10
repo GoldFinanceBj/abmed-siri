@@ -87,3 +87,26 @@ parapheur. Sans lui, la génération est refusée avec un message clair.
 ```bash
 pnpm modele:publier -- --pays bj --code inspection_ordre_mission --fonction ri --libelle "Ordre de mission" --fichier infra/modeles/inspection_ordre_mission.html
 ```
+
+## Actes de l'homologation
+
+Quatre codes (fonction `rs`, `modules/homologation/actes-regles.ts`,
+`MODELES_ACTES`) : l'acte qui conclut une demande accordée, préparé depuis le
+dossier à l'étape « Édition des actes », signé au parapheur, puis notifié et
+publié. Les champs `acte.*` sont remplis par SIRI (numéro réservé, validité,
+avis de l'instance, nature de la variation, prix retenu) ; rien n'est
+ressaisi.
+
+| Code | Libellé proposé | Fichier |
+|---|---|---|
+| `decision_amm` | Décision de délivrance de l'AMM | `decision_amm.html` |
+| `decision_renouvellement` | Décision de renouvellement de l'AMM | `decision_renouvellement.html` |
+| `decision_variation` | Décision d'approbation d'une variation | `decision_variation.html` |
+| `decision_prix` | Décision fixant le prix grossiste hors taxe | `decision_prix.html` |
+
+```bash
+for m in "amm:Décision de délivrance de l'AMM" "renouvellement:Décision de renouvellement de l'AMM" \
+         "variation:Décision d'approbation d'une variation" "prix:Décision fixant le prix grossiste hors taxe"; do
+  pnpm modele:publier -- --pays bj --code "decision_${m%%:*}" --fonction rs --libelle "${m#*:}" --fichier "infra/modeles/decision_${m%%:*}.html"
+done
+```

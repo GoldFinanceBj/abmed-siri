@@ -7,7 +7,8 @@ import type { Definition } from "@/modules/circuits/definition";
 // tenues par un déclencheur avancent d'elles-mêmes, au rythme des gestes de
 // l'instruction (dépôt, complétude, réponses, échantillons, évaluation
 // administrative, experts, avis de l'instance arrêté en séance, réponse du
-// demandeur à une réserve ou à un ajournement).
+// demandeur à une réserve ou à un ajournement, acte préparé, signé ou
+// renvoyé au rédacteur, notifié et publié).
 
 export const ROLES_HOMOLOGATION_EXEMPLE = [
   { code: "collaborateur_homologation", libelle: "Collaborateur du service de l'homologation", profil: "agent" },
@@ -64,8 +65,9 @@ export const CIRCUIT_AMM_EXEMPLE: Definition = {
     { de: "commission", vers: "rejetee", action: "avis_defavorable", libelle: "Avis défavorable", motif: "facultatif", documents: [], declencheur: "avis_defavorable" },
     { de: "reponse_avis", vers: "rapports", action: "reponse_deposee", libelle: "Réponse déposée", motif: "interdit", documents: [], declencheur: "reponse_avis_deposee" },
     { de: "reponse_avis", vers: "abandonnee", action: "abandonner", libelle: "Abandonner la demande", motif: "facultatif", documents: [] },
-    { de: "edition", vers: "signatures", action: "actes_edites", libelle: "Actes édités", motif: "interdit", documents: [] },
-    { de: "signatures", vers: "publication", action: "actes_signes", libelle: "Actes signés", motif: "interdit", documents: [] },
-    { de: "publication", vers: "autorisee", action: "publier", libelle: "Publier", motif: "interdit", documents: [] },
+    { de: "edition", vers: "signatures", action: "actes_edites", libelle: "Actes édités", motif: "interdit", documents: [], declencheur: "acte_prepare" },
+    { de: "signatures", vers: "publication", action: "actes_signes", libelle: "Actes signés", motif: "interdit", documents: [], declencheur: "acte_signe" },
+    { de: "signatures", vers: "edition", action: "renvoyer_actes", libelle: "Renvoyer au rédacteur", motif: "facultatif", documents: [], declencheur: "acte_renvoye" },
+    { de: "publication", vers: "autorisee", action: "publier", libelle: "Publier", motif: "interdit", documents: [], declencheur: "acte_publie" },
   ],
 };

@@ -399,7 +399,7 @@ const CHANGE = "Le dossier a changé d'étape entre-temps : rechargez la page av
  * geste attendu est bien celui de l'étape lue par l'écran. Le contrôle des
  * droits propre au geste suit.
  */
-async function cadre(tx: Tx, c: Compte, numero: string, etapeLue: string, attendus: readonly Geste[]): Promise<Cadre> {
+export async function cadre(tx: Tx, c: Compte, numero: string, etapeLue: string, attendus: readonly Geste[]): Promise<Cadre> {
   const [d] = await tx<{ id: string }[]>`select id from dossier where numero = ${numero} for update`;
   if (!d) throw new Introuvable();
   const f = await chargerFiche(tx as unknown as Sql, numero);
@@ -413,7 +413,7 @@ async function cadre(tx: Tx, c: Compte, numero: string, etapeLue: string, attend
   return { f, h, geste, parametre, type };
 }
 
-function exigerAgentDeLEtape(c: Compte, k: Cadre): void {
+export function exigerAgentDeLEtape(c: Compte, k: Cadre): void {
   if (c.espace !== "agents" || !peutAgirSurEtape(c, k.f.portee, k.f.ouverte!.etape, ouverteDe(k.f.ouverte!.ligne))) throw new Introuvable();
 }
 
@@ -475,7 +475,7 @@ export const evenementInstruction = (qui: Qui, k: Cadre, details: Record<string,
   details: { numero: k.f.numero, ...details },
 });
 
-const quiDe = (ctx: ContexteInstruction): Qui => ({ compteId: ctx.compte.id, jour: ctx.jour, adresseIp: ctx.adresseIp, pays: ctx.pays, origine: ctx.origine });
+export const quiDe = (ctx: ContexteInstruction): Qui => ({ compteId: ctx.compte.id, jour: ctx.jour, adresseIp: ctx.adresseIp, pays: ctx.pays, origine: ctx.origine });
 
 export type Resultat<T extends object = object> = ({ ok: true; documents: string[] } & T) | { ok: false; erreurs: Record<string, string> };
 

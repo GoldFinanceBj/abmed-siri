@@ -12,6 +12,8 @@ export const DROITS = {
   "parametrage.homologation": "Types de demande d'homologation, pièces, redevances, voies, avis, délais, pénalités, prix et sessions de dépôt",
   "homologation.representants": "Enregistrer les représentants des titulaires sur la foi de leur mandat, et y mettre fin",
   "homologation.quittances": "Enregistrer une redevance réglée à l'agence (quittance)",
+  "homologation.signer": "Signer les actes de l'homologation : AMM, renouvellements, variations, prix, suspensions et retraits (directeur général)",
+  "homologation.mesures": "Préparer la suspension, le retrait ou la levée de suspension d'une autorisation de produit",
   "administration.instances": "Instances (commissions, comités) : secrétariat, quorum et mandats de leurs membres",
   "journal.lire": "Consulter le journal d'audit et vérifier sa chaîne",
   "referentiels.lire": "Consulter produits, établissements, organisations et autorisations",

@@ -8,7 +8,20 @@ import type { Parametre, TypeDemande, Voie } from "@/modules/homologation/regles
 // par les écrans.
 
 /** Gestes de l'instruction. Chacun se fait à l'étape dont une suite suit son déclencheur. */
-export const GESTES = ["completude", "reponse", "rendez_vous", "reception", "administrative", "affectation", "evaluation", "commission", "reponse_avis"] as const;
+export const GESTES = [
+  "completude",
+  "reponse",
+  "rendez_vous",
+  "reception",
+  "administrative",
+  "affectation",
+  "evaluation",
+  "commission",
+  "reponse_avis",
+  "edition",
+  "signature",
+  "publication",
+] as const;
 export type Geste = (typeof GESTES)[number];
 
 export const LIBELLES_GESTE: Record<Geste, string> = {
@@ -21,6 +34,9 @@ export const LIBELLES_GESTE: Record<Geste, string> = {
   evaluation: "Évaluation technique",
   commission: "Avis de l'instance",
   reponse_avis: "Réponse à l'avis de l'instance",
+  edition: "Édition de l'acte",
+  signature: "Signature de l'acte",
+  publication: "Notification et publication",
 };
 
 /** Le côté qui fait le geste : l'agence, ou le demandeur (l'agence pour une demande reçue sur papier). */
@@ -45,6 +61,10 @@ export function gesteDeLEtape(def: Definition, etape: string): Geste | null {
   // L'avis s'arrête en séance (modules/homologation/commission.ts), pas depuis la fiche.
   if (d.has("avis_favorable") || d.has("avis_reserve") || d.has("avis_ajourne") || d.has("avis_defavorable")) return "commission";
   if (d.has("reponse_avis_deposee")) return "reponse_avis";
+  // Actes (modules/homologation/actes.ts).
+  if (d.has("acte_prepare")) return "edition";
+  if (d.has("acte_signe")) return "signature";
+  if (d.has("acte_publie")) return "publication";
   return null;
 }
 

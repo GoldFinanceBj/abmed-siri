@@ -327,6 +327,21 @@ export function peutTenirSeances(c: Compte, i: { roleSecretariat: string }): boo
   return c.espace === "agents" && rolesOuverts(c).includes(i.roleSecretariat);
 }
 
+/**
+ * Actes de l'homologation (modules/homologation/actes.ts) : l'agent de
+ * l'étape prépare l'acte et le publie ; le signataire le signe, ou le renvoie
+ * au rédacteur — il faut le droit de signer **et** l'étape des signatures du
+ * circuit (rôle, attribution, suppléance).
+ */
+export function peutSignerActeHomologation(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "homologation.signer");
+}
+
+/** Suspendre, retirer une autorisation de produit, ou lever sa suspension : préparer la mesure (elle se signe ensuite). */
+export function peutPrendreMesureAutorisation(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "homologation.mesures");
+}
+
 /** Ce qu'il faut savoir d'une séance pour dire si un compte y siège. */
 export type PorteeSeance = {
   date: string;
@@ -361,12 +376,22 @@ export function peutAnnulerMission(c: Compte): boolean {
 }
 
 /** Ce qu'il faut savoir d'un document produit pour décider qui le voit. */
-export type PorteeDocument = { visibilite: "dossier" | "interne"; etat: "en_preparation" | "pret" | "echec"; annule: boolean };
+export type PorteeDocument = {
+  visibilite: "dossier" | "interne";
+  etat: "en_preparation" | "pret" | "echec";
+  annule: boolean;
+  /**
+   * Document d'un acte de l'homologation (modules/homologation/actes.ts) :
+   * « retenu » tant que l'acte n'est pas notifié et publié (le demandeur ne
+   * lit pas un projet) ; il ne s'annule que par le retrait de l'acte.
+   */
+  acte?: "retenu" | "publie" | null;
+};
 
-/** Voir un document : qui lit le dossier ; le demandeur, seulement ceux qui lui sont destinés, une fois prêts. */
+/** Voir un document : qui lit le dossier ; le demandeur, seulement ceux qui lui sont destinés, une fois prêts (un acte, une fois publié). */
 export function peutVoirDocument(c: Compte, d: PorteeDossier, doc: PorteeDocument): boolean {
   if (!peutLireDossier(c, d)) return false;
-  if (c.espace === "usagers") return doc.visibilite === "dossier" && doc.etat === "pret";
+  if (c.espace === "usagers") return doc.visibilite === "dossier" && doc.etat === "pret" && doc.acte !== "retenu";
   return true;
 }
 
@@ -381,7 +406,7 @@ export function peutProduireDocument(c: Compte, d: PorteeDossier): boolean {
 
 /** Annuler un document émis : un agent qui voit le dossier et en a le droit ; une fois. */
 export function peutAnnulerDocument(c: Compte, d: PorteeDossier, doc: PorteeDocument): boolean {
-  return c.espace === "agents" && peut(c, "documents.annuler") && peutLireDossier(c, d) && doc.etat === "pret" && !doc.annule;
+  return c.espace === "agents" && peut(c, "documents.annuler") && peutLireDossier(c, d) && doc.etat === "pret" && !doc.annule && !doc.acte;
 }
 
 /** Ce qu'il faut savoir d'un dossier pour décider qui le voit. */

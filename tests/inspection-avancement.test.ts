@@ -67,6 +67,10 @@ describe("avancement d'une mission", () => {
       "avis_ajourne",
       "avis_defavorable",
       "reponse_avis_deposee",
+      "acte_prepare",
+      "acte_renvoye",
+      "acte_signe",
+      "acte_publie",
     ]);
   });
 });

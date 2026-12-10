@@ -1,20 +1,23 @@
 import "server-only";
-import { peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, type Compte } from "@/lib/autorisation";
+import { peutSignerActeHomologation, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, type Compte } from "@/lib/autorisation";
 import type { Sql } from "@/lib/base";
+import { actesAuParapheur } from "@/modules/homologation/actes";
+import { LIBELLES_NATURE_ACTE } from "@/modules/homologation/actes-regles";
 import { LIBELLES_NATURE_DECISION, type NatureDecision } from "@/modules/inspection/decisions-regles";
 import { slugMission } from "@/modules/inspection/programmation";
 import { LIBELLES_COURRIER, type NatureCourrier } from "@/modules/inspection/suites-regles";
 
 // Parapheur du directeur général (maquette : E.parapheur) : ce qui attend sa
-// signature dans l'inspection — ordres de mission, lettres des suites,
-// certificats et décisions, programme annuel visé — et ce qu'il a signé ces
+// signature — dans l'inspection, ordres de mission, lettres des suites,
+// certificats et décisions, programme annuel visé ; dans l'homologation, les
+// actes (AMM, renouvellements, variations, prix) — et ce qu'il a signé ces
 // trente derniers jours.
 // Chaque pièce ne figure que si le compte a le droit de la signer ; la
 // signature elle-même reste le geste de l'écran d'origine, relu par le
 // serveur.
 
 export type PieceParapheur = {
-  genre: "ordre" | "courrier" | "decision" | "programme";
+  genre: "ordre" | "courrier" | "decision" | "programme" | "acte";
   id: string;
   titre: string;
   /** Établissement et mission, ou programme. */
@@ -156,6 +159,21 @@ export async function parapheur(sql: Sql, compte: Compte, jour: string): Promise
       });
     }
   }
+  for (const x of await actesAuParapheur(sql, compte, depuis)) {
+    pieces.push({
+      genre: "acte",
+      id: x.id,
+      titre: LIBELLES_NATURE_ACTE[x.nature] + (x.autorisation ? ` · ${x.autorisation}` : ""),
+      objet: x.objet,
+      reference: x.dossier,
+      document: x.document,
+      jointe: null,
+      lien: `/dossiers/${x.dossier}`,
+      prepareLe: x.prepareLe,
+      signee: x.signe,
+      cache: { dossier: x.dossier, etape: x.etape },
+    });
+  }
   // À signer d'abord, du plus ancien au plus récent ; puis les signées, les plus récentes d'abord.
   return [
     ...pieces.filter((x) => !x.signee).sort((a, b) => a.prepareLe.getTime() - b.prepareLe.getTime()),
@@ -168,12 +186,15 @@ export async function aSignerParapheur(sql: Sql, compte: Compte): Promise<number
   const courriers = peutSignerCourrierInspection(compte);
   const decisions = peutSignerDecisionInspection(compte);
   const ordres = peutSignerOrdreMission(compte);
-  if (!courriers && !decisions && !ordres) return 0;
+  const actes = peutSignerActeHomologation(compte);
+  if (!courriers && !decisions && !ordres && !actes) return 0;
   const [r] = await sql<{ n: number }[]>`
     select (case when ${ordres} then (select count(*)::int from ordre_mission where statut = 'prepare') else 0 end)
          + (case when ${courriers} then (select count(*)::int from courrier_inspection l join document d on d.id = l.document_id
                                          where l.signature_requise and l.signee_le is null and d.annule_le is null) else 0 end)
          + (case when ${decisions} then (select count(*)::int from decision_inspection where statut = 'preparee')
                                       + (select count(*)::int from programme_inspection where statut = 'vise') else 0 end) as n`;
-  return r!.n;
+  // Actes de l'homologation : ceux dont l'étape de signature revient au compte.
+  const aSigner = actes ? (await actesAuParapheur(sql, compte, "9999-12-31")).length : 0;
+  return r!.n + aSigner;
 }

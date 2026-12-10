@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { TAG_AVIS, TAG_STATUT } from "@/composants/commission/commun";
+import { Actes } from "@/composants/homologation/actes";
 import { ReponseAvis } from "@/composants/commission/reponse";
 import { Affectation, Declaration, Examen, Fait, Rapport, Reception, RendezVous, Reponse, Retrait, type PointVu, type VoieVue } from "@/composants/homologation/instruction-gestes";
 import type { Compte } from "@/lib/autorisation";
 import { formatDate, formatHorodatage } from "@/lib/format";
 import { etapeDe } from "@/modules/circuits/definition";
 import type { Piece } from "@/modules/ged/pieces";
+import type { EtatActes } from "@/modules/homologation/actes";
 import type { EtatCommission } from "@/modules/homologation/commission";
 import { LIBELLES_STATUT_SEANCE, NIVEAU_STATUT_SEANCE } from "@/modules/homologation/commission-regles";
 import type { EtatInstruction, ExamenLu, ExpertiseLue } from "@/modules/homologation/instruction";
@@ -254,6 +256,7 @@ export function Instruction({
   fuseau,
   jour,
   commission = null,
+  actes = null,
 }: {
   e: EtatInstruction;
   compte: Compte;
@@ -266,6 +269,8 @@ export function Instruction({
   jour: string;
   /** Inscription en séance et avis de l'instance (null hors homologation ou pour un compte désigné). */
   commission?: EtatCommission | null;
+  /** L'acte qui conclut la demande accordée (agents de l'agence seulement). */
+  actes?: EtatActes | null;
 }) {
   if (!e.deposee) return null;
   const f = e.fiche;
@@ -430,8 +435,9 @@ export function Instruction({
         {voie ? <span className="v-tag t-cours">Voie : {voie.libelle}</span> : null}
       </div>
       <Fait />
-      {geste ? <div className="hm-g">{geste}</div> : attente ? <p className="v-help" style={{ margin: 0 }}>En attente : {attente.toLowerCase()}.</p> : null}
+      {geste ? <div className="hm-g">{geste}</div> : attente && !actes ? <p className="v-help" style={{ margin: 0 }}>En attente : {attente.toLowerCase()}.</p> : null}
       {commission ? <Commission c={commission} agent={agent && interne} /> : null}
+      {actes ? <Actes a={actes} numero={e.numero} etape={etape} jour={jour} fuseau={fuseau} /> : null}
       <Historique e={e} agent={interne} fuseau={fuseau} peutRetirer={peutRetirer} />
     </section>
   );

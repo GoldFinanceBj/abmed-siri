@@ -334,12 +334,14 @@ export async function produireDocument(
         produit_le = now(), erreur = null
       where id = ${l.id} and etat = 'en_preparation'
       returning visibilite`;
-    // Un document adressé au demandeur le lui signale, une fois prêt.
+    // Un document adressé au demandeur le lui signale, une fois prêt (un
+    // acte de l'homologation, à sa publication : modules/homologation/actes.ts).
     if (f?.visibilite === "dossier") {
       await tx`
         insert into notification (compte_id, dossier_id, type, titre)
         select d.demandeur_id, d.id, 'document', 'Nouveau document · ' || d.numero
-        from dossier d where d.id = ${l.objet_id} and d.demandeur_id is not null`;
+        from dossier d where d.id = ${l.objet_id} and d.demandeur_id is not null
+          and not exists (select 1 from acte_homologation a where a.document_id = ${l.id})`;
     }
     return f;
   });
@@ -388,6 +390,8 @@ export type DocumentDossier = {
   annuleLe: Date | null;
   motifAnnulation: string | null;
   parNom: string | null;
+  /** Document d'un acte de l'homologation : retenu jusqu'à sa publication. */
+  acte: "retenu" | "publie" | null;
 };
 
 export async function documentsDeLObjet(sql: Sql, dossierId: string): Promise<DocumentDossier[]> {
@@ -395,9 +399,11 @@ export async function documentsDeLObjet(sql: Sql, dossierId: string): Promise<Do
     id: string; numero: string; titre: string; visibilite: DocumentDossier["visibilite"]; etat: DocumentDossier["etat"];
     code_verification: string; nom_fichier: string | null; taille: string | null; sha256: string | null; cree_le: Date;
     produit_le: Date | null; annule_le: Date | null; motif_annulation: string | null; prenom: string | null; nom: string | null;
+    acte: "retenu" | "publie" | null;
   }[]>`
     select d.id, d.numero, d.titre, d.visibilite, d.etat, d.code_verification, d.nom_fichier, d.taille, d.sha256, d.cree_le,
-           d.produit_le, d.annule_le, d.motif_annulation, c.prenom, c.nom
+           d.produit_le, d.annule_le, d.motif_annulation, c.prenom, c.nom,
+           (select case when a.statut = 'publie' then 'publie' else 'retenu' end from acte_homologation a where a.document_id = d.id) as acte
     from document d left join compte c on c.id = d.cree_par
     where d.objet_type = 'dossier' and d.objet_id = ${dossierId}
     order by d.cree_le desc, d.numero desc`;
@@ -416,6 +422,7 @@ export async function documentsDeLObjet(sql: Sql, dossierId: string): Promise<Do
     annuleLe: x.annule_le,
     motifAnnulation: x.motif_annulation,
     parNom: x.nom ? [x.prenom, x.nom].filter(Boolean).join(" ") : null,
+    acte: x.acte,
   }));
 }
 

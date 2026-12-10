@@ -45,6 +45,12 @@ export const DECLENCHEURS: Partial<Record<Fonction, readonly Declencheur[]>> = {
     { code: "avis_ajourne", libelle: "Avis d'ajournement de l'instance (séance close) : compléments attendus" },
     { code: "avis_defavorable", libelle: "Avis défavorable de l'instance (séance close)" },
     { code: "reponse_avis_deposee", libelle: "Réponse du demandeur à l'avis de l'instance déposée" },
+    // Actes (modules/homologation/actes.ts) : préparés depuis le dossier,
+    // signés au parapheur, notifiés au titulaire et publiés au répertoire.
+    { code: "acte_prepare", libelle: "Acte préparé depuis le dossier : au parapheur du signataire" },
+    { code: "acte_renvoye", libelle: "Acte renvoyé au rédacteur par le signataire, avec un motif" },
+    { code: "acte_signe", libelle: "Acte signé : l'autorisation, son renouvellement, sa variation ou son prix prennent effet" },
+    { code: "acte_publie", libelle: "Acte notifié au titulaire, autorisation inscrite au répertoire public" },
   ],
 };
 

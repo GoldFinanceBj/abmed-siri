@@ -30,10 +30,11 @@ export type ContexteDocument = {
   origine: string;
 };
 
-const porteeDe = (d: Pick<DocumentDossier, "visibilite" | "etat" | "annuleLe">): PorteeDocument => ({
+const porteeDe = (d: Pick<DocumentDossier, "visibilite" | "etat" | "annuleLe" | "acte">): PorteeDocument => ({
   visibilite: d.visibilite,
   etat: d.etat,
   annule: d.annuleLe !== null,
+  acte: d.acte,
 });
 
 export type DocumentVisible = DocumentDossier & { telechargeable: boolean; annulable: boolean };
@@ -81,16 +82,18 @@ export async function produireALaDemande(ctx: ContexteDocument, numero: string, 
 type LigneDocument = {
   id: string; objet_id: string; numero: string; visibilite: PorteeDocument["visibilite"]; etat: PorteeDocument["etat"];
   annule_le: Date | null; cle_stockage: string | null; nom_fichier: string | null; sha256: string | null;
+  acte: "retenu" | "publie" | null;
 };
 
 async function chargerDocument(ctx: ContexteDocument, documentId: string): Promise<{ d: LigneDocument; f: Fiche }> {
   const [d] = await ctx.sql<LigneDocument[]>`
-    select id, objet_id, numero, visibilite, etat, annule_le, cle_stockage, nom_fichier, sha256
+    select id, objet_id, numero, visibilite, etat, annule_le, cle_stockage, nom_fichier, sha256,
+           (select case when a.statut = 'publie' then 'publie' else 'retenu' end from acte_homologation a where a.document_id = document.id) as acte
     from document where id = ${documentId} and objet_type = 'dossier'`;
   if (!d) throw new Introuvable();
   const [x] = await ctx.sql<{ numero: string }[]>`select numero from dossier where id = ${d.objet_id}`;
   const f = x ? await chargerFiche(ctx.sql, x.numero) : null;
-  const portee = { visibilite: d.visibilite, etat: d.etat, annule: d.annule_le !== null };
+  const portee = { visibilite: d.visibilite, etat: d.etat, annule: d.annule_le !== null, acte: d.acte };
   if (!f || !peutVoirDocument(ctx.compte, f.portee, portee)) throw new Introuvable();
   return { d, f };
 }
@@ -102,7 +105,7 @@ export async function annulerDocument(ctx: ContexteDocument, documentId: string,
   if (m.length < 3) throw new ErreurMetier("Indiquez le motif de l'annulation : il est conservé et repris au journal.");
   if (d.annule_le) throw new ErreurMetier("Ce document est déjà annulé.");
   if (d.etat !== "pret") throw new ErreurMetier("Ce document n'a pas encore été produit : il ne peut pas être annulé.");
-  if (!peutAnnulerDocument(ctx.compte, f.portee, { visibilite: d.visibilite, etat: d.etat, annule: false })) throw new Introuvable();
+  if (!peutAnnulerDocument(ctx.compte, f.portee, { visibilite: d.visibilite, etat: d.etat, annule: false, acte: d.acte })) throw new Introuvable();
   await ctx.sql.begin(async (tx) => {
     const [r] = await tx`
       update document set annule_le = now(), annule_par = ${ctx.compte.id}, motif_annulation = ${m}
@@ -125,7 +128,7 @@ export async function preparerTelechargementDocument(ctx: ContexteDocument, docu
   const { d, f } = await chargerDocument(ctx, documentId);
   if (d.etat === "en_preparation") throw new ErreurMetier("Ce document est en cours de production : réessayez dans une minute.");
   if (d.etat === "echec") throw new ErreurMetier("Ce document n'a pas pu être produit : demandez à l'agence de le produire à nouveau.");
-  if (!peutTelechargerDocument(ctx.compte, f.portee, { visibilite: d.visibilite, etat: d.etat, annule: d.annule_le !== null })) {
+  if (!peutTelechargerDocument(ctx.compte, f.portee, { visibilite: d.visibilite, etat: d.etat, annule: d.annule_le !== null, acte: d.acte })) {
     throw new Introuvable();
   }
   await journaliser(ctx.sql, {

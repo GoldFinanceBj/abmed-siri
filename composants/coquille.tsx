@@ -4,7 +4,7 @@ import { Cloche } from "@/composants/cloche";
 import { Icone } from "@/composants/icones";
 import { Palette } from "@/composants/palette";
 import type { Compte } from "@/lib/autorisation";
-import { peut, peutGererInstances, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, peutVoirInspection } from "@/lib/autorisation";
+import { peut, peutGererInstances, peutSignerActeHomologation, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission, peutVoirInspection } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import type { Pays } from "@/lib/pays";
 import { actionsEnAttente } from "@/modules/inspection/mesures";
@@ -62,7 +62,7 @@ export function menuDe(
       [
         { href: "/aujourdhui", libelle: "Mes tâches", court: "Tâches", icone: "taches", nombre: nombres.taches },
         { href: "/dossiers", libelle: "Dossiers", icone: "dossiers" },
-        ...(c.espace === "agents" && (peutSignerCourrierInspection(c) || peutSignerDecisionInspection(c) || peutSignerOrdreMission(c))
+        ...(c.espace === "agents" && (peutSignerCourrierInspection(c) || peutSignerDecisionInspection(c) || peutSignerOrdreMission(c) || peutSignerActeHomologation(c))
           ? [{ href: "/parapheur", libelle: "Parapheur", icone: "signature" as const, nombre: nombres.parapheur }]
           : []),
         ...(nombres.seances?.acces

@@ -2,32 +2,35 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { notFound } from "next/navigation";
 import { signerDecisionAction } from "@/app/actions/decisions";
+import { signerActeParapheurAction } from "@/app/actions/homologation-actes";
 import { signerOrdreMissionAction } from "@/app/actions/ordre-mission";
 import { attesterSignatureAction } from "@/app/actions/suites";
 import { Coquille } from "@/composants/coquille";
 import { Icone } from "@/composants/icones";
 import { Geste } from "@/composants/inspection/suites";
-import { exigerCompte, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission } from "@/lib/autorisation";
+import { exigerCompte, peutSignerActeHomologation, peutSignerCourrierInspection, peutSignerDecisionInspection, peutSignerOrdreMission } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { aujourdhui, formatDate, formatHorodatage, pluriel } from "@/lib/format";
 import { paysCourant } from "@/lib/requete-pays";
 import { parapheur, type PieceParapheur } from "@/modules/inspection/parapheur";
 
 // Parapheur du directeur général (maquette : E.parapheur) : une carte par
-// pièce à signer, le PDF à lire, le geste « j'ai signé » (signature
-// manuscrite en V1). Le programme annuel se signe sur son écran.
+// pièce à signer (inspection, actes de l'homologation), le PDF à lire, le
+// geste « j'ai signé » (signature manuscrite en V1). Le programme annuel se
+// signe sur son écran ; un acte se renvoie au rédacteur depuis son dossier.
 
 export const metadata = { title: "Parapheur · SIRI" };
 
 const FAITS: Record<string, string> = {
   signee: "Signature inscrite au journal : la pièce suit son cours (notification, envoi).",
   ordre_signe: "Ordre de mission signé, inscrit au journal : l'équipe d'inspection est avisée.",
+  acte_signe: "Acte signé, inscrit au journal : il a pris effet ; l'agence le notifie au titulaire et le publie.",
 };
 const ETATS_DOCUMENT: Record<string, string> = { en_preparation: "PDF en préparation", pret: "PDF prêt", echec: "échec de production du PDF", annule: "annulé" };
 
 export default async function Parapheur({ searchParams }: { searchParams: Promise<{ fait?: string }> }) {
   const compte = await exigerCompte("agents");
-  if (!peutSignerCourrierInspection(compte) && !peutSignerDecisionInspection(compte) && !peutSignerOrdreMission(compte)) notFound();
+  if (!peutSignerCourrierInspection(compte) && !peutSignerDecisionInspection(compte) && !peutSignerOrdreMission(compte) && !peutSignerActeHomologation(compte)) notFound();
   const { pays, infos } = await paysCourant();
   const jour = aujourdhui(new Date(), infos.fuseau);
   const pieces = await parapheur(base(pays), compte, jour);
@@ -59,7 +62,7 @@ export default async function Parapheur({ searchParams }: { searchParams: Promis
           <Icone n="signature" s={22} />
           <div>
             <b>Parapheur vide</b>
-            <div className="v-help">Les ordres de mission, lettres, certificats et décisions de l&apos;inspection arrivent ici dès qu&apos;ils sont préparés.</div>
+            <div className="v-help">Les ordres de mission, lettres, certificats et décisions de l&apos;inspection, et les actes de l&apos;homologation, arrivent ici dès qu&apos;ils sont préparés.</div>
           </div>
         </div>
       )}
@@ -82,7 +85,15 @@ function Pdf({ d, libelle }: { d: { id: string; numero: string; etat: string }; 
 function Carte({ x, i, jour, fuseau }: { x: PieceParapheur; i: number; jour: string; fuseau: string }) {
   const prepare = formatHorodatage(x.prepareLe, fuseau).slice(0, 10);
   const geste =
-    x.genre === "ordre" ? signerOrdreMissionAction : x.genre === "courrier" ? attesterSignatureAction : x.genre === "decision" ? signerDecisionAction : null;
+    x.genre === "ordre"
+      ? signerOrdreMissionAction
+      : x.genre === "courrier"
+        ? attesterSignatureAction
+        : x.genre === "decision"
+          ? signerDecisionAction
+          : x.genre === "acte"
+            ? signerActeParapheurAction
+            : null;
   return (
     <article className={`tc sig${x.signee ? " fait" : " warn"}`} style={{ "--i": Math.min(i, 12) } as CSSProperties}>
       <div className="tc-h">
@@ -91,7 +102,7 @@ function Carte({ x, i, jour, fuseau }: { x: PieceParapheur; i: number; jour: str
       </div>
       <div className="tc-o">{x.titre}</div>
       <div className="tc-d">
-        <Icone n={x.genre === "programme" ? "seance" : x.genre === "ordre" ? "camion" : "etab"} s={14} />
+        <Icone n={x.genre === "programme" ? "seance" : x.genre === "ordre" ? "camion" : x.genre === "acte" ? "dossiers" : "etab"} s={14} />
         <span>
           {x.objet} · {x.genre === "programme" ? `année ${x.reference}` : x.reference}
         </span>

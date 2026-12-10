@@ -300,6 +300,8 @@ export async function inscrireAutorisation(sql: Sql, qui: Auteur, donnees: unkno
       await existe(tx, "produit", a.produit_id);
       await existe(tx, "etablissement", a.etablissement_id);
       const [r] = await tx<{ id: string }[]>`insert into autorisation ${tx({ ...a, cree_par: qui.compteId })} returning id`;
+      // Une AMM saisie au référentiel (stock repris) est déjà publique : elle entre au répertoire.
+      if (a.type === "amm") await tx`update autorisation set publiee_le = coalesce(delivree_le, current_date) where id = ${r!.id}`;
       await journaliser(tx, {
         action: "creation", compteId: qui.compteId, adresseIp: qui.adresseIp,
         entite: "autorisation", entiteId: r!.id, details: { valeurs: a },
@@ -314,15 +316,21 @@ export const schemaStatut = z.object({
   motif: z.string().trim().min(3, "Indiquer le motif du changement.").max(1000, "Motif : 1 000 caractères au plus."),
 });
 
-/** Suspend, retire, rétablit… une autorisation ; motif obligatoire, journalisé. */
+/** Suspend, retire, rétablit… une autorisation ; motif obligatoire, journalisé et inscrit dans son histoire. */
 export async function changerStatutAutorisation(sql: Sql, qui: Auteur, id: string, donnees: unknown): Promise<void> {
   const { statut, motif } = valider(schemaStatut, donnees);
   if (!estUuid(id)) throw new Introuvable();
   await sql.begin(async (tx) => {
-    const [a] = await tx<{ statut: string; numero: string }[]>`select statut, numero from autorisation where id = ${id} for update`;
+    const [a] = await tx<{ statut: string; numero: string; expire_le: string | null }[]>`
+      select statut, numero, expire_le from autorisation where id = ${id} for update`;
     if (!a) throw new Introuvable();
     if (a.statut === statut) throw new ErreurMetier("L'autorisation a déjà ce statut.");
-    await tx`update autorisation set statut = ${statut} where id = ${id}`;
+    // Une fin de suspension n'a plus de sens hors suspension.
+    await tx`update autorisation set statut = ${statut}, suspension_fin = case when ${statut} = 'suspendue' then suspension_fin else null end where id = ${id}`;
+    // Le changement saisi entre dans l'histoire de l'autorisation, avec son motif.
+    await tx`
+      insert into vie_autorisation (autorisation_id, nature, le, statut, expire_le, details, motif, cree_par)
+      values (${id}, 'saisie', current_date, ${statut}, ${a.expire_le}, ${tx.json({ avant: a.statut, apres: statut })}, ${motif}, ${qui.compteId})`;
     await journaliser(tx, {
       action: "maj", compteId: qui.compteId, adresseIp: qui.adresseIp,
       entite: "autorisation", entiteId: id, details: { numero: a.numero, changements: { statut: { avant: a.statut, apres: statut } }, motif },

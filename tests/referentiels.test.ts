@@ -204,6 +204,11 @@ describe.skipIf(!ESSAI_PG_URL)("référentiels en base", () => {
     const j = await dernier("autorisation");
     expect(j.details).toEqual({ numero: "AMM-ESSAI-001", changements: { statut: { avant: "valide", apres: "suspendue" } }, motif: "Décision fictive n° 1" });
     expect((await listeProduits(sql, { etat: "suspendue" }, JOUR)).map((x) => x.nom)).toEqual(["Produit fictif 500"]);
+    // Le changement entre dans l'histoire de l'autorisation ; l'AMM saisie est au répertoire public.
+    expect(await sql`select nature, statut, motif, details from vie_autorisation where autorisation_id = ${id.amm!}`).toEqual([
+      { nature: "saisie", statut: "suspendue", motif: "Décision fictive n° 1", details: { avant: "valide", apres: "suspendue" } },
+    ]);
+    expect(await sql`select numero, statut from repertoire_public where id = ${id.amm!}`).toEqual([{ numero: "AMM-ESSAI-001", statut: "suspendue" }]);
   });
 
   it("ne montre sur une fiche que les dossiers que l'agent peut ouvrir", async () => {

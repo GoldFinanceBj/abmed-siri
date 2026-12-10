@@ -15,6 +15,7 @@ import { documentsVisibles, modelesProductibles } from "@/modules/documents/gest
 import { ficheLisible, journalDuDossier, messagesDuDossier, porteursDuRole } from "@/modules/dossiers/fiche";
 import { piecesDuDossier } from "@/modules/ged/pieces";
 import { etatDemande } from "@/modules/homologation/depot";
+import { etatActes } from "@/modules/homologation/actes";
 import { etatCommission } from "@/modules/homologation/commission";
 import { etatInstruction } from "@/modules/homologation/instruction";
 
@@ -38,7 +39,7 @@ export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: s
     if (x instanceof Introuvable) return null;
     throw x;
   };
-  const [feries, messages, journal, porteurs, pieces, documents, modeles, libelles, demande, instruction, commission] = await Promise.all([
+  const [feries, messages, journal, porteurs, pieces, documents, modeles, libelles, demande, instruction, commission, actes] = await Promise.all([
     feriesDuPays(sql),
     messagesDuDossier(sql, fiche.id),
     vue === "agent" && !designation ? journalDuDossier(sql, fiche.id) : Promise.resolve([]),
@@ -51,6 +52,7 @@ export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: s
     vue === "agent" && fiche.fonction === "rs" && !designation ? etatDemande(sql, compte, fiche.numero, jour).catch(sansDemande) : Promise.resolve(null),
     fiche.fonction === "rs" ? etatInstruction(sql, compte, fiche.numero, jour).catch(sansDemande) : Promise.resolve(null),
     fiche.fonction === "rs" ? etatCommission(sql, compte, fiche, designation) : Promise.resolve(null),
+    vue === "agent" && fiche.fonction === "rs" ? etatActes(sql, compte, fiche, jour) : Promise.resolve(null),
   ]);
   const adresse = vue === "agent" ? `/dossiers/${fiche.numero}` : `/mon-espace/${fiche.numero}`;
   return (
@@ -93,6 +95,7 @@ export async function PageDossier({ vue, numero, onglet }: { vue: Vue; numero: s
                 fuseau={infos.fuseau}
                 jour={jour}
                 commission={commission}
+                actes={actes}
               />
             ) : null}
           </>
