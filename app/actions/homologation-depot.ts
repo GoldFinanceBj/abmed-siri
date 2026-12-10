@@ -62,6 +62,7 @@ export async function ouvrirMesureAction(_: EtatForm, fd: FormData): Promise<Eta
       autorisationId: texte(fd, "autorisation"),
       origine: texte(fd, "origine"),
       formulaire: lireFormulaire(fd),
+      mesureSignalId: texte(fd, "mesure_signal") || null,
     }));
   } catch (e) {
     return refus(e, fd);

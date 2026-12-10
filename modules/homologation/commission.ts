@@ -60,8 +60,7 @@ import {
   type Tx,
 } from "@/modules/homologation/instruction";
 import type { Avis, IssueAvis } from "@/modules/homologation/regles";
-import { LIBELLES_NATURE_CAS } from "@/modules/vigilance/cas-regles";
-import { classificationDuCas } from "@/modules/vigilance/comites-regles";
+import { classificationDuCas, LIBELLES_NATURE_POINT } from "@/modules/vigilance/comites-regles";
 import { parametreDuCas } from "@/modules/vigilance/parametrage";
 import {
   appliquerAvisCas,
@@ -559,7 +558,10 @@ async function rapporteursDe(sql: Executeur, dossierId: string, i: InstanceLue, 
   return l.map((x) => ({ code: x.id, libelle: nom(x.prenom, x.nom)! }));
 }
 
-/** Rapporteurs d'un cas de vigilance : le secrétariat de l'instance, l'évaluateur et l'enquêteur du cas. */
+/**
+ * Rapporteurs d'un cas de vigilance — le secrétariat de l'instance, l'évaluateur
+ * et l'enquêteur du cas — ou d'un signal : le secrétariat et le pilote.
+ */
 export async function rapporteursDuCas(sql: Executeur, casId: string, i: InstanceLue, jour: string): Promise<Option[]> {
   const l = await sql<{ id: string; prenom: string | null; nom: string }[]>`
     select distinct c.id, c.prenom, c.nom from compte c
@@ -567,7 +569,8 @@ export async function rapporteursDuCas(sql: Executeur, casId: string, i: Instanc
       c.id in (select a.compte_id from affectation a join role r on r.id = a.role_id
                where r.code = ${i.roleSecretariat} and r.actif and a.debut <= ${jour} and (a.fin is null or a.fin >= ${jour}))
       or c.id = (select evaluateur_id from cas_vigilance where id = ${casId})
-      or c.id in (select enqueteur_id from investigation_mapi where cas_id = ${casId} and annulee_le is null))
+      or c.id in (select enqueteur_id from investigation_mapi where cas_id = ${casId} and annulee_le is null)
+      or c.id = (select pilote_id from signal_vigilance where id = ${casId}))
     order by c.nom, c.prenom`;
   return l.map((x) => ({ code: x.id, libelle: nom(x.prenom, x.nom)! }));
 }
@@ -1193,7 +1196,7 @@ async function construirePV(sql: Executeur, s: LigneSeance, instance: InstanceLu
   const cas = (await pointsCasDeSeance(sql, s.id)).map((p) => ({
     rang: p.rang,
     numero: p.numero,
-    nature: LIBELLES_NATURE_CAS[p.nature],
+    nature: LIBELLES_NATURE_POINT[p.nature],
     produit: p.resume.produits.filter((x) => x.role !== "concomitant").map((x) => x.nom).join(", ") || p.resume.produits[0]?.nom || "—",
     effet: p.resume.effets.map((x) => x.description).join(" ; "),
     question: p.question,
@@ -1473,7 +1476,7 @@ export async function seanceDuMembre(sql: Sql, c: Compte, seanceId: string): Pro
         id: p.id,
         rang: p.rang,
         numero: p.numero,
-        nature: LIBELLES_NATURE_CAS[p.nature],
+        nature: LIBELLES_NATURE_POINT[p.nature],
         produits: p.resume.produits.filter((x) => x.role !== "concomitant").map((x) => x.nom).join(", ") || "—",
         aDeclarer,
         casId: aDeclarer ? p.casId : null,
@@ -1733,7 +1736,7 @@ export async function seanceDuRapporteur(sql: Sql, c: Compte, seanceId: string):
     instance: { sigle: instance.sigle, libelle: instance.libelle },
     points: [
       ...l.map((x) => ({ ...x, lien: `/dossiers/${x.numero}` })),
-      ...cas.map((p) => ({ rang: p.rang, numero: p.numero, objet: `${LIBELLES_NATURE_CAS[p.nature]} · ${p.question}`, avis: p.classification, lien: p.lien })),
+      ...cas.map((p) => ({ rang: p.rang, numero: p.numero, objet: `${LIBELLES_NATURE_POINT[p.nature]} · ${p.question}`, avis: p.classification, lien: p.lien })),
     ],
   };
 }

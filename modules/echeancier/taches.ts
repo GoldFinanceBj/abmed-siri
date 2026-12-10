@@ -13,6 +13,7 @@ import { escaladerImports } from "@/modules/inspection/importations";
 import { escaladerSignalements } from "@/modules/inspection/signalements";
 import { escaladerCas } from "@/modules/vigilance/cas";
 import { escaladerInvestigations } from "@/modules/vigilance/comites";
+import { escaladerSignaux } from "@/modules/vigilance/signaux";
 import { traiterEcheancesAutorisations, type BilanEcheances } from "@/modules/homologation/echeances";
 import { envoyerCourriels, type BilanCourriels } from "@/modules/notifications/notifications";
 
@@ -56,7 +57,7 @@ export async function executerTaches(pays: CodePays, maintenant = new Date()): P
   const echeancier = await traiterEcheancier(sql, jour);
   const signalements = await escaladerSignalements(sql, jour);
   const importations = await escaladerImports(sql, jour);
-  const vigilance = (await escaladerCas(sql, jour)) + (await escaladerInvestigations(sql, jour));
+  const vigilance = (await escaladerCas(sql, jour)) + (await escaladerInvestigations(sql, jour)) + (await escaladerSignaux(sql, jour));
   const autorisations = await traiterEcheancesAutorisations(sql, jour);
   const reglage = reglageAntivirus(configPays(pays).antivirus);
   const antivirus = await analyserEnAttente(sql, s3, reglage);

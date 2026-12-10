@@ -14,6 +14,8 @@ import { mesuresPossibles } from "@/modules/homologation/depot";
 import { PREFIXE_CHAMP } from "@/modules/homologation/saisie";
 import { LIBELLES_MESURE } from "@/modules/homologation/regles";
 import { nomenclatures, STATUTS_AUTORISATION, type StatutAutorisation } from "@/modules/referentiels/referentiels";
+import { mesureATransmettre } from "@/modules/vigilance/signaux";
+import { lienSignal } from "@/modules/vigilance/signaux-regles";
 
 export const metadata = { title: "Prendre une mesure · SIRI" };
 
@@ -21,11 +23,13 @@ export const metadata = { title: "Prendre une mesure · SIRI" };
 // suspension, ouverte d'office par l'agence depuis la fiche de l'autorisation.
 // Le type de mesure (réglages de l'homologation, famille « mesure »), puis
 // son origine et les champs du type. Le dossier naît déposé et suit le
-// circuit du type ; l'acte se prépare à son étape d'édition.
+// circuit du type ; l'acte se prépare à son étape d'édition. Venue d'un
+// signal de vigilance (?signal=, 0032), elle porte la mesure du signal : même
+// AMM, type de même effet, origine proposée.
 
 const CHEMIN = "/dossiers/mesure";
 
-export default async function PrendreUneMesure({ searchParams }: { searchParams: Promise<{ autorisation?: string; type?: string }> }) {
+export default async function PrendreUneMesure({ searchParams }: { searchParams: Promise<{ autorisation?: string; type?: string; signal?: string }> }) {
   const compte = await exigerCompte("agents");
   if (!peutPrendreMesureAutorisation(compte)) notFound();
   const { pays, infos } = await paysCourant();
@@ -35,8 +39,14 @@ export default async function PrendreUneMesure({ searchParams }: { searchParams:
   const m = q.autorisation ? await mesuresPossibles(sql, q.autorisation, jour) : null;
   if (!m) notFound();
   const a = m.autorisation;
-  const choisi = q.type && !m.enCours ? (m.types.find((x) => x.type.code === q.type && !x.ferme) ?? null) : null;
-  const ici = `${CHEMIN}?autorisation=${a.id}`;
+  const ms = q.signal ? await mesureATransmettre(sql, q.signal) : null;
+  const signal = ms && ms.autorisationId === a.id ? ms : null;
+  // Un signal demande un effet : les types d'un autre effet sont fermés.
+  const types = signal
+    ? m.types.map((x) => (x.ferme || x.type.mesure === signal.effet ? x : { ...x, ferme: `le signal ${signal.signal} demande « ${signal.libelle} »` }))
+    : m.types;
+  const choisi = q.type && !m.enCours ? (types.find((x) => x.type.code === q.type && !x.ferme) ?? null) : null;
+  const ici = `${CHEMIN}?autorisation=${a.id}${signal ? `&signal=${signal.id}` : ""}`;
 
   let contenu: React.ReactNode;
   if (!m.version) {
@@ -61,7 +71,7 @@ export default async function PrendreUneMesure({ searchParams }: { searchParams:
         </span>
       </div>
     );
-  } else if (!m.types.length) {
+  } else if (!types.length) {
     contenu = (
       <div className="vide-c">
         <Icone n="reglages" s={28} w={2} />
@@ -76,7 +86,7 @@ export default async function PrendreUneMesure({ searchParams }: { searchParams:
       <section className="dep-s">
         <h2 className="v-h2">Quelle mesure ?</h2>
         <div className="dep-ty">
-          {m.types.map((x, i) => {
+          {types.map((x, i) => {
             const corps = (
               <>
                 <b>{x.type.libelle}</b>
@@ -119,7 +129,14 @@ export default async function PrendreUneMesure({ searchParams }: { searchParams:
     contenu = (
       <div className="dep-g">
         <section className="v-card boite">
-          <Formulaire action={ouvrirMesureAction} champs={champs} cache={{ autorisation: a.id, type: t.code }} envoyer="Ouvrir la mesure" annuler={ici} />
+          <Formulaire
+            action={ouvrirMesureAction}
+            champs={champs}
+            valeurs={signal ? { origine: `Vigilance, signal ${signal.signal}` } : undefined}
+            cache={{ autorisation: a.id, type: t.code, ...(signal ? { mesure_signal: signal.id } : {}) }}
+            envoyer="Ouvrir la mesure"
+            annuler={ici}
+          />
         </section>
         <aside className="dep-a">
           <div className="v-card boite">
@@ -162,6 +179,18 @@ export default async function PrendreUneMesure({ searchParams }: { searchParams:
           </>
         ) : null}
       </p>
+      {signal ? (
+        <div className="v-card boite" style={{ marginBottom: 16 }}>
+          <div className="v-kicker">Demandée par la vigilance</div>
+          <p>
+            <Link href={lienSignal(signal.signal)} className="lien">
+              Signal {signal.signal}
+            </Link>{" "}
+            : {signal.libelle}. {signal.description}
+          </p>
+          <p className="v-help">Le dossier ouvert ici porte la mesure du signal ; son pilote est prévenu et constatera la mise en œuvre une fois l&apos;acte signé.</p>
+        </div>
+      ) : null}
       {contenu}
     </Coquille>
   );

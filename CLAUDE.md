@@ -1462,3 +1462,41 @@ qu'appeler les server actions).
     développement : instance CTVPS créée et désignée dans les réglages,
     MAPI saisie, triée, investiguée, soumise, inscrite, avis arrêté, séance
     close, procès-verbal, avis sur la fiche ; aucune erreur.
+- **10/12/2026** (lot 4, #76d, VIG-07, SUR-02) : **signaux et mesures**
+  (migration 0032, `modules/vigilance/signaux.ts`, `signaux-regles.ts`,
+  droit `vigilance.signaux`). Hypothèses de travail à revoir avec l'ABMed,
+  toutes en réglages (`signaux` : avis préalable, avis possibles, mesures,
+  prochain point de surveillance) :
+  - **Signal** : rattaché à un **produit du référentiel** et à un effet
+    (code MedDRA facultatif), numéroté « SIG AAAA-NN », d'origine
+    notifications, PSUR, littérature, autre autorité, étude ou autre ;
+    mené par un **pilote** (l'agent qui l'ouvre, ou un autre qui tient le
+    droit), seul à le faire avancer. États : à valider → en analyse →
+    (sous surveillance | soumis à une instance) → mesures en cours → clos
+    (confirmé ou non). Ouvert depuis la liste ou **depuis un cas**
+    (« Ouvrir un signal à partir de ce cas ») ; les cas valides s'y
+    rattachent depuis le signal ou depuis leur fiche, se détachent avec un
+    motif ; le constat du pilote est versionné à l'historique, jamais au
+    journal.
+  - **Avis d'une instance** : même moteur de séance que les cas
+    (`saisine_comite.signal_id`, vue `objet_saisine`) ; les membres lisent
+    produit, effet, origine, nombre de cas et constat. Si les réglages
+    désignent une instance d'**avis préalable**, aucune mesure ne se décide
+    sans son avis (par défaut : aucune, l'agence décide seule).
+  - **Mesures** : celles des réglages, chacune d'une nature — suivie par la
+    vigilance (lettre, RCP, restriction : mise en œuvre constatée par le
+    pilote) ou **suspension / retrait d'AMM**, qui vise une AMM du produit
+    et passe par l'homologation : le détenteur de `homologation.mesures`
+    est prévenu (lien `/dossiers/mesure/signal/{id}`), ouvre le dossier de
+    mesure prérempli (`demande_homologation.mesure_signal_id`, une seule
+    fois, même AMM, même nature) ; le pilote est prévenu et ne constate la
+    mise en œuvre qu'une fois l'AMM changée de statut (acte signé). Une
+    mesure s'annule avec un motif, pas si son dossier est en cours.
+    Échéance facultative ; l'échéancier prévient le pilote une fois du
+    retard et du point de surveillance atteint.
+  - **Parcours navigateur** joué le 10/12/2026 sur la base de
+    développement : droit donné au rôle, signal ouvert depuis une MAPI,
+    validé, trois cas liés, soumis au CTVPS et inscrit à la séance du
+    17/12 ; second signal : lettre aux professionnels constatée, suspension
+    d'AMM transmise, dossier RS-2026-00019 ouvert depuis le signal ; aucune
+    erreur.

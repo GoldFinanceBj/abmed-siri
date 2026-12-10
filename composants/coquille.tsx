@@ -15,6 +15,8 @@ import { resumeSeances } from "@/modules/homologation/commission";
 import { resumePortail } from "@/modules/homologation/portail";
 import { resumeNotifications } from "@/modules/notifications/notifications";
 import { casAFaire } from "@/modules/vigilance/cas";
+import { signauxAFaire } from "@/modules/vigilance/signaux";
+import { aujourdhui } from "@/lib/format";
 import { sectionsPermises } from "@/modules/parametrage/transfert";
 
 // La coque de la maquette validée : rail sombre à gauche (menu par groupes),
@@ -34,6 +36,8 @@ export function menuDe(
     importations?: number;
     /** Cas de vigilance à trier (ou à évaluer, pour un évaluateur). */
     vigilance?: number;
+    /** Signaux que l'agent pilote et qui attendent un geste. */
+    signaux?: number;
     demandes?: number;
     titulaire?: boolean;
     /** Séances des instances : tenues ou siégées ; le nombre, celui des déclarations d'intérêts à signer. */
@@ -91,7 +95,13 @@ export function menuDe(
     ]);
   }
   if (peutVoirVigilance(c)) {
-    groupes.push(["Vigilance", [{ href: "/vigilance/cas", libelle: "Cas de vigilance", court: "Cas", icone: "activite", nombre: nombres.vigilance }]]);
+    groupes.push([
+      "Vigilance",
+      [
+        { href: "/vigilance/cas", libelle: "Cas de vigilance", court: "Cas", icone: "activite", nombre: nombres.vigilance },
+        { href: "/vigilance/signaux", libelle: "Signaux et mesures", court: "Signaux", icone: "cible", nombre: nombres.signaux },
+      ],
+    ]);
   }
   if (peut(c, "referentiels.lire")) {
     groupes.push([
@@ -168,7 +178,7 @@ export async function Coquille({
 }) {
   const nomComplet = [compte.prenom, compte.nom].filter(Boolean).join(" ");
   const inspection = compte.espace === "agents" && peutVoirInspection(compte);
-  const [notifications, parapheur, urgences, signalements, importations, portail, seances, vigilance] = await Promise.all([
+  const [notifications, parapheur, urgences, signalements, importations, portail, seances, vigilance, signaux] = await Promise.all([
     resumeNotifications(base(compte.pays), compte.id),
     compte.espace === "agents" ? aSignerParapheur(base(compte.pays), compte) : 0,
     // Alertes à évaluer et mesures conservatoires en vigueur.
@@ -183,10 +193,13 @@ export async function Coquille({
     compte.espace === "agents" ? resumeSeances(base(compte.pays), compte) : undefined,
     // Vigilance : cas à trier, ou à évaluer.
     compte.espace === "agents" ? casAFaire(base(compte.pays), compte) : 0,
+    // Signaux pilotés qui attendent un geste.
+    compte.espace === "agents" ? signauxAFaire(base(compte.pays), compte, aujourdhui(new Date(), pays.fuseau)) : 0,
   ]);
   const groupes = menuDe(compte, { ...nombres, parapheur: parapheur || undefined, urgences: urgences || undefined, signalements: signalements || undefined,
     importations: importations || undefined,
     vigilance: vigilance || undefined,
+    signaux: signaux || undefined,
     demandes: portail?.aFaire || undefined,
     titulaire: portail?.titulaire,
     seances,

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { date, facultatif, nombre, texte, type NatureCas } from "@/modules/vigilance/cas-regles";
+import { date, facultatif, LIBELLES_NATURE_CAS, nombre, texte, type NatureCas } from "@/modules/vigilance/cas-regles";
 import type { Parametre } from "@/modules/vigilance/regles";
 
 // Règles pures des MAPI et des comités de vigilance (migration 0031) :
@@ -111,8 +111,13 @@ export const schemaSaisine = z.object({
 
 export type Classification = { methode: string; categories: { code: string; libelle: string }[] };
 
-/** Les catégories que l'instance emploie pour ce cas : classification des MAPI, ou imputabilité. */
-export function classificationDuCas(nature: NatureCas, p: Pick<Parametre, "mapi" | "imputabilite">): Classification {
+/** Ce qu'une saisine soumet à l'instance : un cas (de sa nature) ou un signal (0032). */
+export type NaturePoint = NatureCas | "signal";
+export const LIBELLES_NATURE_POINT: Record<NaturePoint, string> = { ...LIBELLES_NATURE_CAS, signal: "Signal" };
+
+/** Les catégories que l'instance emploie : classification des MAPI, imputabilité, ou avis sur un signal. */
+export function classificationDuCas(nature: NaturePoint, p: Pick<Parametre, "mapi" | "imputabilite" | "signaux">): Classification {
+  if (nature === "signal") return { methode: "Avis sur un signal", categories: p.signaux.avis };
   return nature === "mapi" ? p.mapi : p.imputabilite;
 }
 

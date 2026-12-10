@@ -245,7 +245,7 @@ export function peutInstruireSignalement(c: Compte, designe: string | null): boo
  * évalue et clôt.
  */
 export function peutVoirVigilance(c: Compte): boolean {
-  return c.espace === "agents" && (["vigilance.lire", "vigilance.saisir", "vigilance.trier", "vigilance.evaluer"] as const).some((d) => peut(c, d));
+  return c.espace === "agents" && (["vigilance.lire", "vigilance.saisir", "vigilance.trier", "vigilance.evaluer", "vigilance.signaux"] as const).some((d) => peut(c, d));
 }
 export function peutSaisirCas(c: Compte): boolean {
   return c.espace === "agents" && (peut(c, "vigilance.saisir") || peut(c, "vigilance.trier") || peut(c, "vigilance.evaluer"));
@@ -268,6 +268,23 @@ export function peutConduireInvestigation(c: Compte, evaluateur: string | null):
 export function peutRendreInvestigation(c: Compte, evaluateur: string | null, enqueteur: string): boolean {
   if (c.espace !== "agents") return false;
   return enqueteur === c.id || c.supplee.includes(enqueteur) || peutConduireInvestigation(c, evaluateur);
+}
+
+/**
+ * Signaux (0032, VIG-07) : se lisent avec un droit de la vigilance ; s'ouvrent
+ * avec le droit des signaux. Le pilote désigné (ou son suppléé) les conduit ;
+ * un autre agent qui tient le droit peut se désigner ou désigner un autre
+ * pilote (journalisé).
+ */
+export function peutOuvrirSignal(c: Compte): boolean {
+  return c.espace === "agents" && peut(c, "vigilance.signaux");
+}
+export function peutPiloterSignal(c: Compte, pilote: string): boolean {
+  return peutOuvrirSignal(c) && (pilote === c.id || c.supplee.includes(pilote));
+}
+/** Rattacher un cas à un signal ouvert, depuis le cas : son évaluateur, ou qui tient le droit des signaux. */
+export function peutRattacherCas(c: Compte, evaluateur: string | null): boolean {
+  return peutOuvrirSignal(c) || peutEvaluerCas(c, evaluateur);
 }
 
 /**

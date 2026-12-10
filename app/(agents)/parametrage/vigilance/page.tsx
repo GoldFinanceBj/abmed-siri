@@ -52,7 +52,7 @@ export default async function VigilanceParametragePage({ searchParams }: { searc
           <div className="v-kicker">Paramétrage · vigilance</div>
           <h1 className="titre">Réglages de la vigilance</h1>
           <p className="v-help">
-            Délais de tri, d&apos;évaluation, de réponse et d&apos;investigation, recherche des doublons, imputabilité, classification des MAPI et instances saisies. Un cas garde la version en vigueur à sa
+            Délais de tri, d&apos;évaluation, de réponse et d&apos;investigation, recherche des doublons, imputabilité, classification des MAPI, instances saisies, avis et mesures sur les signaux. Un cas garde la version en vigueur à sa
             réception.
           </p>
         </div>

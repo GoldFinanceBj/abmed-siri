@@ -992,3 +992,9 @@ a.cherche{text-decoration:none}
 .seance-res ul{margin:0;padding-left:18px;display:grid;gap:4px}
 .seance-res p{margin:0}
 .seance-res .v-tag{margin-left:6px}
+.vig-retard{color:var(--crit)}
+/* Réglages des signaux : mesure = libellé, nature, code, retrait ; l'instance consultée garde sa largeur. */
+.vig-mes li{grid-template-columns:minmax(0,1fr) auto auto}
+.vig-mes li select{grid-column:1/-1;grid-row:2}
+@media (min-width:701px){.vig-mes{grid-template-columns:minmax(0,1fr) minmax(0,240px) auto auto;align-items:center}.vig-mes li{display:contents}.vig-mes li select{grid-column:auto;grid-row:auto}}
+.vig-reg .rg-l .v-input.vig-sel{width:auto;min-width:220px;max-width:100%}

@@ -36,6 +36,7 @@ import {
 import { parametreEnVigueur, parametreVersion } from "@/modules/homologation/parametrage";
 import { sessionDe, type Famille, type Parametre, type TypeDemande } from "@/modules/homologation/regles";
 import { estUuid, STATUTS_AUTORISATION, type StatutAutorisation } from "@/modules/referentiels/referentiels";
+import { transmettreMesure } from "@/modules/vigilance/signaux";
 
 // Dépôt d'une demande d'homologation (lot 3, #53b). Le demandeur ouvre sa
 // demande au portail, sous une représentation du titulaire : le dossier naît
@@ -363,6 +364,8 @@ export type OuvertureMesure = {
   /** D'où vient la mesure : service, instance, signalement… (repris dans l'acte). */
   origine: string;
   formulaire?: Record<string, unknown>;
+  /** La mesure d'un signal de vigilance que le dossier met en œuvre (0032) : même AMM, même effet. */
+  mesureSignalId?: string | null;
 };
 
 /**
@@ -410,9 +413,12 @@ export async function ouvrirMesure(ctx: Contexte, o: OuvertureMesure): Promise<{
       compteId: ctx.compte.id,
       adresseIp: ctx.adresseIp,
     });
+    const signal = o.mesureSignalId
+      ? await transmettreMesure(tx, { mesureId: o.mesureSignalId, autorisationId: a.id, nature: t.mesure, dossier: d.numero, compteId: ctx.compte.id })
+      : null;
     await tx`
-      insert into demande_homologation (dossier_id, parametre_id, type_code, famille, canal, autorisation_id, formulaire, redevance, origine, depose_le)
-      values (${d.id}, ${v.id}, ${t.code}, 'mesure', 'office', ${a.id}, ${tx.json(f.valeurs as postgres.JSONValue)}, 0, ${origine}, ${ctx.jour})`;
+      insert into demande_homologation (dossier_id, parametre_id, type_code, famille, canal, autorisation_id, formulaire, redevance, origine, depose_le, mesure_signal_id)
+      values (${d.id}, ${v.id}, ${t.code}, 'mesure', 'office', ${a.id}, ${tx.json(f.valeurs as postgres.JSONValue)}, 0, ${origine}, ${ctx.jour}, ${o.mesureSignalId ?? null})`;
     // circuitPretAuDepot l'a vérifié : l'étape initiale se franchit au dépôt.
     const depot = circuit.definition.transitions.find((x) => x.de === circuit.definition.initiale && x.declencheur === DECLENCHEUR_DEPOT)!;
     const r = await franchirTx(tx, {
@@ -443,6 +449,7 @@ export async function ouvrirMesure(ctx: Contexte, o: OuvertureMesure): Promise<{
         details: { operation: "depot", numero: d.numero, type: t.code, redevance: 0, pieces: 0 },
       },
       ...r.evenements,
+      ...(signal ? [{ ...signal, adresseIp: ctx.adresseIp ?? null }] : []),
     ]);
     return { numero: d.numero };
   });

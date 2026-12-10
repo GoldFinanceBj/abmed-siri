@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { rattacherCasASignalAction } from "@/app/actions/vigilance-signaux";
 import {
   cloreCasAction,
   demanderComplementAction,
@@ -15,7 +16,7 @@ import { Icone } from "@/composants/icones";
 import { Geste } from "@/composants/inspection/suites";
 import { ComiteCas } from "@/composants/vigilance/comite-cas";
 import { EvaluationCas } from "@/composants/vigilance/evaluation-cas";
-import { exigerCompte, peutTrierCas } from "@/lib/autorisation";
+import { exigerCompte, peutOuvrirSignal, peutRattacherCas, peutTrierCas } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { Introuvable } from "@/lib/erreurs";
 import { aujourdhui, formatDate, formatHorodatage } from "@/lib/format";
@@ -43,6 +44,8 @@ import {
 } from "@/modules/vigilance/cas-regles";
 import { articles } from "@/modules/homologation/commission-regles";
 import { comiteDuCas } from "@/modules/vigilance/comites";
+import { signauxDuCas } from "@/modules/vigilance/signaux";
+import { LIBELLES_ETAT_SIGNAL, slugSignal, TAG_ETAT_SIGNAL } from "@/modules/vigilance/signaux-regles";
 import { empecheClore, LIBELLES_ATTENTE, LIBELLES_HYPOTHESE, type Hypothese } from "@/modules/vigilance/comites-regles";
 
 export const metadata = { title: "Cas de vigilance · SIRI" };
@@ -64,6 +67,7 @@ const FAITS: Record<string, string> = {
   investigation_annulee: "Investigation annulée, avec votre motif, inscrite au journal.",
   saisine: "Cas soumis à l'instance, inscrit au journal : son secrétariat l'inscrira à une séance.",
   saisine_retiree: "Saisine retirée, avec votre motif, inscrite au journal.",
+  signal: "Cas rattaché au signal, inscrit au journal : son pilote est prévenu.",
 };
 
 const ORIGINES: Record<string, string> = {
@@ -227,6 +231,9 @@ export default async function Cas({ params, searchParams }: { params: Promise<{ 
   const evaluee = f.evaluations.find((e) => e.version === derniere.numero);
   const grave = f.grave ?? f.graveDeclare;
   const k = await comiteDuCas(sql, compte, f, jour);
+  const signaux = await signauxDuCas(sql, compte, f.id);
+  const rattachable = Boolean(f.validele) && peutRattacherCas(compte, f.evaluateurId);
+  const ouvrirSignal = Boolean(f.validele) && peutOuvrirSignal(compte);
   const empeche = empecheClore({ investigation: Boolean(k.etat.investigation), saisine: Boolean(k.etat.saisine) });
   const libelleCategorie = (code: string) => f.parametre.imputabilite.categories.find((x) => x.code === code)?.libelle ?? code;
   const minimaux = [
@@ -479,6 +486,48 @@ export default async function Cas({ params, searchParams }: { params: Promise<{ 
       ) : null}
 
       <ComiteCas k={k} numero={f.numero} nature={f.nature} delaiInvestigation={f.parametre.delais.investigation_jours} jour={jour} quand={quand} />
+
+      {signaux.lies.length || rattachable || ouvrirSignal ? (
+        <section className="v-card par-s sgn-s">
+          <h2 className="cal-h">Signaux</h2>
+          {signaux.lies.length ? (
+            <ul className="vig-pr">
+              {signaux.lies.map((x) => (
+                <li key={x.numero}>
+                  <Link href={`/vigilance/signaux/${slugSignal(x.numero)}`}>
+                    <b>{x.numero}</b>
+                  </Link>{" "}
+                  <span className={`v-tag ${TAG_ETAT_SIGNAL[x.etat]}`}>{LIBELLES_ETAT_SIGNAL[x.etat]}</span>
+                  <div className="vig-ef">{x.titre}</div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="v-help">Ce cas ne fonde encore aucun signal.</p>
+          )}
+          {rattachable && signaux.ouverts.length ? (
+            <div className="sgn-g">
+              <Geste
+                action={rattacherCasASignalAction}
+                cache={cache}
+                resume="Rattacher à un signal ouvert…"
+                aide="Le pilote du signal est prévenu ; il peut défaire le rattachement, avec un motif."
+                champs={[{ t: "choix", nom: "signal", libelle: "Signal", requis: true, options: signaux.ouverts.map((x) => ({ code: x.numero, libelle: `${x.numero} · ${x.titre}` })) }]}
+                bouton="Rattacher"
+              />
+            </div>
+          ) : null}
+          {ouvrirSignal ? (
+            <div className="cir-p">
+              <Link className="v-btn sm" href={`/vigilance/signaux/nouveau?cas=${encodeURIComponent(f.numero)}`}>
+                <Icone n="cible" s={15} w={2} />
+                Ouvrir un signal à partir de ce cas
+              </Link>
+            </div>
+          ) : null}
+          {!f.validele ? <p className="v-help">Un cas se rattache à un signal une fois trié.</p> : null}
+        </section>
+      ) : null}
 
       {f.droits.evaluer ? (
         <section className="v-card par-s sgn-s">

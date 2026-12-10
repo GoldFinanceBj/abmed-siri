@@ -29,10 +29,11 @@ import {
   schemaOuvertureInvestigation,
   schemaRapportInvestigation,
   schemaSaisine,
+  type NaturePoint,
   type RapportInvestigation,
 } from "@/modules/vigilance/comites-regles";
 import { parametreDuCas } from "@/modules/vigilance/parametrage";
-import { casPrets } from "@/modules/vigilance/points";
+import { casPrets, gesteObjet, type ObjetSaisi } from "@/modules/vigilance/points";
 
 // MAPI et comités de vigilance (migration 0031, VIG-05, ACC-03).
 //
@@ -197,7 +198,8 @@ export async function instancesSaisissables(sql: Executeur): Promise<InstanceSai
   return parametre.comites.map((k) => l.find((x) => x.code === k)).filter((x): x is InstanceSaisissable => Boolean(x));
 }
 
-async function secretariat(tx: Executeur, roleCode: string, jour: string): Promise<string[]> {
+/** Les agents qui tiennent le secrétariat de l'instance (prévenus d'une saisine). */
+export async function secretariat(tx: Executeur, roleCode: string, jour: string): Promise<string[]> {
   return (
     await tx<{ id: string }[]>`
       select distinct a.compte_id as id from affectation a join role r on r.id = a.role_id join compte c on c.id = a.compte_id
@@ -284,8 +286,9 @@ export type EtatComite = {
 const statutDe = (s: { ouverte_le: Date | null; close_le: Date | null; annulee_le: Date | null; convoquee_le: Date | null }): StatutSeance =>
   s.annulee_le ? "annulee" : s.close_le ? "close" : s.ouverte_le ? "ouverte" : s.convoquee_le ? "convoquee" : "preparation";
 
-export async function etatComite(sql: Executeur, casId: string): Promise<EtatComite> {
-  const inv = await sql<{
+/** Investigations et saisines d'un cas, ou saisines d'un signal (0032). */
+export async function etatComite(sql: Executeur, casId: string, objet: "cas" | "signal" = "cas"): Promise<EtatComite> {
+  const inv = objet === "signal" ? [] : await sql<{
     id: string; ouverte_le: Date; ouverte_par: string | null; enqueteur_id: string; enqueteur: string; consignes: string | null;
     rendre_avant: string; rapport: RapportInvestigation | null; rendue_le: Date | null; rendue_par: string | null; annulee_le: Date | null; motif_annulation: string | null;
   }[]>`
@@ -306,7 +309,7 @@ export async function etatComite(sql: Executeur, casId: string): Promise<EtatCom
            p.recommandation as p_recommandation, s.date::text as p_date
     from saisine_comite sc join instance i on i.id = sc.instance_id left join compte a on a.id = sc.saisi_par
     left join point_vigilance p on p.id = sc.point_id left join seance s on s.id = p.seance_id
-    where sc.cas_id = ${casId} order by sc.saisi_le desc`;
+    where ${objet === "cas" ? sql`sc.cas_id` : sql`sc.signal_id`} = ${casId} order by sc.saisi_le desc`;
   const inscriptions = sai.length
     ? await sql<{ saisine_id: string; seance_id: string; date: string; ouverte_le: Date | null; close_le: Date | null; annulee_le: Date | null; convoquee_le: Date | null; rap_prenom: string | null; rap_nom: string | null }[]>`
         select p.saisine_id, s.id as seance_id, s.date::text as date, s.ouverte_le, s.close_le, s.annulee_le, s.convoquee_le,
@@ -398,25 +401,27 @@ export async function investigationsARendre(sql: Sql, compte: Compte): Promise<{
 
 // ─── Côté séance : gestes du secrétariat ───────────────────────────────────
 
-/** Inscrit à l'ordre du jour un cas soumis à l'instance ; le rapporteur proposé est l'évaluateur du cas. */
+/** Inscrit à l'ordre du jour un cas ou un signal soumis à l'instance ; le rapporteur proposé est l'évaluateur du cas, ou le pilote du signal. */
 export async function inscrireCas(ctx: ContexteCommission, seanceId: string, saisineId: string): Promise<Resultat> {
   if (!/^[0-9a-f-]{36}$/i.test(saisineId)) throw new Introuvable();
   return ctx.sql.begin(async (tx): Promise<Resultat> => {
     const k = await cadreSeance(tx, ctx.compte, seanceId);
     exigerPreparation(k);
-    const [sc] = await tx<{ id: string; cas_id: string; numero: string; evaluateur_id: string | null }[]>`
-      select sc.id, sc.cas_id, c.numero, c.evaluateur_id from saisine_comite sc join cas_vigilance c on c.id = sc.cas_id
+    const [sc] = await tx<{ id: string; objet: "cas" | "signal"; objet_id: string; numero: string; responsable_id: string | null }[]>`
+      select sc.id, os.objet, os.objet_id, os.numero, os.responsable_id
+      from saisine_comite sc join objet_saisine os on os.saisine_id = sc.id
       where sc.id = ${saisineId} for update of sc`;
     if (!sc) throw new Introuvable();
     if (!(await casPrets(tx, k.instance.id)).some((x) => x.saisineId === sc.id)) {
-      throw new ErreurMetier("Ce cas n'attend pas l'avis de cette instance, ou il est déjà inscrit à une séance.");
+      throw new ErreurMetier(`Ce ${sc.objet} n'attend pas l'avis de cette instance, ou il est déjà inscrit à une séance.`);
     }
     const [rang] = await tx<{ n: number }[]>`select coalesce(max(rang), 0)::int + 1 as n from point_vigilance where seance_id = ${k.s.id} and retire_le is null`;
-    const rapporteur = sc.evaluateur_id && (await rapporteursDuCas(tx, sc.cas_id, k.instance, ctx.jour)).some((x) => x.code === sc.evaluateur_id) ? sc.evaluateur_id : null;
+    const rapporteur =
+      sc.responsable_id && (await rapporteursDuCas(tx, sc.objet_id, k.instance, ctx.jour)).some((x) => x.code === sc.responsable_id) ? sc.responsable_id : null;
     const [p] = await tx<{ id: string }[]>`
       insert into point_vigilance (seance_id, saisine_id, rang, rapporteur_id, inscrit_par)
       values (${k.s.id}, ${sc.id}, ${Math.min(rang!.n, 500)}, ${rapporteur}, ${ctx.compte.id}) returning id`;
-    await geste(tx, sc.cas_id, "inscription", ctx.compte.id, null, { instance: k.instance.sigle, nom: k.instance.libelle, date: k.s.date });
+    await gesteObjet(tx, { objet: sc.objet, id: sc.objet_id }, "inscription", ctx.compte.id, null, { instance: k.instance.sigle, nom: k.instance.libelle, date: k.s.date });
     const prevenus = k.statut === "convoquee" ? await prevenirConvoques(tx, k.s, `Ordre du jour complété : ${k.instance.sigle}, ${jourFr(k.s.date)}`) : 0;
     await journaliser(tx, [
       evenementCommission(quiDe(ctx), "seance", k.s.id, { operation: "cas_inscrit", instance: k.instance.sigle, date: k.s.date, numero: sc.numero, point: p!.id, ...(prevenus ? { prevenus } : {}) }),
@@ -426,7 +431,12 @@ export async function inscrireCas(ctx: ContexteCommission, seanceId: string, sai
 }
 
 type CadrePointCas = CadreSeance & {
-  p: { id: string; cas_id: string; numero: string; nature: NatureCas; classification: string | null; traite_le: Date | null; retire_le: Date | null };
+  p: {
+    id: string; objet: "cas" | "signal"; cas_id: string; numero: string; nature: NaturePoint;
+    classification: string | null; traite_le: Date | null; retire_le: Date | null;
+  };
+  /** Ce qui est soumis : le cas ou le signal. */
+  o: ObjetSaisi;
 };
 
 async function cadrePointCas(tx: Tx, c: Compte, pointId: string): Promise<CadrePointCas> {
@@ -435,12 +445,12 @@ async function cadrePointCas(tx: Tx, c: Compte, pointId: string): Promise<CadreP
   if (!x) throw new Introuvable();
   const k = await cadreSeance(tx, c, x.seance_id);
   const [p] = await tx<CadrePointCas["p"][]>`
-    select p.id, sc.cas_id, cv.numero, cv.nature, p.classification, p.traite_le, p.retire_le
-    from point_vigilance p join saisine_comite sc on sc.id = p.saisine_id join cas_vigilance cv on cv.id = sc.cas_id
+    select p.id, os.objet, os.objet_id as cas_id, os.numero, os.nature, p.classification, p.traite_le, p.retire_le
+    from point_vigilance p join objet_saisine os on os.saisine_id = p.saisine_id
     where p.id = ${pointId} for update of p`;
   if (!p) throw new Introuvable();
-  if (p.retire_le) throw new ErreurMetier("Ce cas a été retiré de l'ordre du jour.");
-  return { ...k, p };
+  if (p.retire_le) throw new ErreurMetier(`Ce ${p.objet} a été retiré de l'ordre du jour.`);
+  return { ...k, p, o: { objet: p.objet, id: p.cas_id } };
 }
 
 /** Rapporteur et synthèse présentée ; le rapporteur ne change plus une fois la séance ouverte. */
@@ -455,7 +465,10 @@ export async function modifierPointCas(ctx: ContexteCommission, pointId: string,
       if (k.statut === "ouverte") throw new ErreurMetier("La séance est ouverte : le rapporteur ne change plus.");
       rapporteur = typeof brut.rapporteur === "string" && brut.rapporteur ? brut.rapporteur : null;
       if (rapporteur && !(await rapporteursDuCas(tx, k.p.cas_id, k.instance, ctx.jour)).some((x) => x.code === rapporteur)) {
-        return { ok: false, erreurs: { rapporteur: "Choisir un agent du secrétariat, l'évaluateur ou l'enquêteur du cas." } };
+        return {
+          ok: false,
+          erreurs: { rapporteur: k.p.objet === "cas" ? "Choisir un agent du secrétariat, l'évaluateur ou l'enquêteur du cas." : "Choisir un agent du secrétariat ou le pilote du signal." },
+        };
       }
     }
     await tx`
@@ -482,12 +495,12 @@ export async function retirerPointCas(ctx: ContexteCommission, pointId: string, 
   return ctx.sql.begin(async (tx): Promise<Resultat> => {
     const k = await cadrePointCas(tx, ctx.compte, pointId);
     if (k.statut === "close" || k.statut === "annulee") throw new ErreurMetier("Cette séance est close ou annulée : elle ne change plus.");
-    if (k.p.classification) throw new ErreurMetier("L'avis est arrêté sur ce cas : il s'applique à la clôture.");
+    if (k.p.classification) throw new ErreurMetier(`L'avis est arrêté sur ce ${k.p.objet} : il s'applique à la clôture.`);
     const preparation = k.statut === "preparation";
     if (!preparation && (m.length < 3 || m.length > 500)) return { ok: false, erreurs: { motif: "Motiver le retrait (3 à 500 caractères) : il figure au procès-verbal." } };
     const raison = preparation ? "Retiré de l'ordre du jour avant la convocation." : m;
     await tx`update point_vigilance set retire_le = now(), retire_par = ${ctx.compte.id}, motif_retrait = ${raison} where id = ${k.p.id}`;
-    await geste(tx, k.p.cas_id, "report", ctx.compte.id, raison, { instance: k.instance.sigle, nom: k.instance.libelle, date: k.s.date });
+    await gesteObjet(tx, k.o, "report", ctx.compte.id, raison, { instance: k.instance.sigle, nom: k.instance.libelle, date: k.s.date });
     await journaliser(tx, [evenementCommission(quiDe(ctx), "seance", k.s.id, { operation: "cas_retire", numero: k.p.numero, point: k.p.id, motif: raison })]);
     return { ok: true, documents: [] };
   });
@@ -510,7 +523,7 @@ export async function arreterAvisCas(ctx: ContexteCommission, pointId: string, b
     if (!quorumAtteint(votants, k.instance.quorum)) {
       return {
         ok: false,
-        erreurs: { avis: `Quorum non atteint pour ce cas : ${votants} membre${votants > 1 ? "s" : ""} présent${votants > 1 ? "s" : ""} sans lien d'intérêts, ${k.instance.quorum} requis. Le reporter.` },
+        erreurs: { avis: `Quorum non atteint pour ce ${k.p.objet} : ${votants} membre${votants > 1 ? "s" : ""} présent${votants > 1 ? "s" : ""} sans lien d'intérêts, ${k.instance.quorum} requis. Le reporter.` },
       };
     }
     await tx`

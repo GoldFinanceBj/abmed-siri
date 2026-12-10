@@ -4,13 +4,23 @@ import { z } from "zod";
 // l'inspection et de l'homologation. Les règles que les procédures de l'ABMed
 // fixeront (VIG-10 : vigilance à cartographier au sprint 0) se règlent ici,
 // sans code : délais, recherche des doublons, méthode d'imputabilité,
-// classification des MAPI, instances saisies pour avis (0031).
+// classification des MAPI, instances saisies pour avis (0031), avis et
+// mesures sur les signaux (0032).
 // L'exemple suit les usages internationaux (ICH E2D, OMS-UMC) : hypothèses
 // de travail, à relire avec l'agence.
 
 const code = z.string().trim().regex(/^[a-z][a-z0-9_]{0,39}$/, "Code : lettres minuscules, chiffres et « _ », 40 au plus.");
 const libelle = z.string().trim().min(2, "Libellé : 2 caractères au moins.").max(120, "Libellé : 120 caractères au plus.");
 const jours = (min: number, max: number) => z.number().int("Nombre de jours entier.").min(min, `${min} jour(s) au moins.`).max(max, `${max} jours au plus.`);
+
+/** Ce qu'emporte une mesure sur un signal : un suivi par l'agence, ou un dossier de l'homologation sur l'AMM. */
+export const EFFETS_MESURE_SIGNAL = ["suivi", "suspension", "retrait"] as const;
+export type EffetMesureSignal = (typeof EFFETS_MESURE_SIGNAL)[number];
+export const LIBELLES_EFFET_MESURE: Record<EffetMesureSignal, string> = {
+  suivi: "Mise en œuvre constatée par la vigilance",
+  suspension: "Suspension de l'AMM (dossier de l'homologation)",
+  retrait: "Retrait de l'AMM (dossier de l'homologation)",
+};
 
 export const schemaParametre = z.object({
   delais: z.object({
@@ -39,10 +49,44 @@ export const schemaParametre = z.object({
       categories: z.array(z.object({ code, libelle })).min(2, "Deux catégories de classification des MAPI au moins.").max(16),
     })
     .default(() => structuredClone(MAPI_EXEMPLE)),
-  /** Instances que l'agence saisit pour avis sur un cas (codes des instances, Administration → Instances). */
+  /** Instances que l'agence saisit pour avis sur un cas ou un signal (codes des instances, Administration → Instances). */
   comites: z.array(code).max(10, "Dix instances au plus.").default([]),
+  /** Signaux et mesures (0032). */
+  signaux: z
+    .object({
+      /** Instance dont l'avis précède toute mesure (une des instances saisies), ou aucune : l'agence décide seule. */
+      avis_prealable: code.nullable(),
+      /** Avis possibles d'une instance sur un signal. */
+      avis: z.array(z.object({ code, libelle })).min(2, "Deux avis possibles sur un signal au moins.").max(8),
+      /** Surveillance prolongée : prochain point proposé, en mois. */
+      surveillance_mois: z.number().int("Nombre de mois entier.").min(1, "Un mois au moins.").max(24, "24 mois au plus."),
+      /** Mesures que l'agence peut décider sur un signal ; suspension et retrait passent par l'homologation. */
+      mesures: z
+        .array(z.object({ code, libelle, effet: z.enum(EFFETS_MESURE_SIGNAL) }))
+        .min(1, "Une mesure possible au moins.")
+        .max(12, "Douze mesures au plus."),
+    })
+    .default(() => structuredClone(SIGNAUX_EXEMPLE)),
 });
 export type Parametre = z.infer<typeof schemaParametre>;
+
+/** Avis sur un signal et mesures usuelles (bonnes pratiques de pharmacovigilance, module IX) : hypothèses de travail. */
+export const SIGNAUX_EXEMPLE = {
+  avis_prealable: null as string | null,
+  avis: [
+    { code: "confirme", libelle: "Signal confirmé : une mesure s'impose" },
+    { code: "surveillance", libelle: "Signal à surveiller" },
+    { code: "non_confirme", libelle: "Signal non confirmé" },
+  ],
+  surveillance_mois: 6,
+  mesures: [
+    { code: "information", libelle: "Modification du RCP et de la notice", effet: "suivi" as EffetMesureSignal },
+    { code: "lettre_professionnels", libelle: "Lettre aux professionnels de santé", effet: "suivi" as EffetMesureSignal },
+    { code: "restriction", libelle: "Restriction d'utilisation", effet: "suivi" as EffetMesureSignal },
+    { code: "suspension", libelle: "Suspension de l'AMM", effet: "suspension" as EffetMesureSignal },
+    { code: "retrait", libelle: "Retrait de l'AMM", effet: "retrait" as EffetMesureSignal },
+  ],
+};
 
 /** Classification de la causalité des MAPI de l'OMS (manuel révisé, 2018) : hypothèse de travail. */
 export const MAPI_EXEMPLE = {
@@ -76,6 +120,7 @@ export const PARAMETRE_EXEMPLE: Parametre = {
   },
   mapi: structuredClone(MAPI_EXEMPLE),
   comites: [],
+  signaux: structuredClone(SIGNAUX_EXEMPLE),
 };
 
 export function controlerParametre(brut: unknown): { ok: true; parametre: Parametre } | { ok: false; erreurs: string[] } {
@@ -89,6 +134,13 @@ export function controlerParametre(brut: unknown): { ok: true; parametre: Parame
   for (const c of doublons(p.mapi.categories.map((x) => x.code))) erreurs.push(`MAPI : catégorie « ${c} » en double.`);
   for (const c of doublons(p.mapi.categories.map((x) => x.libelle.toLowerCase()))) erreurs.push(`MAPI : deux catégories s'appellent « ${c} ».`);
   for (const c of doublons(p.comites)) erreurs.push(`Instances : « ${c} » en double.`);
+  for (const c of doublons(p.signaux.avis.map((x) => x.code))) erreurs.push(`Signaux : avis « ${c} » en double.`);
+  for (const c of doublons(p.signaux.avis.map((x) => x.libelle.toLowerCase()))) erreurs.push(`Signaux : deux avis s'appellent « ${c} ».`);
+  for (const c of doublons(p.signaux.mesures.map((x) => x.code))) erreurs.push(`Signaux : mesure « ${c} » en double.`);
+  for (const c of doublons(p.signaux.mesures.map((x) => x.libelle.toLowerCase()))) erreurs.push(`Signaux : deux mesures s'appellent « ${c} ».`);
+  if (p.signaux.avis_prealable && !p.comites.includes(p.signaux.avis_prealable)) {
+    erreurs.push(`Signaux : l'instance consultée avant toute mesure (« ${p.signaux.avis_prealable} ») doit figurer parmi les instances saisies.`);
+  }
   if (p.delais.evaluation_grave_jours > p.delais.evaluation_non_grave_jours) {
     erreurs.push("Délais : un cas grave ne peut pas attendre son évaluation plus longtemps qu'un cas non grave.");
   }
@@ -105,6 +157,7 @@ export function rubriquesModifiees(avant: Parametre | null, apres: Parametre): s
     ["imputabilite", "Imputabilité"],
     ["mapi", "Classification des MAPI"],
     ["comites", "Instances saisies"],
+    ["signaux", "Signaux et mesures"],
   ];
   return rubriques.filter(([k]) => j(avant[k]) !== j(apres[k])).map(([, l]) => l);
 }

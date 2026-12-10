@@ -4,12 +4,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { enregistrerBrouillonVigilanceAction } from "@/app/actions/vigilance-parametrage";
 import { Icone } from "@/composants/icones";
-import type { Parametre } from "@/modules/vigilance/regles";
+import { EFFETS_MESURE_SIGNAL, LIBELLES_EFFET_MESURE, type EffetMesureSignal, type Parametre } from "@/modules/vigilance/regles";
 
 // Éditeur des réglages de la vigilance : délais de tri, d'évaluation, de
 // réponse et d'investigation, fenêtre de recherche des doublons, méthode et
-// catégories d'imputabilité, classification des MAPI, instances saisies. Il travaille sur une copie du brouillon et l'enregistre d'un
-// geste ; le serveur contrôle la forme à l'enregistrement et la cohérence à la
+// catégories d'imputabilité, classification des MAPI, instances saisies,
+// signaux et mesures. Il travaille sur une copie du brouillon et l'enregistre
+// d'un geste ; le serveur contrôle la forme à l'enregistrement et la cohérence à la
 // publication. En lecture seule pour la version en vigueur.
 
 function Nombre(props: { valeur: number; changer: (n: number) => void; label: string; min: number; max: number; off: boolean }) {
@@ -53,11 +54,29 @@ const codeDe = (libelle: string, pris: string[]) => {
   return c;
 };
 
-type Cle = "imputabilite" | "mapi";
+type Categorie = { code: string; libelle: string };
 
 /** Catégories ordonnées (libellé modifiable, code figé) d'une classification. */
-function Categories({ p, cle, max, off, maj }: { p: Parametre; cle: Cle; max: number; off: boolean; maj: (f: (x: Parametre) => void) => void }) {
-  const cats = p[cle].categories;
+function Categories({
+  p,
+  liste,
+  min = 2,
+  max,
+  off,
+  maj,
+  nom = "Catégorie",
+  nouveau = "Nouvelle catégorie",
+}: {
+  p: Parametre;
+  liste: (x: Parametre) => Categorie[];
+  min?: number;
+  max: number;
+  off: boolean;
+  maj: (f: (x: Parametre) => void) => void;
+  nom?: string;
+  nouveau?: string;
+}) {
+  const cats = liste(p);
   return (
     <>
       <ol className="vig-cat">
@@ -65,16 +84,16 @@ function Categories({ p, cle, max, off, maj }: { p: Parametre; cle: Cle; max: nu
           <li key={i}>
             <input
               className="v-input"
-              aria-label={`Catégorie ${i + 1}`}
+              aria-label={`${nom} ${i + 1}`}
               value={c.libelle}
               maxLength={120}
               disabled={off}
-              onChange={(e) => maj((x) => void (x[cle].categories[i]!.libelle = e.target.value))}
+              onChange={(e) => maj((x) => void (liste(x)[i]!.libelle = e.target.value))}
             />
             <code className="v-help">{c.code}</code>
             {off ? null : (
               <span className="et-o">
-                <button type="button" className="mv monte" aria-label={`Monter ${c.libelle}`} disabled={i === 0} onClick={() => maj((x) => void x[cle].categories.splice(i - 1, 0, ...x[cle].categories.splice(i, 1)))}>
+                <button type="button" className="mv monte" aria-label={`Monter ${c.libelle}`} disabled={i === 0} onClick={() => maj((x) => void liste(x).splice(i - 1, 0, ...liste(x).splice(i, 1)))}>
                   <Icone n="chevron" s={14} />
                 </button>
                 <button
@@ -82,11 +101,11 @@ function Categories({ p, cle, max, off, maj }: { p: Parametre; cle: Cle; max: nu
                   className="mv descend"
                   aria-label={`Descendre ${c.libelle}`}
                   disabled={i === cats.length - 1}
-                  onClick={() => maj((x) => void x[cle].categories.splice(i + 1, 0, ...x[cle].categories.splice(i, 1)))}
+                  onClick={() => maj((x) => void liste(x).splice(i + 1, 0, ...liste(x).splice(i, 1)))}
                 >
                   <Icone n="chevron" s={14} />
                 </button>
-                <button type="button" className="mv" aria-label={`Retirer ${c.libelle}`} disabled={cats.length <= 2} onClick={() => maj((x) => void x[cle].categories.splice(i, 1))}>
+                <button type="button" className="mv" aria-label={`Retirer ${c.libelle}`} disabled={cats.length <= min} onClick={() => maj((x) => void liste(x).splice(i, 1))}>
                   <Icone n="croix" s={13} />
                 </button>
               </span>
@@ -98,9 +117,68 @@ function Categories({ p, cle, max, off, maj }: { p: Parametre; cle: Cle; max: nu
         <button
           type="button"
           className="v-btn ghost sm"
-          onClick={() => maj((x) => void x[cle].categories.push({ code: codeDe("Nouvelle catégorie", x[cle].categories.map((y) => y.code)), libelle: "Nouvelle catégorie" }))}
+          onClick={() => maj((x) => void liste(x).push({ code: codeDe(nouveau, liste(x).map((y) => y.code)), libelle: nouveau }))}
         >
-          <Icone n="plus" s={16} /> Catégorie
+          <Icone n="plus" s={16} /> {nom}
+        </button>
+      )}
+    </>
+  );
+}
+
+/** Libellés courts pour la liste ; le libellé complet en infobulle. */
+const COURTS: Record<EffetMesureSignal, string> = { suivi: "Suivie par la vigilance", suspension: "Suspension d'AMM", retrait: "Retrait d'AMM" };
+const EFFETS: { code: EffetMesureSignal; libelle: string; titre: string }[] = EFFETS_MESURE_SIGNAL.map((code) => ({ code, libelle: COURTS[code], titre: LIBELLES_EFFET_MESURE[code] }));
+
+/** Mesures possibles sur un signal : libellé modifiable, nature (suivi, suspension, retrait), code figé. */
+function Mesures({ p, off, maj }: { p: Parametre; off: boolean; maj: (f: (x: Parametre) => void) => void }) {
+  const l = p.signaux.mesures;
+  return (
+    <>
+      <ol className="vig-cat vig-mes">
+        {l.map((m, i) => (
+          <li key={i}>
+            <input
+              className="v-input"
+              aria-label={`Mesure ${i + 1}`}
+              value={m.libelle}
+              maxLength={120}
+              disabled={off}
+              onChange={(e) => maj((x) => void (x.signaux.mesures[i]!.libelle = e.target.value))}
+            />
+            <select
+              className="v-input"
+              aria-label={`Nature de ${m.libelle}`}
+              value={m.effet}
+              disabled={off}
+              onChange={(e) => maj((x) => void (x.signaux.mesures[i]!.effet = e.target.value as EffetMesureSignal))}
+            >
+              {EFFETS.map((o) => (
+                <option key={o.code} value={o.code} title={o.titre}>
+                  {o.libelle}
+                </option>
+              ))}
+            </select>
+            <code className="v-help">{m.code}</code>
+            <span className="et-o">
+              {off ? null : (
+                <button type="button" className="mv" aria-label={`Retirer ${m.libelle}`} disabled={l.length <= 1} onClick={() => maj((x) => void x.signaux.mesures.splice(i, 1))}>
+                  <Icone n="croix" s={13} />
+                </button>
+              )}
+            </span>
+          </li>
+        ))}
+      </ol>
+      {off || l.length >= 12 ? null : (
+        <button
+          type="button"
+          className="v-btn ghost sm"
+          onClick={() =>
+            maj((x) => void x.signaux.mesures.push({ code: codeDe("Nouvelle mesure", x.signaux.mesures.map((y) => y.code)), libelle: "Nouvelle mesure", effet: "suivi" }))
+          }
+        >
+          <Icone n="plus" s={16} /> Mesure
         </button>
       )}
     </>
@@ -207,7 +285,7 @@ export function EditeurVigilance({
           </Carte>
           <Carte
             kicker="Instances saisies"
-            aide="Les instances auxquelles un évaluateur peut soumettre un cas (CTVPS, comité MAPI…). Leur secrétariat l'inscrit à une séance ; l'instance y arrête son avis, que la clôture transmet au cas. Les instances se créent dans Administration → Instances et mandats."
+            aide="Les instances auxquelles un évaluateur peut soumettre un cas, et le pilote un signal (CTVPS, comité MAPI…). Leur secrétariat l'inscrit à une séance ; l'instance y arrête son avis, que la clôture transmet au cas. Les instances se créent dans Administration → Instances et mandats."
           >
             {instances.length ? (
               <div className="frm-cs">
@@ -244,7 +322,7 @@ export function EditeurVigilance({
                 onChange={(e) => maj((x) => void (x.imputabilite.methode = e.target.value))}
               />
             </label>
-            <Categories p={p} cle="imputabilite" max={12} off={off} maj={maj} />
+            <Categories p={p} liste={(x) => x.imputabilite.categories} max={12} off={off} maj={maj} />
           </Carte>
           <Carte
             kicker="Classification des MAPI"
@@ -254,10 +332,50 @@ export function EditeurVigilance({
               <span>Méthode</span>
               <input className="v-input" value={p.mapi.methode} maxLength={80} disabled={off} onChange={(e) => maj((x) => void (x.mapi.methode = e.target.value))} />
             </label>
-            <Categories p={p} cle="mapi" max={16} off={off} maj={maj} />
+            <Categories p={p} liste={(x) => x.mapi.categories} max={16} off={off} maj={maj} />
           </Carte>
         </div>
       </div>
+      <Carte
+        kicker="Signaux et mesures · hypothèse de travail"
+        aide="Le pilote d'un signal peut demander l'avis d'une instance saisie ; si une instance est choisie ici, aucune mesure ne se décide sans son avis. Une suspension ou un retrait vise une AMM du produit : l'homologation ouvre le dossier et l'acte prend effet à sa signature. Les autres mesures se suivent dans le signal jusqu'à leur mise en œuvre."
+      >
+        <div className="deux">
+          <div className="g">
+            {ligne(
+              "Avis préalable à toute mesure",
+              <select
+                className="v-input vig-sel"
+                aria-label="Instance consultée avant toute mesure"
+                value={p.signaux.avis_prealable ?? ""}
+                disabled={off}
+                onChange={(e) => maj((x) => void (x.signaux.avis_prealable = e.target.value || null))}
+              >
+                <option value="">Aucun : l&apos;agence décide seule</option>
+                {p.comites.map((k) => {
+                  const x = instances.find((y) => y.code === k);
+                  return (
+                    <option key={k} value={k}>
+                      {x ? `${x.sigle} · ${x.libelle}` : k}
+                    </option>
+                  );
+                })}
+              </select>,
+            )}
+            {ligne(
+              "Prochain point d'une surveillance",
+              <Nombre valeur={p.signaux.surveillance_mois} min={1} max={24} label="Mois avant le prochain point" off={off} changer={(v) => maj((x) => void (x.signaux.surveillance_mois = v))} />,
+              "mois",
+            )}
+          </div>
+          <div className="g">
+            <div className="v-kicker">Avis possibles d&apos;une instance</div>
+            <Categories p={p} liste={(x) => x.signaux.avis} max={8} off={off} maj={maj} nom="Avis" nouveau="Nouvel avis" />
+          </div>
+        </div>
+        <div className="v-kicker">Mesures possibles</div>
+        <Mesures p={p} off={off} maj={maj} />
+      </Carte>
     </div>
   );
 }

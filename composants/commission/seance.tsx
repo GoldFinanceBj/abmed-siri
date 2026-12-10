@@ -34,7 +34,7 @@ import {
   type Forme,
 } from "@/modules/homologation/commission-regles";
 import type { FicheSeance, PointCasSeance, PointLu } from "@/modules/homologation/commission";
-import { LIBELLES_NATURE_CAS } from "@/modules/vigilance/cas-regles";
+import { LIBELLES_NATURE_POINT } from "@/modules/vigilance/comites-regles";
 
 // Fiche d'une séance pour son secrétariat, telle que la maquette validée la
 // dessine (ses-*, odj-*, pt-*) : ordre du jour, participants et
@@ -235,7 +235,7 @@ function CasDeVigilance({ f }: { f: FicheSeance }) {
           <ul>
             {f.casRetires.map((p) => (
               <li key={p.id}>
-                <b>{p.numero}</b> · {LIBELLES_NATURE_CAS[p.nature]} — {p.motifRetrait}
+                <b>{p.numero}</b> · {LIBELLES_NATURE_POINT[p.nature]} — {p.motifRetrait}
               </li>
             ))}
           </ul>
@@ -246,22 +246,22 @@ function CasDeVigilance({ f }: { f: FicheSeance }) {
           {f.casPrets.length ? (
             <>
               <label className="sr" htmlFor="inscrire-cas">
-                Cas à inscrire
+                Cas ou signal à inscrire
               </label>
               <select id="inscrire-cas" className="v-input seance-sel" value={choisi} onChange={(e) => setChoisi(e.target.value)}>
                 {f.casPrets.map((d) => (
                   <option key={d.saisineId} value={d.saisineId}>
-                    {d.numero} · {LIBELLES_NATURE_CAS[d.nature]} · {d.produit}
+                    {d.numero} · {LIBELLES_NATURE_POINT[d.nature]} · {d.produit}
                   </option>
                 ))}
               </select>
               <button type="button" className="v-btn ghost sm" disabled={g.envoi || !choisi} onClick={() => g.lancer(() => inscrireCasAction(s.id, choisi))}>
                 <Icone n="plus" s={16} w={2} />
-                Inscrire le cas
+                Inscrire à l&apos;ordre du jour
               </button>
             </>
           ) : (
-            <span className="v-help">Aucun autre cas soumis à cette instance.</span>
+            <span className="v-help">Aucun autre cas ni signal soumis à cette instance.</span>
           )}
         </div>
       ) : null}
@@ -286,7 +286,7 @@ function PointCasOdj({ p, i, f }: { p: PointCasSeance; i: number; f: FicheSeance
           <b>{p.numero}</b>
         </Link>
         <span>
-          {LIBELLES_NATURE_CAS[p.nature]}
+          {LIBELLES_NATURE_POINT[p.nature]}
           {p.grave ? " grave" : ""} · {suspects.map((x) => x.nom).join(", ") || "produit non précisé"}
         </span>
       </span>
@@ -359,7 +359,7 @@ function PointCasOdj({ p, i, f }: { p: PointCasSeance; i: number; f: FicheSeance
   );
 }
 
-/** Le résumé de délibération : produits, lots, effets, âge et sexe, évaluation, investigation ; jamais l'identité. */
+/** Le résumé de délibération : produits, lots, effets, âge et sexe, évaluation, investigation ; jamais l'identité. Pour un signal : produit, effet, origine, constat. */
 export function ResumeCas({ p }: { p: { resume: PointCasSeance["resume"] } }) {
   const r = p.resume;
   return (
@@ -382,9 +382,14 @@ export function ResumeCas({ p }: { p: { resume: PointCasSeance["resume"] } }) {
         ))}
       </ul>
       {r.patient ? <p className="v-help">Patient : {r.patient}</p> : null}
+      {r.signal ? (
+        <p className="v-help">
+          Origine : {r.signal.origine} · {r.signal.cas ? `${r.signal.cas} cas rattaché${r.signal.cas > 1 ? "s" : ""}` : "aucun cas rattaché"}
+        </p>
+      ) : null}
       {r.evaluation ? (
         <p>
-          <span className="v-help">Évaluation de l&apos;agence : </span>
+          <span className="v-help">{r.signal ? "Constat du pilote : " : "Évaluation de l'agence : "}</span>
           {r.evaluation.avis}
         </p>
       ) : null}
