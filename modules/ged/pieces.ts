@@ -281,7 +281,9 @@ export async function finaliserEnvoi(ctx: Contexte, id: string): Promise<Version
       await tx`update envoi set statut = 'termine', version_id = ${versionId} where id = ${e.id}`;
 
       const visible = (piece?.visibilite ?? e.visibilite) === "dossier";
-      const pour = visible ? (await objet.aPrevenir(ctx.sql, ctx.compte, ctx.jour)).filter((x) => x !== ctx.compte.id) : [];
+      // Lu dans la transaction : une seconde connexion attendue pendant qu'elle
+      // tient la première bloquerait un pool d'une seule connexion.
+      const pour = visible ? (await objet.aPrevenir(tx as unknown as Sql, ctx.compte, ctx.jour)).filter((x) => x !== ctx.compte.id) : [];
       const n = objet.notification;
       for (const compte of new Set(pour)) {
         await tx`

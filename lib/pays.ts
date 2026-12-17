@@ -49,6 +49,12 @@ const schemaOidc = z.object({
 
 const schemaPays = z.object({
   baseUrl: z.string().regex(/^postgres(ql)?:\/\//, "URL Postgres attendue."),
+  /**
+   * Connexions à la base par instance de l'application (5 par défaut). Sur
+   * Vercel avec le pooler de Supabase en mode session, qui plafonne le nombre
+   * de clients, une ou deux : chaque instance en garde autant ouvertes.
+   */
+  baseConnexions: z.number().int().min(1).max(20).optional(),
   s3: z.object({
     endpoint: z.url(),
     region: z.string().min(1),
@@ -139,6 +145,7 @@ export function lireConfigPays(code: CodePays, source: Record<string, string | u
   });
   const brut = {
     baseUrl: v("BASE_URL"),
+    baseConnexions: v("BASE_CONNEXIONS") ? Number(v("BASE_CONNEXIONS")) : undefined,
     s3: {
       endpoint: v("S3_ENDPOINT"),
       region: v("S3_REGION"),

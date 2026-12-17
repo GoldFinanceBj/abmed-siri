@@ -46,12 +46,13 @@ Trois règles pendant toute la mise en place :
      et **Region** ;
    - **New access key** : noter l'identifiant et le secret (le secret ne
      s'affiche qu'une fois).
-4. Bouton **Connect** (en haut) → **Connection string** :
-   - méthode **Transaction pooler** (port **6543**) : c'est l'adresse de
-     l'application. Remplacer `[YOUR-PASSWORD]` par le mot de passe, ajouter
-     `?sslmode=require` à la fin ;
-   - méthode **Session pooler** (même adresse, port **5432**) : c'est celle
-     des migrations (étape 5). Même mot de passe, même `?sslmode=require`.
+4. Bouton **Connect** (en haut) → **Connection string** → méthode
+   **Session pooler** (port **5432**, hôte en `.pooler.supabase.com`) :
+   l'adresse de l'application comme des migrations (étape 5). Remplacer
+   `[YOUR-PASSWORD]` par le mot de passe, ajouter `?sslmode=require` à la
+   fin. Pas le « Transaction pooler » (port 6543) : les pages qui lancent
+   plusieurs lectures à la fois y restent sans réponse (voir
+   `docs/mise-en-ligne.md`, étape 1).
 5. Rien d'autre à créer : les tables, c'est SIRI qui les crée (étape 6).
    SIRI n'utilise ni l'authentification ni l'API REST de Supabase ; la
    migration 0044 ferme tout accès à leurs rôles (`anon`, `authenticated`,
@@ -118,7 +119,8 @@ Trois règles pendant toute la mise en place :
 
    | Ligne | Valeur |
    |---|---|
-   | `BJ_BASE_URL` | adresse **Transaction pooler** (port 6543), avec `?sslmode=require` |
+   | `BJ_BASE_URL` | adresse **Session pooler** (port 5432), avec `?sslmode=require` |
+   | `BJ_BASE_CONNEXIONS` | `2` |
    | `BJ_S3_ENDPOINT` | Endpoint S3 |
    | `BJ_S3_REGION` | Region S3 |
    | `BJ_S3_BUCKET` | déjà rempli : `siri-bj` |

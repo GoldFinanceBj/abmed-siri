@@ -47,6 +47,10 @@ describe("pays : l'hôte désigne le pays, et deux pays ne partagent rien", () =
     expect(lireConfigPays("bj", env).s3.bucket).toBe("siri-bj");
     expect(() => lireConfigPays("bj", { ...env, BJ_SESSION_SECRET: "court" })).toThrow(/sessionSecret/);
     expect(() => lireConfigPays("ga", env)).toThrow(/pays ga incomplète/);
+    // Connexions par instance : 5 par défaut (non précisé), de 1 à 20.
+    expect(lireConfigPays("bj", env).baseConnexions).toBeUndefined();
+    expect(lireConfigPays("bj", { ...env, BJ_BASE_CONNEXIONS: "2" }).baseConnexions).toBe(2);
+    for (const x of ["0", "21", "deux", "1.5"]) expect(() => lireConfigPays("bj", { ...env, BJ_BASE_CONNEXIONS: x })).toThrow(/baseConnexions/);
   });
 
   it("refuse deux pays sur la même base, le même bucket, le même secret ou le même Keycloak", () => {

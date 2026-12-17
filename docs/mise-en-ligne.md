@@ -55,14 +55,21 @@ Trois règles pendant toute la mise en place :
      et **Region** ;
    - **New access key** : noter l'identifiant et le secret (le secret ne
      s'affiche qu'une fois).
-4. Bouton **Connect** (en haut) → **Connection string** :
-   - méthode **Transaction pooler** (port **6543**) : c'est l'adresse de
-     l'application. Remplacer `[YOUR-PASSWORD]` par le mot de passe, ajouter
-     `?sslmode=require` à la fin ;
-   - méthode **Session pooler** (même adresse, port **5432**) : c'est celle
-     des migrations (étape 4). Même mot de passe, même `?sslmode=require`.
+4. Bouton **Connect** (en haut) → **Connection string** → méthode
+   **Session pooler** (port **5432**). Remplacer `[YOUR-PASSWORD]` par le mot
+   de passe, ajouter `?sslmode=require` à la fin. C'est l'adresse de
+   l'application (étape 3) comme des migrations (étape 4).
 
-   **Vérifier les deux adresses** : l'hôte se termine par
+   **Pas le « Transaction pooler » (port 6543)** : derrière lui, une page qui
+   lance plusieurs lectures à la fois reste sans réponse jusqu'au délai de
+   Vercel (constaté le 17/12/2026 : le pilote Postgres envoie des requêtes à
+   la suite sur une même connexion, ce que ce pooler ne suit pas). Le mode
+   session plafonne en revanche le nombre de clients (15 par défaut) : d'où
+   `BJ_BASE_CONNEXIONS=2` à l'étape 3. Si l'erreur `EMAXCONNSESSION`
+   apparaît malgré tout, relever **Pool Size** dans **Database → Settings →
+   Connection pooling**.
+
+   **Vérifier l'adresse** : l'hôte se termine par
    `.pooler.supabase.com` et l'utilisateur s'écrit `postgres.<ref>`. Une
    adresse en `db.<ref>.supabase.co` (connexion directe, ou pooler dédié sur
    le port 6543) ne répond qu'en IPv6 : ni Vercel ni GitHub Actions ne
@@ -89,7 +96,8 @@ dans la ligne `BJ_SMTP_URL`.
 
    ```
    SIRI_HOTES=https://abmed-siri.amconseil.me=bj,https://abmed-siri.vercel.app=bj
-   BJ_BASE_URL=adresse Transaction pooler (port 6543), avec ?sslmode=require
+   BJ_BASE_URL=adresse Session pooler (port 5432), avec ?sslmode=require
+   BJ_BASE_CONNEXIONS=2
    BJ_S3_ENDPOINT=Endpoint S3
    BJ_S3_REGION=Region S3
    BJ_S3_BUCKET=siri-bj
