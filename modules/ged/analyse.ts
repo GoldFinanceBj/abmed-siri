@@ -13,13 +13,20 @@ import { analyserFlux } from "@/modules/ged/antivirus";
 export type ReglageAntivirus = {
   /** clamd du pays (tcp://hôte:port) ; absent : rien n'est analysé. */
   adresse?: string;
-  /** Développement seulement : sans antivirus, marquer « non analysée » plutôt que laisser en attente. */
+  /** Sans antivirus, marquer « non analysée » plutôt que laisser en attente. */
   sansAntivirus?: boolean;
+  /** Ce que la version retient quand elle est marquée « non analysée ». */
+  motif?: string;
 };
 
-/** Le réglage du pays : SIRI_SANS_ANTIVIRUS n'a aucun effet en production. */
+/**
+ * Le réglage du pays. « aucun » (BJ_ANTIVIRUS=aucun) : instance sans
+ * antivirus, choisie et visible dans la configuration. SIRI_SANS_ANTIVIRUS,
+ * lui, n'a aucun effet en production.
+ */
 export function reglageAntivirus(adresse: string | undefined, env: Record<string, string | undefined> = process.env): ReglageAntivirus {
-  return { adresse, sansAntivirus: env.SIRI_SANS_ANTIVIRUS === "1" && env.NODE_ENV !== "production" };
+  if (adresse?.toLowerCase() === "aucun") return { sansAntivirus: true, motif: "Aucun antivirus sur cette instance." };
+  return { adresse, sansAntivirus: env.SIRI_SANS_ANTIVIRUS === "1" && env.NODE_ENV !== "production", motif: "Antivirus absent (développement)." };
 }
 
 const ESSAIS_MAX = 10;
@@ -51,7 +58,7 @@ export async function analyserVersion(sql: Sql, stockage: Stockage, reglage: Reg
   };
   if (!reglage.adresse) {
     if (!reglage.sansAntivirus) return echec("Antivirus non configuré : la pièce reste en attente.");
-    await conclure(sql, v, "non_analysee", "Antivirus absent (développement).");
+    await conclure(sql, v, "non_analysee", reglage.motif ?? "Antivirus absent.");
     return "non_analysee";
   }
   let verdict;

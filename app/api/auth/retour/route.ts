@@ -14,6 +14,8 @@ export async function GET(requete: NextRequest) {
   const p = paysDeLaRequete(requete);
   if (!p) return new NextResponse(null, { status: 404 });
   const config = configPays(p.pays);
+  if (!config.oidc) return new NextResponse(null, { status: 404 });
+  const oidc = config.oidc;
   const vers = (chemin: string) => {
     const r = NextResponse.redirect(`${p.origine}${chemin}`, 303);
     r.cookies.set(NOM_COOKIE_FLUX, "", { ...optionsCookieFlux, maxAge: 0 });
@@ -28,7 +30,7 @@ export async function GET(requete: NextRequest) {
 
   const ip = adresseIp(requete.headers);
   try {
-    const client = config.oidc[flux.espace];
+    const client = oidc[flux.espace];
     const { identite, idToken } = await echangerCode(await decouvrir(client.emetteur), client, {
       code,
       retour: `${p.origine}/api/auth/retour`,

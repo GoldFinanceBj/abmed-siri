@@ -25,11 +25,14 @@ export async function POST(requete: NextRequest) {
         await tx`insert into fermeture_session (compte_id, sid, origine) values (${session.compteId}, ${session.sid}, 'siri')`;
         await journaliser(tx, { action: "deconnexion", compteId: session.compteId, adresseIp: adresseIp(requete.headers) });
       });
-      const client = config.oidc[session.espace];
-      const fin = urlFinDeSession(await decouvrir(client.emetteur), client, {
-        idToken: requete.cookies.get(NOM_COOKIE_IDT)?.value,
-        retour: `${p.origine}/connexion`,
-      });
+      // Sans Keycloak (connexion par lien), il n'y a que la session SIRI à fermer.
+      const client = config.oidc?.[session.espace];
+      const fin = client
+        ? urlFinDeSession(await decouvrir(client.emetteur), client, {
+            idToken: requete.cookies.get(NOM_COOKIE_IDT)?.value,
+            retour: `${p.origine}/connexion`,
+          })
+        : null;
       if (fin) destination = fin;
     } catch (e) {
       // La session SIRI est close quoi qu'il arrive.

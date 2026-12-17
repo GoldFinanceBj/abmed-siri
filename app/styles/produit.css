@@ -7,6 +7,14 @@
 .connexion .choix{display:grid;gap:10px}
 .connexion .choix a{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-weight:500}
 .connexion .choix a:hover{border-color:var(--accent-texte)}
+.connexion .choix button{display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:500;text-align:left;cursor:pointer;width:100%}
+.connexion .choix button:hover,.connexion .choix button:focus-visible{border-color:var(--accent-texte)}
+.cnx-lien{display:grid;gap:8px;font-size:13px;color:var(--ink-2)}
+.cnx-lien .v-input{height:44px;font-size:16px}
+.cnx-lien .choix{margin-top:8px}
+.cnx-confirmer{display:grid;gap:8px;font-size:13px;color:var(--ink-2)}
+.cnx-confirmer .v-input{height:44px;font-size:16px}
+.cnx-confirmer .v-btn{justify-self:start;margin-top:6px}
 .connexion .choix small{display:block;color:var(--ink-3);font-weight:400;font-size:13px}
 .connexion .erreur{padding:12px 14px;border-radius:12px;background:var(--crit-l);color:var(--crit);font-size:14px}
 .connexion .info{padding:12px 14px;border-radius:12px;background:var(--accent-l);color:var(--accent-texte);font-size:14px}

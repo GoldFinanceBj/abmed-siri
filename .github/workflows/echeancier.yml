@@ -1,0 +1,45 @@
+# Échéancier de la préproduction : toutes les cinq minutes, GitHub appelle
+# /api/taches de l'instance (relances, dépassements de délais, antivirus,
+# documents en préparation, courriels des notifications, purges). Rien ne
+# s'exécute ici : la route fait le travail, protégée par le secret du pays.
+#
+# Dans l'environnement GitHub « preproduction » (docs/mise-en-ligne.md) :
+#   secret    BJ_CRON_SECRET   le même que dans Vercel
+#   variable  BJ_ADRESSE       https://abmed-siri.amconseil.me
+# Sans eux, l'appel est sauté (l'instance n'est pas encore en ligne).
+#
+# GitHub ne garantit pas l'heure exacte d'une tâche planifiée (quelques
+# minutes de retard sont courantes) et la suspend après 60 jours sans
+# activité sur le dépôt : un clic sur « Enable workflow » la relance.
+name: Échéancier
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: echeancier-bj
+  cancel-in-progress: false
+
+jobs:
+  appeler:
+    runs-on: ubuntu-latest
+    environment: preproduction
+    timeout-minutes: 8
+    env:
+      ADRESSE: ${{ vars.BJ_ADRESSE }}
+      SECRET: ${{ secrets.BJ_CRON_SECRET }}
+    steps:
+      - name: Tâches de fond (bj)
+        run: |
+          if [ -z "$ADRESSE" ] || [ -z "$SECRET" ]; then
+            echo "::notice::BJ_ADRESSE ou BJ_CRON_SECRET absent de l'environnement « preproduction » : rien à appeler."
+            exit 0
+          fi
+          curl --fail-with-body -sS --max-time 320 --retry 2 --retry-delay 20 \
+            -H "Authorization: Bearer $SECRET" "${ADRESSE%/}/api/taches"
+          echo

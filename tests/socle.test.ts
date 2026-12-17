@@ -5,7 +5,7 @@ import { rattacher } from "@/lib/comptes";
 import { suiteSure } from "@/lib/flux-connexion";
 import { lireJeton, signerJeton } from "@/lib/jeton";
 import { lireFermeture, lireIdentite, urlFinDeSession, type Decouverte } from "@/lib/oidc";
-import { lireConfigPays, lireHotes, paysDeLHote, verifierCloisonnement } from "@/lib/pays";
+import { lireConfigPays, lireHotes, modeConnexion, paysDeLHote, verifierCloisonnement } from "@/lib/pays";
 import { baseEssai, ESSAI_PG_URL } from "@/tests/base-essai";
 
 const SECRET_BJ = "secret-de-session-du-benin-pour-les-essais-0001";
@@ -56,7 +56,22 @@ describe("pays : l'hôte désigne le pays, et deux pays ne partagent rien", () =
     expect(() => verifierCloisonnement({ bj, ga: { ...ga, baseUrl: bj.baseUrl } })).toThrow(/même base/);
     expect(() => verifierCloisonnement({ bj, ga: { ...ga, s3: { ...ga.s3, bucket: "siri-bj" } } })).toThrow(/même bucket/);
     expect(() => verifierCloisonnement({ bj, ga: { ...ga, sessionSecret: SECRET_BJ } })).toThrow(/même secret/);
-    expect(() => verifierCloisonnement({ bj, ga: { ...ga, oidc: { ...ga.oidc, agents: bj.oidc.agents } } })).toThrow(/Keycloak agents/);
+    expect(() => verifierCloisonnement({ bj, ga: { ...ga, oidc: { ...ga.oidc!, agents: bj.oidc!.agents } } })).toThrow(/Keycloak agents/);
+  });
+
+  it("sans Keycloak, la connexion se fait par lien et exige le courriel", () => {
+    const env = environnement("bj", "postgres://u:p@h/siri_bj", "siri-bj", SECRET_BJ, "https://id.exemple.bj");
+    const sansKeycloak = Object.fromEntries(Object.entries(env).filter(([k]) => !k.includes("_OIDC_")));
+    expect(() => lireConfigPays("bj", sansKeycloak)).toThrow(/smtp/);
+    const c = lireConfigPays("bj", { ...sansKeycloak, BJ_SMTP_URL: "smtps://resend:cle@smtp.resend.com:465", BJ_COURRIEL_EXPEDITEUR: "SIRI <siri@exemple.bj>" });
+    expect(c.oidc).toBeUndefined();
+    expect(modeConnexion(c)).toBe("lien");
+    expect(modeConnexion(lireConfigPays("bj", env))).toBe("keycloak");
+    // Un client de service Keycloak sans Keycloak est une erreur de configuration.
+    expect(() => lireConfigPays("bj", { ...sansKeycloak, BJ_SMTP_URL: "smtp://127.0.0.1:25", BJ_COURRIEL_EXPEDITEUR: "x@y.z", BJ_KEYCLOAK_ADMIN_CLIENT: "siri-comptes", BJ_KEYCLOAK_ADMIN_SECRET: "secret-123" })).toThrow(/keycloakAdmin/);
+    // Deux pays sans Keycloak restent cloisonnés par leur base, leur bucket et leur secret.
+    const ga = lireConfigPays("ga", { ...Object.fromEntries(Object.entries(environnement("ga", "postgres://u:p@h/siri_ga", "siri-ga", SECRET_GA, "https://id.exemple.ga")).filter(([k]) => !k.includes("_OIDC_"))), GA_SMTP_URL: "smtp://127.0.0.1:25", GA_COURRIEL_EXPEDITEUR: "x@y.z" });
+    expect(() => verifierCloisonnement({ bj: c, ga })).not.toThrow();
   });
 
   it("une session d'un pays ne vaut rien sur un autre", async () => {

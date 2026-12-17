@@ -12,7 +12,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 for outil in docker openssl; do
-  command -v "$outil" >/dev/null || { echo "Il manque « $outil » sur ce serveur (voir docs/mise-en-ligne.md)."; exit 1; }
+  command -v "$outil" >/dev/null || { echo "Il manque « $outil » sur ce serveur (voir docs/mise-en-ligne-serveur.md)."; exit 1; }
 done
 
 alea() { openssl rand -hex 32; }
@@ -88,7 +88,7 @@ EOF
 
   cat > .env.vercel <<EOF
 # Variables de SIRI pour Vercel ($PAYS) — créé par preparer.sh le $(date +%d/%m/%Y).
-# 1. Compléter les six lignes « Supabase » ci-dessous (docs/mise-en-ligne.md, étape 2).
+# 1. Compléter les six lignes « Supabase » ci-dessous (docs/mise-en-ligne-serveur.md, étape 2).
 # 2. Vercel → projet → Settings → Environment Variables : coller tout le contenu.
 # Ne jamais versionner ni envoyer ce fichier.
 SIRI_HOTES=https://$DOMAINE_SIRI=$PAYS
@@ -119,7 +119,7 @@ EOF
 fi
 
 echo
-echo "Suite (docs/mise-en-ligne.md) :"
+echo "Suite (docs/mise-en-ligne-serveur.md) :"
 echo "  1. compléter les lignes Supabase de .env.vercel :  nano .env.vercel"
 echo "  2. coller le contenu dans Vercel :                 cat .env.vercel"
 echo "  3. démarrer le serveur :                           docker compose up -d --build"

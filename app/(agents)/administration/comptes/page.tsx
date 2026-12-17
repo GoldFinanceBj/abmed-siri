@@ -9,7 +9,7 @@ import { Tiroir } from "@/composants/tiroir";
 import { exigerCompte, peut } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { aujourdhui, formatHorodatage } from "@/lib/format";
-import { configPays } from "@/lib/pays";
+import { configPays, modeConnexion } from "@/lib/pays";
 import { paysCourant } from "@/lib/requete-pays";
 import { choixAffectation, listeComptes } from "@/modules/administration/comptes";
 
@@ -35,6 +35,7 @@ export default async function Comptes({ searchParams }: { searchParams: Promise<
   const liste = etat === "tous" ? tous : tous.filter((c) => c.actif === (etat === "actifs"));
   const ici = { q, etat: etat === "actifs" ? undefined : etat };
   const keycloak = !!configPays(pays).keycloakAdmin;
+  const parLien = modeConnexion(configPays(pays)) === "lien";
 
   return (
     <Coquille compte={compte} pays={infos} actif={CHEMIN} groupe="Administration" titre="Comptes des agents">
@@ -108,9 +109,11 @@ export default async function Comptes({ searchParams }: { searchParams: Promise<
           <EnteteSaisie
             titre="Ouvrir un compte"
             aide={
-              keycloak
-                ? "SIRI crée aussi son identité de connexion : l'agent pourra se connecter dès aujourd'hui en demandant un lien à son adresse."
-                : "L'identité de connexion n'est pas créée automatiquement sur cette instance : créez-la dans Keycloak avec la même adresse."
+              parLien
+                ? "L'agent pourra se connecter dès aujourd'hui : sur la page de connexion, il saisit cette adresse et reçoit un lien."
+                : keycloak
+                  ? "SIRI crée aussi son identité de connexion : l'agent pourra se connecter dès aujourd'hui en demandant un lien à son adresse."
+                  : "L'identité de connexion n'est pas créée automatiquement sur cette instance : créez-la dans Keycloak avec la même adresse."
             }
           />
           {choix.roles.length ? (

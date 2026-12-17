@@ -2,10 +2,10 @@ import { NextResponse } from "next/server";
 import { compteCourant, peut } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { aujourdhui, formatDate } from "@/lib/format";
-import { configPays, PAYS } from "@/lib/pays";
+import { PAYS } from "@/lib/pays";
 import { paysDeLaRequete } from "@/lib/requete-pays";
 import { nomFichierDocument } from "@/modules/documents/gabarit";
-import { gotenberg } from "@/modules/documents/gotenberg";
+import { convertisseurDuPays } from "@/modules/documents/convertisseur";
 import { apercuModele, piedSpecimen, versionDuModele } from "@/modules/parametrage/modeles";
 
 // PDF d'essai d'une version de modèle : rempli avec le dossier fictif, barré
@@ -36,14 +36,14 @@ export async function GET(requete: Request, { params }: { params: Promise<{ code
   if (!Number.isInteger(numero) || numero < 1 || !/^[a-z0-9_]{2,41}$/.test(code)) return page(404, "Cette version n'existe pas.", retour);
   const v = await versionDuModele(base(p.pays), code, numero);
   if (!v) return page(404, "Cette version n'existe pas.", retour);
-  const adresse = configPays(p.pays).gotenberg;
-  if (!adresse) return page(503, "Le service de production des PDF n'est pas configuré : l'aperçu à l'écran reste disponible.", retour);
+  const convertir = convertisseurDuPays(p.pays, 30_000);
+  if (!convertir) return page(503, "Le service de production des PDF n'est pas configuré : l'aperçu à l'écran reste disponible.", retour);
   const jour = formatDate(aujourdhui(new Date(), PAYS[p.pays].fuseau));
   const a = apercuModele(p.pays, v.libelle, v.gabarit, jour);
   if (!a.html) return page(422, a.erreurs.join(" "), retour);
   let pdf: Uint8Array;
   try {
-    pdf = await gotenberg(adresse, 30_000)({ html: a.html, pied: piedSpecimen(p.pays), titre: `${v.libelle} — spécimen`, auteur: "SIRI" });
+    pdf = await convertir({ html: a.html, pied: piedSpecimen(p.pays), titre: `${v.libelle} — spécimen`, auteur: "SIRI" });
   } catch (e) {
     console.error("[modeles] PDF d'essai", e);
     return page(503, "Le PDF n'a pas pu être produit : réessayez dans un instant.", retour);

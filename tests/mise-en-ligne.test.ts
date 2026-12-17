@@ -4,6 +4,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { lireConfigPays } from "@/lib/pays";
 import { lireAdresseGotenberg } from "@/modules/documents/gotenberg";
+import { reglageAntivirus } from "@/modules/ged/analyse";
 import { lireAdresse } from "@/modules/ged/antivirus";
 import { fichiersDeProduction, TRACES_DE_DEVELOPPEMENT } from "@/scripts/keycloak-production";
 import { migrer } from "@/scripts/migrer";
@@ -98,6 +99,14 @@ describe("configuration du pays en ligne", () => {
 
   it("refuse une adresse d'antivirus mal formée", () => {
     expect(() => lireConfigPays("bj", env({ BJ_ANTIVIRUS: "tls-psk://siri:courte@services:3311" }))).toThrow(/antivirus/);
+  });
+
+  it("« aucun » : instance sans antivirus, pièces marquées « non analysée », même en production", () => {
+    const c = lireConfigPays("bj", env({ BJ_ANTIVIRUS: "aucun" }));
+    expect(c.antivirus).toBe("aucun");
+    expect(reglageAntivirus(c.antivirus, { NODE_ENV: "production" })).toEqual({ sansAntivirus: true, motif: "Aucun antivirus sur cette instance." });
+    // Sans réglage, rien ne change : en production, la pièce reste en attente.
+    expect(reglageAntivirus(undefined, { NODE_ENV: "production", SIRI_SANS_ANTIVIRUS: "1" }).sansAntivirus).toBe(false);
   });
 });
 

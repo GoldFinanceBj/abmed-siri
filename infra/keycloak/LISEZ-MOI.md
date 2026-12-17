@@ -42,7 +42,7 @@ L'image se construit d'un seul geste, extension comprise (Java 21 et Maven
 dans une première étape, rien à installer sur le serveur) :
 `docker build -t siri-keycloak infra/keycloak`. Le serveur du pays la
 construit lui-même (`infra/serveur/compose.yaml`, voir
-`docs/mise-en-ligne.md`).
+`docs/mise-en-ligne-serveur.md`).
 
 Les domaines importés en ligne sont ceux de `production/`, tirés de ceux du
 développement par `pnpm keycloak:production` (un test vérifie qu'ils sont à

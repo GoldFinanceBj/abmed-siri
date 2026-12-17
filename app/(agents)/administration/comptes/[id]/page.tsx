@@ -19,7 +19,7 @@ import { exigerCompte, peut } from "@/lib/autorisation";
 import { base } from "@/lib/base";
 import { aujourdhui, formatDate, formatHorodatage } from "@/lib/format";
 import type { EtatIdentite } from "@/lib/keycloak-admin";
-import { configPays } from "@/lib/pays";
+import { configPays, modeConnexion } from "@/lib/pays";
 import { paysCourant } from "@/lib/requete-pays";
 import {
   choixAffectation,
@@ -93,7 +93,9 @@ export default async function ComptePage({ params, searchParams }: { params: Pro
   const fait = prm(p, "fait");
   const message = fait ? FAITS[fait] : null;
   const kcBrut = prm(p, "kc");
-  const kc = kcBrut && kcBrut in KC ? KC[kcBrut as EtatIdentite] : null;
+  // Instance sans Keycloak : l'agent se connecte par un lien, il n'y a pas d'identité à tenir.
+  const parLien = modeConnexion(configPays(pays)) === "lien";
+  const kc = !parLien && kcBrut && kcBrut in KC ? KC[kcBrut as EtatIdentite] : null;
   const keycloak = !!configPays(pays).keycloakAdmin;
   const moiMeme = c.id === moi.id;
   const aTerminer = prm(p, "a");
@@ -282,11 +284,13 @@ export default async function ComptePage({ params, searchParams }: { params: Pro
               <dd>Lien magique reçu à cette adresse, sans mot de passe</dd>
               <dt>Identité</dt>
               <dd>
-                {c.rattache
-                  ? "Reliée à SIRI depuis sa première connexion"
-                  : keycloak
-                    ? "Créée par SIRI à l'ouverture ; reliée à sa première connexion"
-                    : "À créer dans Keycloak, à la même adresse"}
+                {parLien
+                  ? "Aucune à créer : l'agent demande un lien à son adresse sur la page de connexion"
+                  : c.rattache
+                    ? "Reliée à SIRI depuis sa première connexion"
+                    : keycloak
+                      ? "Créée par SIRI à l'ouverture ; reliée à sa première connexion"
+                      : "À créer dans Keycloak, à la même adresse"}
               </dd>
             </dl>
             {keycloak && c.actif ? (

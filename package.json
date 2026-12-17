@@ -25,11 +25,13 @@
     "keycloak:extension": "mvn -B -q -f infra/keycloak/lien-magique/pom.xml package"
   },
   "dependencies": {
+    "@sparticuz/chromium": "158.0.1",
     "aws4fetch": "1.0.20",
     "jose": "6.2.12",
     "next": "16.4.5",
     "nodemailer": "10.6.4",
     "postgres": "3.4.10",
+    "puppeteer-core": "26.2.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "^0.0.1",

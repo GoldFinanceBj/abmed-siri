@@ -158,7 +158,7 @@ export async function ficheRapport(sql: Executeur, missionId: string, etablissem
     where e.rapport_id = ${r.id}`;
   const photos = await sql<{ id: string; point: string; pris_le: Date }[]>`
     select id, point, pris_le from releve_fichier
-    where mission_id = ${missionId} and etablissement_id = ${etablissementId} and nature = 'photo' and etat_analyse = 'saine'
+    where mission_id = ${missionId} and etablissement_id = ${etablissementId} and nature = 'photo' and etat_analyse in ('saine', 'non_analysee')
     order by pris_le`;
   const historique = await sql<{ geste: string; le: Date; par: string; motif: string | null }[]>`
     select g.geste, g.fait_le as le, concat_ws(' ', c.prenom, c.nom) as par, g.motif

@@ -27,7 +27,7 @@ const DELAI_MS = 8000;
 
 export function identitesKeycloak(pays: CodePays): Identites {
   const c = configPays(pays);
-  return c.keycloakAdmin ? clientIdentites({ emetteur: c.oidc.agents.emetteur, ...c.keycloakAdmin }) : SANS_KEYCLOAK;
+  return c.keycloakAdmin && c.oidc ? clientIdentites({ emetteur: c.oidc.agents.emetteur, ...c.keycloakAdmin }) : SANS_KEYCLOAK;
 }
 
 /** Le client de l'API d'administration, pour un domaine donné par son émetteur OIDC. */

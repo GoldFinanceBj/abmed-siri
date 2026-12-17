@@ -5,7 +5,8 @@
 // Si le client de service du pays est configuré ({PAYS}_KEYCLOAK_ADMIN_CLIENT,
 // _SECRET et {PAYS}_OIDC_AGENTS_EMETTEUR), l'identité Keycloak est créée aussi
 // (sans mot de passe : lien magique) ; sinon, elle se crée à la main dans
-// Keycloak, à la même adresse.
+// Keycloak, à la même adresse. Sans Keycloak du tout (instance connectée par
+// un lien envoyé par SIRI), il n'y a rien d'autre à créer.
 //
 //   pnpm amorcer -- --pays bj --courriel prenom.nom@agence.bj --nom "Nom" --prenom "Prénom"
 
@@ -66,9 +67,11 @@ try {
   });
   console.log(`Administrateur prêt : ${courriel}.`);
   console.log(
-    identite === "non_configure"
-      ? "Identité Keycloak : à créer à la main dans le domaine des agents, à la même adresse."
-      : `Identité Keycloak : ${identite}. Il se connecte par lien magique, à cette adresse.`,
+    !emetteur
+      ? "Connexion par lien : sur la page de connexion, il saisit cette adresse et reçoit un lien par courriel."
+      : identite === "non_configure"
+        ? "Identité Keycloak : à créer à la main dans le domaine des agents, à la même adresse."
+        : `Identité Keycloak : ${identite}. Il se connecte par lien magique, à cette adresse.`,
   );
 } finally {
   await sql.end();

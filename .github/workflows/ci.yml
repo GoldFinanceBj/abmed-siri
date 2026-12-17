@@ -49,5 +49,7 @@ jobs:
           for i in $(seq 1 60); do docker exec pg pg_isready -U postgres >/dev/null 2>&1 && curl -s -o /dev/null http://127.0.0.1:8333 && break; sleep 2; done
           echo "ESSAI_PG_URL=postgres://postgres:postgres@127.0.0.1:54329/postgres" >> "$GITHUB_ENV"
           echo "ESSAI_S3_ENDPOINT=http://127.0.0.1:8333" >> "$GITHUB_ENV"
+          # PDF par Chromium (modules/documents/chromium.ts) : le Chrome du runner.
+          if [ -x /usr/bin/google-chrome ]; then echo "SIRI_CHROMIUM=/usr/bin/google-chrome" >> "$GITHUB_ENV"; fi
       - name: Tests
         run: pnpm test

@@ -33,3 +33,33 @@ export function suiteSure(s: unknown): string {
 }
 
 export const optionsCookieFlux = { httpOnly: true, secure: true, sameSite: "lax" as const, path: "/api/auth", maxAge: 600 };
+
+// Premier accès d'un usager venu par un lien (instance sans Keycloak) : le
+// lien est utilisé, son adresse est gardée dans un cookie signé de quinze
+// minutes, le temps qu'il donne son nom.
+
+export const NOM_COOKIE_INSCRIPTION = "siri_inscription";
+
+export type Inscription = { courriel: string; suite: string; pays: CodePays };
+
+export async function signerInscription(i: Inscription, secret: string): Promise<string> {
+  return new SignJWT({ but: "inscription", ...i }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("15m").sign(cle(secret));
+}
+
+export async function lireInscription(jeton: string | undefined, secret: string, pays: CodePays): Promise<Inscription | null> {
+  if (!jeton) return null;
+  try {
+    const { payload: p } = await jwtVerify(jeton, cle(secret), { algorithms: ["HS256"] });
+    if (p.but !== "inscription" || p.pays !== pays || typeof p.courriel !== "string") return null;
+    return { courriel: p.courriel, suite: suiteSure(p.suite), pays };
+  } catch {
+    return null;
+  }
+}
+
+export const optionsCookieInscription = { httpOnly: true, secure: true, sameSite: "lax" as const, path: "/", maxAge: 900 };
+
+/** Page d'accueil d'un espace, quand aucune page n'était demandée. */
+export function accueilDe(espace: Espace, suite: string): string {
+  return suite === "/" ? (espace === "agents" ? "/aujourdhui" : "/mon-espace") : suite;
+}
