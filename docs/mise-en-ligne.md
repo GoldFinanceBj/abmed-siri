@@ -61,6 +61,13 @@ Trois règles pendant toute la mise en place :
      `?sslmode=require` à la fin ;
    - méthode **Session pooler** (même adresse, port **5432**) : c'est celle
      des migrations (étape 4). Même mot de passe, même `?sslmode=require`.
+
+   **Vérifier les deux adresses** : l'hôte se termine par
+   `.pooler.supabase.com` et l'utilisateur s'écrit `postgres.<ref>`. Une
+   adresse en `db.<ref>.supabase.co` (connexion directe, ou pooler dédié sur
+   le port 6543) ne répond qu'en IPv6 : ni Vercel ni GitHub Actions ne
+   l'atteignent (erreur `ENETUNREACH`). Si Supabase la propose, cocher
+   **Use IPv4 connection (Shared Pooler)** ou choisir le pooler partagé.
 5. Rien d'autre à créer : les tables, c'est SIRI qui les crée (étape 5).
    SIRI n'utilise ni l'authentification ni l'API REST de Supabase ; la
    migration 0044 ferme tout accès à leurs rôles (`anon`, `authenticated`,
