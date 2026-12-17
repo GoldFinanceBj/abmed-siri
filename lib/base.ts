@@ -13,7 +13,8 @@ const clients = new Map<CodePays, Sql>();
 export function base(pays: CodePays): Sql {
   let c = clients.get(pays);
   if (!c) {
-    c = ouvrirBase(configPays(pays).baseUrl, `siri-${pays}`);
+    const config = configPays(pays);
+    c = ouvrirBase(config.baseUrl, `siri-${pays}`, config.baseConnexions);
     clients.set(pays, c);
   }
   return c;

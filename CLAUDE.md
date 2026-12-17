@@ -2211,3 +2211,17 @@ qu'appeler les server actions).
   - **Essayé ici** : tests du lien (base réelle, Postgres 16 local, Docker
     Hub refusant les images ce jour-là), de la configuration, de Chromium ;
     build et traces.
+  - **Pooler de Supabase, mode session** (constaté en préproduction le
+    17/12/2026) : derrière le pooler en mode transaction (port 6543),
+    `/aujourdhui` restait sans réponse jusqu'au délai de 300 s (le pilote
+    `postgres` envoie des requêtes à la suite sur une même connexion, ce
+    que ce pooler ne suit pas ; `max_pipeline: 0`, qui l'empêcherait, casse
+    `sql.begin`). En mode session (port 5432), la page répond en moins
+    d'une seconde, mais le pooler plafonne à 15 clients
+    (`EMAXCONNSESSION`) : `BJ_BASE_CONNEXIONS` (1 à 20, 5 par défaut) règle
+    le pool de chaque instance, 2 sur Vercel. Suite complète éprouvée avec
+    un pool d'une seule connexion : seul le dépôt d'une pièce bloquait (les
+    destinataires lus hors de la transaction qui tenait la connexion),
+    corrigé (`modules/ged/pieces.ts`). Les adresses en
+    `db.<ref>.supabase.co` ne répondent qu'en IPv6 : ni Vercel ni GitHub
+    Actions ne les joignent.
