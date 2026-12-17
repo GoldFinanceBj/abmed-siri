@@ -27,10 +27,28 @@ const SECURITE = [
   { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self), payment=()" },
 ];
 
+// Chromium sans serveur (PDF en préproduction, modules/documents/chromium.ts)
+// et polices des gabarits : seulement dans les routes qui produisent des PDF,
+// pas dans chaque page (plus de 70 Mo).
+const CHROMIUM = [
+  "./node_modules/@sparticuz/chromium/bin/**",
+  "./node_modules/.pnpm/@sparticuz+chromium@*/node_modules/@sparticuz/chromium/bin/**",
+  "./modules/documents/polices/**",
+];
+const ROUTES_PDF = [
+  "/api/taches",
+  "/api/documents/produire",
+  "/api/modeles/\\[code\\]/essai",
+  "/pilotage/rapport",
+  "/pilotage/tutelle/rapport",
+  "/pilotage/gbt/export",
+];
+
 const config: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
   images: { unoptimized: true },
+  outputFileTracingIncludes: Object.fromEntries(ROUTES_PDF.map((r) => [r, CHROMIUM])),
   async headers() {
     return [{ source: "/:chemin*", headers: SECURITE }];
   },

@@ -231,7 +231,7 @@ describe.skipIf(!ESSAI_PG_URL)("signalements (base réelle)", () => {
     await designerInstructeur(ctx("herve"), "2026-001", { inspecteur: id.awa });
     expect((await notifs("awa")).at(-1)).toEqual(["Signalement SIG 2026-001 confié par Hervé Agossou", "/inspection/signalements/2026-001"]);
     await expect(direRecevabilite(ctx("koffi"), "2026-001", { decision: "recevable" })).rejects.toThrow(/inspecteur désigné/);
-    const choix = await choixInstruction(sql, { etablissementId: null, recuLe: new Date() }, JOUR);
+    const choix = await choixInstruction(sql, { etablissementId: null, recuLe: new Date(`${JOUR}T12:00:00Z`) }, JOUR);
     expect(choix.instructeurs.map((x) => x.nom)).toEqual(["Koffi Dossou", "Awa Tossou"]);
     expect(choix.directions.map((x) => x.libelle)).toEqual(["Direction de l'homologation"]);
   });
@@ -249,7 +249,7 @@ describe.skipIf(!ESSAI_PG_URL)("signalements (base réelle)", () => {
     await rattacherEtablissement(ctx("awa"), "2026-001", { etablissement: etab });
     await expect(rattacherEtablissement(ctx("awa"), "2026-001", { etablissement: etab })).rejects.toThrow(/déjà rattaché/);
     const m = await programmerMission(sql, { compteId: id.koffi!, adresseIp: null }, { etablissements: [etab], type: "ROUTINE", equipe: [id.koffi!, id.awa!], debut: "2026-12-14", fin: "2026-12-14", soumettre: true }, JOUR);
-    const choix = await choixInstruction(sql, { etablissementId: etab, recuLe: new Date() }, JOUR);
+    const choix = await choixInstruction(sql, { etablissementId: etab, recuLe: new Date(`${JOUR}T12:00:00Z`) }, JOUR);
     expect(choix.missions.map((x) => x.reference)).toEqual([m.reference]);
     await expect(rattacherMission(ctx("awa"), "2026-001", { mission: "MIS 2099-T1-01" })).rejects.toThrow(/mission en cours/);
     await rattacherMission(ctx("awa"), "2026-001", { mission: m.reference });

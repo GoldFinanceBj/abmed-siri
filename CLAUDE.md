@@ -2153,3 +2153,61 @@ qu'appeler les server actions).
     d'exploitation et `amorcer` contre le Keycloak de développement ;
     `preparer.sh` et la configuration qu'il produit relue par
     `lireConfigPays`.
+- **17/12/2026** — **préproduction simplifiée : Vercel, Supabase, Resend,
+  GitHub** (« Utilisons l'architecture simple vercel supabase resend
+  github »), sans serveur. Choix de l'utilisateur, options recommandées :
+  lien de connexion envoyé par SIRI, pièces « non analysées », PDF par
+  Chromium dans Vercel. Guide : `docs/mise-en-ligne.md` ; l'architecture
+  complète (Keycloak, Gotenberg, ClamAV, `infra/serveur`) reste celle de la
+  production, guide renommé `docs/mise-en-ligne-serveur.md`.
+  - **Connexion par lien** (instance sans `BJ_OIDC_*`, `modeConnexion` de
+    `lib/pays.ts` ; le courriel est alors exigé) : `/connexion` demande
+    l'adresse et l'espace, `/api/auth/lien` envoie un lien (Resend, SMTP)
+    sans dire si l'adresse a un compte (agent : compte ouvert et actif ;
+    usager : actif ou pas encore inscrit) ; une adresse, un lien par
+    minute ; une connexion, dix liens par quart d'heure. Migration **0045**
+    (`lien_connexion`) : seule l'empreinte SHA-256 du jeton (256 bits),
+    quinze minutes, une fois, seul le dernier lien d'une adresse vaut ; ne se
+    modifie que pour être utilisé, ne s'efface qu'expiré depuis un jour
+    (`purger_liens_connexion()`, échéancier). Le lien ouvre
+    `/connexion/lien`, qui ne connecte pas : c'est **Confirmer ma connexion**
+    (POST) qui utilise le lien (les filtres de messagerie ouvrent les
+    liens). Un usager nouveau donne son prénom et son nom
+    (`/connexion/profil`, cookie signé de quinze minutes) avant que son
+    compte naisse. Chaque session venue d'un lien a son propre `sid`
+    (`lien-…`) : se déconnecter ferme celle-là. Journal : `connexion` et
+    `refus_connexion` avec `mode: "lien"`. **Pas de double facteur** :
+    acceptable avec des données fictives seulement ; la production garde
+    Keycloak (TEC-05). Les routes Keycloak répondent 404 sans Keycloak ;
+    l'administration des comptes et `pnpm amorcer` n'évoquent plus
+    d'identité à créer.
+  - **Antivirus** : `BJ_ANTIVIRUS=aucun` (accepté en production, choisi et
+    visible dans la configuration) marque les versions « non analysée —
+    Aucun antivirus sur cette instance. ». Les photos du relevé non
+    analysées s'ouvrent et entrent au rapport, comme les pièces (elles
+    étaient refusées).
+  - **PDF** : `BJ_PDF=chromium` (exclusif de `BJ_GOTENBERG`) —
+    `modules/documents/chromium.ts` (puppeteer-core 26.2.0 et
+    @sparticuz/chromium 158.0.1, libres ; puppeteer-core 26.3.0, publié le
+    jour même, a été écarté : pnpm l'avait ajouté d'office à
+    `minimumReleaseAgeExclude`, retiré), mêmes réglages que Gotenberg sans
+    PDF/A, aucun script exécuté, toute requête autre que `data:` bloquée
+    (`tests/chromium.test.ts`, qui échoue sans ce blocage). Polices des
+    gabarits incorporées (Liberation Sans et Serif, OFL,
+    `modules/documents/polices/`), le Chromium sans serveur n'ayant
+    qu'Open Sans. `convertisseurDuPays` choisit Gotenberg, Chromium ou rien.
+    Chromium (73 Mo) n'est embarqué que dans six routes
+    (`outputFileTracingIncludes` de `next.config.ts`, vérifié dans les
+    traces du build) : `/api/taches`, les rapports, l'essai d'un modèle et
+    `/api/documents/produire`, à qui `produireApres` confie la production
+    après un geste (secret des tâches, `lib/secret-taches.ts`) ; une
+    production manquée reste « en préparation » pour l'échéancier.
+  - **Échéancier** : `.github/workflows/echeancier.yml`, toutes les cinq
+    minutes, appelle `/api/taches` (secret `BJ_CRON_SECRET` et variable
+    `BJ_ADRESSE` de l'environnement GitHub `preproduction` ; sans eux,
+    l'appel est sauté). GitHub peut retarder l'appel de quelques minutes et
+    suspend le workflow après 60 jours sans activité.
+  - **CI** : le Chrome du runner sert aux tests du PDF (`SIRI_CHROMIUM`).
+  - **Essayé ici** : tests du lien (base réelle, Postgres 16 local, Docker
+    Hub refusant les images ce jour-là), de la configuration, de Chromium ;
+    build et traces.

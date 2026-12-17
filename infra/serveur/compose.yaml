@@ -8,7 +8,7 @@
 #   - ClamAV       antivirus, joint par un tunnel TLS à clé partagée (stunnel) ;
 #   - échéancier   appelle /api/taches de SIRI toutes les cinq minutes.
 #
-# Mise en place : docs/mise-en-ligne.md. Les secrets sont dans .env (créé par
+# Mise en place : docs/mise-en-ligne-serveur.md. Les secrets sont dans .env (créé par
 # ./preparer.sh, jamais versionné).
 #
 #   docker compose up -d --build

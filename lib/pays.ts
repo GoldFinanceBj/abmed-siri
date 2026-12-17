@@ -57,7 +57,12 @@ const schemaPays = z.object({
     secret: z.string().min(8),
   }),
   sessionSecret: z.string().min(32, "Le secret de session doit faire au moins 32 caractères."),
-  oidc: z.object({ agents: schemaOidc, usagers: schemaOidc }),
+  /**
+   * Keycloak du pays (un domaine pour les agents, un pour les usagers). Sans
+   * lui, la connexion se fait par un lien envoyé par courriel (préproduction
+   * sur Vercel et Supabase, sans double facteur) : le courriel est alors exigé.
+   */
+  oidc: z.object({ agents: schemaOidc, usagers: schemaOidc }).optional(),
   /**
    * Client de service du domaine des agents (droits « manage-users » et
    * « view-users » seulement) : SIRI crée, désactive et réactive l'identité
@@ -73,15 +78,22 @@ const schemaPays = z.object({
    */
   gotenberg: z.url({ protocol: /^https?$/ }).optional(),
   /**
+   * Sans Gotenberg : « chromium » produit les PDF avec un Chromium lancé
+   * dans la fonction (préproduction sur Vercel) — PDF ordinaire, pas PDF/A.
+   */
+  pdf: z.literal("chromium").optional(),
+  /**
    * Antivirus du pays (clamd) : « tcp://hôte:port » sur un réseau privé, ou
    * « tls-psk://identité:clé@hôte:port » par un tunnel TLS à clé partagée
-   * (infra/serveur). Sans lui, les pièces restent en attente d'analyse.
+   * (infra/serveur). « aucun » : instance sans antivirus (préproduction sur
+   * Vercel, données fictives) — les pièces sont marquées « non analysée » et
+   * restent téléchargeables. Absent : les pièces restent en attente d'analyse.
    */
   antivirus: z
     .string()
     .regex(
-      /^(?:tcp:\/\/|tls-psk:\/\/[A-Za-z0-9_-]{1,64}:[A-Za-z0-9]{32,128}@)[a-z0-9.-]+:\d{1,5}$/i,
-      "Adresse de l'antivirus attendue : tcp://hôte:port ou tls-psk://identité:clé@hôte:port.",
+      /^(?:aucun|(?:tcp:\/\/|tls-psk:\/\/[A-Za-z0-9_-]{1,64}:[A-Za-z0-9]{32,128}@)[a-z0-9.-]+:\d{1,5})$/i,
+      "Antivirus attendu : tcp://hôte:port, tls-psk://identité:clé@hôte:port ou « aucun ».",
     )
     .optional(),
   /**
@@ -95,9 +107,25 @@ const schemaPays = z.object({
       expediteur: z.string().min(3),
     })
     .optional(),
-});
+})
+  .superRefine((c, ctx) => {
+    if (!c.oidc && !c.smtp) {
+      ctx.addIssue({ code: "custom", path: ["smtp"], message: "Sans Keycloak, la connexion par lien exige le courriel sortant." });
+    }
+    if (c.gotenberg && c.pdf) {
+      ctx.addIssue({ code: "custom", path: ["pdf"], message: "Gotenberg ou Chromium, pas les deux." });
+    }
+    if (!c.oidc && c.keycloakAdmin) {
+      ctx.addIssue({ code: "custom", path: ["keycloakAdmin"], message: "Client de service Keycloak sans Keycloak." });
+    }
+  });
 
 export type ConfigPays = z.infer<typeof schemaPays>;
+
+/** Comment les comptes du pays se connectent : par Keycloak, ou par un lien envoyé par courriel. */
+export function modeConnexion(c: ConfigPays): "keycloak" | "lien" {
+  return c.oidc ? "keycloak" : "lien";
+}
 
 /** Configuration d'un pays, lue dans l'environnement (variables préfixées par le code : BJ_…). */
 export function lireConfigPays(code: CodePays, source: Record<string, string | undefined> = process.env): ConfigPays {
@@ -119,10 +147,11 @@ export function lireConfigPays(code: CodePays, source: Record<string, string | u
       secret: v("S3_SECRET"),
     },
     sessionSecret: v("SESSION_SECRET"),
-    oidc: { agents: oidc("AGENTS"), usagers: oidc("USAGERS") },
+    oidc: v("OIDC_AGENTS_EMETTEUR") || v("OIDC_USAGERS_EMETTEUR") ? { agents: oidc("AGENTS"), usagers: oidc("USAGERS") } : undefined,
     keycloakAdmin: v("KEYCLOAK_ADMIN_CLIENT") ? { client: v("KEYCLOAK_ADMIN_CLIENT"), secret: v("KEYCLOAK_ADMIN_SECRET") } : undefined,
     antivirus: v("ANTIVIRUS") || undefined,
     gotenberg: v("GOTENBERG") || undefined,
+    pdf: v("PDF") || undefined,
     smtp: v("SMTP_URL") ? { url: v("SMTP_URL"), expediteur: v("COURRIEL_EXPEDITEUR") } : undefined,
   };
   const r = schemaPays.safeParse(brut);
@@ -149,8 +178,12 @@ export function verifierCloisonnement(configs: Partial<Record<CodePays, ConfigPa
       ["base", c.baseUrl],
       ["bucket", `${new URL(c.s3.endpoint).host}/${c.s3.bucket}`],
       ["secret de session", c.sessionSecret],
-      ["Keycloak agents", c.oidc.agents.emetteur],
-      ["Keycloak usagers", c.oidc.usagers.emetteur],
+      ...(c.oidc
+        ? ([
+            ["Keycloak agents", c.oidc.agents.emetteur],
+            ["Keycloak usagers", c.oidc.usagers.emetteur],
+          ] as const)
+        : []),
     ] as const;
     for (const [quoi, valeur] of marques) {
       const cle = `${quoi}:${valeur}`;

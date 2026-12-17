@@ -19,7 +19,8 @@ export async function POST(requete: NextRequest, { params }: { params: Promise<{
   const p = paysDeLaRequete(requete);
   const { espace } = await params;
   if (!p || !ESPACES.includes(espace as Espace)) return new NextResponse(null, { status: 404 });
-  const client = configPays(p.pays).oidc[espace as Espace];
+  const client = configPays(p.pays).oidc?.[espace as Espace];
+  if (!client) return new NextResponse(null, { status: 404 });
 
   let fermeture: { sub: string | null; sid: string | null };
   try {

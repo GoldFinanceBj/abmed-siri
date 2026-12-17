@@ -11,6 +11,8 @@ export async function GET(requete: NextRequest) {
   const params = new URL(requete.url).searchParams;
   const espace = params.get("espace") === "usagers" ? "usagers" : "agents";
   const config = configPays(p.pays);
+  // Instance sans Keycloak : la connexion se fait par un lien envoyé par courriel.
+  if (!config.oidc) return NextResponse.redirect(`${p.origine}/connexion`, 303);
   const client = config.oidc[espace];
   try {
     const d = await decouvrir(client.emetteur);

@@ -462,7 +462,7 @@ export async function analyserFichierReleve(sql: Sql, stockage: Stockage, reglag
   };
   if (!reglage.adresse) {
     if (!reglage.sansAntivirus) return echec("Antivirus non configuré : le fichier reste en attente.");
-    await conclure("non_analysee", "Antivirus absent (développement).");
+    await conclure("non_analysee", reglage.motif ?? "Antivirus absent.");
     return "non_analysee";
   }
   try {
@@ -748,7 +748,7 @@ export async function releveDeMission(sql: Sql, missionId: string): Promise<Map<
 
 // ─── Lecture d'une photo du relevé (rapport, fiche de la mission) ──────────
 
-/** URL signée (60 s) d'une photo saine du relevé, lecture journalisée ; hors des droits de l'inspection, introuvable. */
+/** URL signée (60 s) d'une photo saine (ou non analysée, instance sans antivirus) du relevé, lecture journalisée ; hors des droits de l'inspection, introuvable. */
 export async function urlPhotoReleve(ctx: { sql: Sql; stockage: Stockage; compte: Compte; adresseIp?: string | null }, id: string): Promise<string> {
   if (!peutVoirInspection(ctx.compte)) throw new Introuvable();
   const [f] = await ctx.sql<{ id: string; mission_id: string; reference: string; point: string; cle_stockage: string; type_mime: string; etat_analyse: string; nom: string }[]>`
@@ -757,7 +757,7 @@ export async function urlPhotoReleve(ctx: { sql: Sql; stockage: Stockage; compte
     where f.id = ${id} and f.nature = 'photo'`;
   if (!f) throw new Introuvable();
   if (f.etat_analyse === "en_attente") throw new ErreurMetier("Cette photo est en cours d'analyse antivirus : réessayez dans une minute.");
-  if (f.etat_analyse !== "saine") throw new ErreurMetier("L'antivirus a bloqué cette photo : elle ne peut pas être ouverte.");
+  if (f.etat_analyse !== "saine" && f.etat_analyse !== "non_analysee") throw new ErreurMetier("L'antivirus a bloqué cette photo : elle ne peut pas être ouverte.");
   await journaliser(ctx.sql, {
     action: "telechargement",
     compteId: ctx.compte.id,
